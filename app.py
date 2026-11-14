@@ -12,6 +12,7 @@ from flask import Flask, request, jsonify, render_template, send_file, send_from
 from flask_cors import CORS
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
+app.config['TEMPLATES_AUTO_RELOAD'] = True
 CORS(app)
 
 os.makedirs('templates', exist_ok=True)
@@ -31,6 +32,7 @@ if os.path.exists(env_file):
         pass
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
+GEOAPIFY_API_KEY = os.environ.get("GEOAPIFY_API_KEY", "")
 
 # ---------------------------------------------------------------------------
 # KONGU REGION, TAMIL NADU COLD CHAIN HUBS & ACCURATE HIGHWAY ROAD WAYPOINTS
@@ -46,10 +48,44 @@ KONGU_HUBS = {
     "ooty":       {"name": "Nilgiris High-Altitude Cold Vault", "lat": 11.4102, "lng": 76.6950, "city": "Ooty", "type": "Hardening Plant"}
 }
 
-# 4 Active Refrigerated Transport Lorries with High-Density Highway Route Waypoints
+# 4 Active Refrigerated Transport Lorries matching FrostGuard Fleet Control
 FLEET_LORRIES = {
-    "TN-38-CC-101": {
-        "vehicle_id": "TN-38-CC-101",
+    "TN-33-CC-204": {
+        "vehicle_id": "TN-33-CC-204",
+        "name": "Erode Cold Carrier 2",
+        "driver": "K. Murugan",
+        "driver_phone": "+91 98422 71045",
+        "product": "Dairy Soft Ice Cream & Bars",
+        "cargo_load_kg": 4800,
+        "cargo_val_inr": 432000,
+        "route_name": "Erode Hub -> Perundurai -> Salem Depot (NH544 Bypass)",
+        "route_color": "#6366f1", # Indigo
+        "waypoints": [
+            [11.3410, 77.7172], # Erode Depot
+            [11.3900, 77.7400], # Chithode
+            [11.4450, 77.7780], # Bhavani / Kumarapalayam
+            [11.4880, 77.8720], # Sankari Toll
+            [11.5300, 77.9600], # Magudanchavadi
+            [11.5900, 78.0400], # Ariyanoor
+            [11.6643, 78.1460]  # Salem Central Terminal
+        ],
+        "progress": 0.55,
+        "speed_kmh": 48.0,
+        "door_status": "Closed",
+        "battery_percent": 95.0,
+        "temp_front": -21.2,
+        "temp_mid": -20.4,
+        "temp_rear": -19.6,
+        "humidity": 74.0,
+        "alert_level": "No Alert",
+        "condition": "Safe",
+        "refreezing_detected": "No",
+        "status_label": "On Route",
+        "eta": "1h 20m",
+        "active": True
+    },
+    "TN-38-CC-181": {
+        "vehicle_id": "TN-38-CC-181",
         "name": "Kongu Express 1",
         "driver": "M. Senthil Kumar",
         "driver_phone": "+91 94431 22891",
@@ -57,8 +93,7 @@ FLEET_LORRIES = {
         "cargo_load_kg": 5200,
         "cargo_val_inr": 468000,
         "route_name": "Coimbatore -> Tirupur -> Erode (NH544)",
-        "route_color": "#10b981", # Emerald
-        # Realistic waypoints along NH544
+        "route_color": "#3b82f6", # Blue
         "waypoints": [
             [11.0168, 76.9558], # Coimbatore Hub
             [11.0420, 77.0300], # Singanallur
@@ -70,53 +105,58 @@ FLEET_LORRIES = {
             [11.2750, 77.5850], # Perundurai SIPCOT
             [11.3410, 77.7172]  # Erode Depot
         ],
-        "progress": 0.42,
-        "speed_kmh": 50.0,
+        "progress": 0.15,
+        "speed_kmh": 0.0,
         "door_status": "Closed",
-        "battery_percent": 96.5,
-        "temp_front": -21.6,
-        "temp_mid": -20.2,
-        "temp_rear": -19.1,
-        "humidity": 72.0,
+        "battery_percent": 98.0,
+        "temp_front": -19.8,
+        "temp_mid": -18.7,
+        "temp_rear": -17.6,
+        "humidity": 71.0,
         "alert_level": "No Alert",
         "condition": "Safe",
         "refreezing_detected": "No",
+        "status_label": "At Depot",
+        "eta": "2h 10m",
         "active": True
     },
-    "TN-33-CC-204": {
-        "vehicle_id": "TN-33-CC-204",
-        "name": "Erode Cold Carrier 2",
-        "driver": "K. Murugan",
-        "driver_phone": "+91 98422 71045",
-        "product": "Dairy Soft Ice Cream & Bars",
-        "cargo_load_kg": 4800,
-        "cargo_val_inr": 432000,
-        "route_name": "Erode Hub -> Perundurai -> Salem Depot (NH544 Bypass)",
-        "route_color": "#ef4444", # Red (Incident Lorry)
+    "TN-43-CC-309": {
+        "vehicle_id": "TN-43-CC-309",
+        "name": "Nilgiris Mountain Vault 4",
+        "driver": "A. Balaji",
+        "driver_phone": "+91 99441 55620",
+        "product": "Artisanal Ice Cream",
+        "cargo_load_kg": 3600,
+        "cargo_val_inr": 324000,
+        "route_name": "Nilgiris/Ooty -> Mettupalayam -> Coimbatore Hub (NH181)",
+        "route_color": "#10b981", # Emerald
         "waypoints": [
-            [11.3410, 77.7172], # Erode Depot
-            [11.3900, 77.7400], # Chithode
-            [11.4450, 77.7780], # Bhavani / Kumarapalayam
-            [11.4880, 77.8720], # Sankari Toll
-            [11.5300, 77.9600], # Magudanchavadi
-            [11.5900, 78.0400], # Ariyanoor
-            [11.6643, 78.1460]  # Salem Central Terminal
+            [11.4102, 76.6950], # Ooty Vault
+            [11.3700, 76.7500], # Aruvankadu
+            [11.3530, 76.7950], # Coonoor Ghats
+            [11.3100, 76.8800], # Burliyar
+            [11.2995, 76.9427], # Mettupalayam
+            [11.2100, 76.9450], # Karamadai
+            [11.1200, 76.9500], # Thudiyalur
+            [11.0168, 76.9558]  # Coimbatore Hub
         ],
-        "progress": 0.55,
-        "speed_kmh": 0.0, # Halted at transit bay
-        "door_status": "Open", # INCIDENT: Rear door open & heat influx
-        "battery_percent": 88.0,
-        "temp_front": -16.4,
-        "temp_mid": -13.8,
-        "temp_rear": -7.5, # CRITICAL THAWING RISK
-        "humidity": 89.2,
-        "alert_level": "Critical",
-        "condition": "Thawing Risk",
+        "progress": 0.35,
+        "speed_kmh": 42.0,
+        "door_status": "Closed",
+        "battery_percent": 96.0,
+        "temp_front": -22.5,
+        "temp_mid": -21.5,
+        "temp_rear": -20.5,
+        "humidity": 68.0,
+        "alert_level": "No Alert",
+        "condition": "Safe",
         "refreezing_detected": "No",
+        "status_label": "On Route",
+        "eta": "3h 05m",
         "active": True
     },
-    "TN-28-CC-415": {
-        "vehicle_id": "TN-28-CC-415",
+    "TN-41-CC-276": {
+        "vehicle_id": "TN-41-CC-276",
         "name": "Namakkal Cold Liner 3",
         "driver": "P. Ramesh",
         "driver_phone": "+91 97890 33412",
@@ -133,50 +173,150 @@ FLEET_LORRIES = {
             [10.9900, 78.0400], # Vangal Road
             [10.9601, 78.0766]  # Karur Bay
         ],
-        "progress": 0.65,
-        "speed_kmh": 46.0,
+        "progress": 0.45,
+        "speed_kmh": 32.0,
         "door_status": "Closed",
-        "battery_percent": 91.2,
-        "temp_front": -19.4,
-        "temp_mid": -17.5,
-        "temp_rear": -15.9,
-        "humidity": 76.5,
+        "battery_percent": 90.0,
+        "temp_front": -20.1,
+        "temp_mid": -19.2,
+        "temp_rear": -18.3,
+        "humidity": 75.0,
         "alert_level": "Warning",
-        "condition": "Warning",
+        "condition": "Delayed",
         "refreezing_detected": "No",
+        "status_label": "Delayed",
+        "eta": "4h 30m",
         "active": True
     },
-    "TN-43-CC-309": {
-        "vehicle_id": "TN-43-CC-309",
-        "name": "Nilgiris Mountain Vault 4",
-        "driver": "A. Balaji",
-        "driver_phone": "+91 99441 55620",
-        "product": "Artisanal Ice Cream",
-        "cargo_load_kg": 3600,
-        "cargo_val_inr": 324000,
-        "route_name": "Nilgiris/Ooty -> Mettupalayam -> Coimbatore Hub (NH181)",
-        "route_color": "#06b6d4", # Cyan
+    "TN-38-CC-512": {
+        "vehicle_id": "TN-38-CC-512",
+        "name": "Pollachi Glacier Runner 5",
+        "driver": "S. Karthikeyan",
+        "driver_phone": "+91 94878 33201",
+        "product": "Kulfi & Frozen Yogurt",
+        "cargo_load_kg": 3800,
+        "cargo_val_inr": 342000,
+        "route_name": "Pollachi -> Palladam -> Tirupur Cold Bay",
+        "route_color": "#8b5cf6", # Violet
         "waypoints": [
-            [11.4102, 76.6950], # Ooty Vault
-            [11.3700, 76.7500], # Aruvankadu
-            [11.3530, 76.7950], # Coonoor Ghats
-            [11.3100, 76.8800], # Burliyar
-            [11.2995, 76.9427], # Mettupalayam
-            [11.2100, 76.9450], # Karamadai
-            [11.1200, 76.9500], # Thudiyalur
-            [11.0168, 76.9558]  # Coimbatore Hub
+            [10.6600, 77.0082], # Pollachi Cold Vault
+            [10.7200, 77.0800], # Kinathukadavu
+            [10.8100, 77.1500], # Madukkarai Bypass
+            [10.9200, 77.2200], # Palladam Junction
+            [11.0100, 77.2800], # Mangalam Rd
+            [11.1085, 77.3411]  # Tirupur Cold Bay
         ],
-        "progress": 0.28,
-        "speed_kmh": 38.0,
+        "progress": 0.30,
+        "speed_kmh": 52.0,
         "door_status": "Closed",
-        "battery_percent": 98.0,
-        "temp_front": -22.4,
-        "temp_mid": -21.1,
-        "temp_rear": -20.3,
-        "humidity": 69.0,
+        "battery_percent": 94.5,
+        "temp_front": -21.8,
+        "temp_mid": -20.6,
+        "temp_rear": -19.9,
+        "humidity": 70.0,
         "alert_level": "No Alert",
         "condition": "Safe",
         "refreezing_detected": "No",
+        "status_label": "On Route",
+        "eta": "1h 45m",
+        "active": True
+    },
+    "TN-33-CC-618": {
+        "vehicle_id": "TN-33-CC-618",
+        "name": "Salem Express Frost 6",
+        "driver": "R. Venkatesh",
+        "driver_phone": "+91 98765 41230",
+        "product": "Premium Gelato & Sorbet",
+        "cargo_load_kg": 2800,
+        "cargo_val_inr": 504000,
+        "route_name": "Salem -> Attur -> Kallakurichi (SH-79)",
+        "route_color": "#ec4899", # Pink
+        "waypoints": [
+            [11.6643, 78.1460], # Salem Central Terminal
+            [11.6000, 78.3000], # Vazhapadi
+            [11.5800, 78.4500], # Thalaivasal
+            [11.5960, 78.6000], # Attur Cold Hub
+            [11.6500, 78.7500], # Gangavalli
+            [11.7400, 78.9600]  # Kallakurichi Bay
+        ],
+        "progress": 0.60,
+        "speed_kmh": 55.0,
+        "door_status": "Closed",
+        "battery_percent": 92.0,
+        "temp_front": -20.8,
+        "temp_mid": -19.5,
+        "temp_rear": -18.4,
+        "humidity": 73.0,
+        "alert_level": "No Alert",
+        "condition": "Safe",
+        "refreezing_detected": "No",
+        "status_label": "On Route",
+        "eta": "2h 35m",
+        "active": True
+    },
+    "TN-39-CC-735": {
+        "vehicle_id": "TN-39-CC-735",
+        "name": "Dharapuram Chill Van 7",
+        "driver": "V. Manikandan",
+        "driver_phone": "+91 90030 67845",
+        "product": "Frozen Milk & Butter",
+        "cargo_load_kg": 5800,
+        "cargo_val_inr": 522000,
+        "route_name": "Dharapuram -> Udumalpet -> Palani (SH-83)",
+        "route_color": "#14b8a6", # Teal
+        "waypoints": [
+            [10.7330, 77.5320], # Dharapuram Cold Store
+            [10.6200, 77.4000], # Kangeyam
+            [10.5800, 77.2500], # Udumalpet Hub
+            [10.4500, 77.5200], # Palani Junction
+            [10.4300, 77.5500]  # Palani Cold Depot
+        ],
+        "progress": 0.50,
+        "speed_kmh": 44.0,
+        "door_status": "Open",
+        "battery_percent": 87.5,
+        "temp_front": -17.2,
+        "temp_mid": -14.8,
+        "temp_rear": -9.5,
+        "humidity": 88.0,
+        "alert_level": "Critical",
+        "condition": "Thawing Risk",
+        "refreezing_detected": "No",
+        "status_label": "Critical",
+        "eta": "3h 15m",
+        "active": True
+    },
+    "TN-28-CC-890": {
+        "vehicle_id": "TN-28-CC-890",
+        "name": "Karur River Cold 8",
+        "driver": "J. Suresh Babu",
+        "driver_phone": "+91 94432 89012",
+        "product": "Ice Cream Cakes & Novelties",
+        "cargo_load_kg": 3200,
+        "cargo_val_inr": 576000,
+        "route_name": "Karur -> Dindigul -> Madurai (NH44 South)",
+        "route_color": "#f97316", # Orange
+        "waypoints": [
+            [10.9601, 78.0766], # Karur Bay
+            [10.8500, 78.0300], # Kulithalai
+            [10.7000, 77.9800], # Manapparai
+            [10.5200, 77.9600], # Natham Cross
+            [10.3700, 78.0000], # Dindigul Cold Hub
+            [9.9252, 78.1198]   # Madurai Terminal
+        ],
+        "progress": 0.22,
+        "speed_kmh": 58.0,
+        "door_status": "Closed",
+        "battery_percent": 97.0,
+        "temp_front": -22.0,
+        "temp_mid": -21.2,
+        "temp_rear": -20.1,
+        "humidity": 67.0,
+        "alert_level": "No Alert",
+        "condition": "Safe",
+        "refreezing_detected": "No",
+        "status_label": "On Route",
+        "eta": "5h 10m",
         "active": True
     }
 }
@@ -332,6 +472,13 @@ stream_thread.start()
 
 # ----------------- HTTP APIS -----------------
 
+@app.after_request
+def add_header(response):
+    response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, post-check=0, pre-check=0, max-age=0'
+    response.headers['Pragma'] = 'no-cache'
+    response.headers['Expires'] = '-1'
+    return response
+
 @app.route('/')
 def index():
     return render_template('index.html')
@@ -371,15 +518,47 @@ def get_fleet_state():
             "active_vehicle": active_v,
             "active_history": active_hist,
             "fleet_history": all_hist,
+            "geoapify_api_key": GEOAPIFY_API_KEY,
             "active_alerts": ACTIVE_ALERTS[:8],
             "audit_log": AUDIT_LOG[:10]
         })
+
+@app.route('/api/config/geoapify', methods=['GET', 'POST'])
+def config_geoapify():
+    global GEOAPIFY_API_KEY
+    if request.method == 'POST':
+        data = request.get_json() or {}
+        key = data.get("api_key", "").strip()
+        GEOAPIFY_API_KEY = key
+        # Also persist to .env
+        try:
+            env_path = os.path.join(os.path.dirname(__file__), ".env")
+            lines = []
+            found = False
+            if os.path.exists(env_path):
+                with open(env_path, "r", encoding="utf-8") as f:
+                    for line in f:
+                        if line.startswith("GEOAPIFY_API_KEY="):
+                            lines.append(f"GEOAPIFY_API_KEY={key}\n")
+                            found = True
+                        else:
+                            lines.append(line)
+            if not found:
+                lines.append(f"GEOAPIFY_API_KEY={key}\n")
+            with open(env_path, "w", encoding="utf-8") as f:
+                f.writelines(lines)
+        except Exception:
+            pass
+        return jsonify({"status": "ok", "api_key": GEOAPIFY_API_KEY})
+    return jsonify({"api_key": GEOAPIFY_API_KEY})
 
 @app.route('/api/vehicle/select', methods=['POST'])
 def select_vehicle():
     global ACTIVE_VEHICLE_ID
     data = request.get_json() or {}
     vid = data.get("vehicle_id")
+    alias_map = {"TN-38-CC-101": "TN-38-CC-181", "TN-28-CC-415": "TN-41-CC-276"}
+    vid = alias_map.get(vid, vid)
     with state_lock:
         if vid in FLEET_LORRIES:
             ACTIVE_VEHICLE_ID = vid
@@ -448,6 +627,8 @@ def ingest_telemetry():
         return jsonify({"status": "error", "message": "Invalid JSON"}), 400
 
     vid = str(payload.get("vehicle_id", "TN-33-CC-204"))
+    alias_map = {"TN-38-CC-101": "TN-38-CC-181", "TN-28-CC-415": "TN-41-CC-276"}
+    vid = alias_map.get(vid, vid)
     tf = payload.get("temp_front")
     tm = payload.get("temp_mid")
     tr = payload.get("temp_rear")

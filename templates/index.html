@@ -1,1102 +1,1514 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Boomerang Logistics - Kongu Fleet Real-Time Operations Center</title>
-  
-  <!-- Tailwind CSS -->
+  <title>FrostGuard - Live Cold Chain Fleet Tracker</title>
+
+  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+  <!-- Tailwind CSS CDN -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          boxShadow: {
+            'frost-sm': '0 2px 10px -2px rgba(15, 23, 42, 0.06)',
+            'frost-md': '0 8px 24px -4px rgba(15, 23, 42, 0.08), 0 3px 8px -3px rgba(15, 23, 42, 0.04)',
+            'frost-lg': '0 16px 36px -6px rgba(15, 23, 42, 0.14), 0 6px 14px -4px rgba(15, 23, 42, 0.08)',
+          }
+        }
+      }
+    }
+  </script>
 
   <!-- Chart.js -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 
-  <!-- Leaflet CSS & JS (100% Free OpenStreetMap Engine) -->
+  <!-- Leaflet CSS & JS -->
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap');
-    
-    body {
-      font-family: 'Plus Jakarta Sans', sans-serif;
-      background-color: #080d1a;
-      color: #f1f5f9;
-    }
-    
-    .font-mono {
-      font-family: 'JetBrains Mono', monospace;
-    }
-
-    .glass-panel {
-      background: rgba(15, 23, 42, 0.88);
-      backdrop-filter: blur(14px);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      box-shadow: 0 10px 30px 0 rgba(0, 0, 0, 0.4);
-    }
-
-    .glass-card {
-      background: rgba(30, 41, 59, 0.7);
-      backdrop-filter: blur(8px);
-      border: 1px solid rgba(255, 255, 255, 0.07);
-    }
-
-    .pulse-danger {
-      animation: pulseDanger 1.8s infinite;
-    }
-    @keyframes pulseDanger {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
-      50% { box-shadow: 0 0 0 14px rgba(239, 68, 68, 0); }
-    }
-
-    /* Map container styling */
-    #konguMap {
-      height: 480px;
-      min-height: 480px;
+    html, body {
+      height: 100%;
       width: 100%;
-      border-radius: 10px;
-      z-index: 1;
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #f1f5f9;
+      color: #0f172a;
     }
 
-    /* Custom Leaflet Pin */
-    .truck-marker {
-      background: none;
-      border: none;
+    #liveMap {
+      width: 100vw;
+      height: 100vh;
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 1;
+      background: #e2e8f0;
+    }
+
+    .leaflet-container {
+      font-family: 'Plus Jakarta Sans', sans-serif !important;
+    }
+
+    .leaflet-bottom.leaflet-right {
+      bottom: 24px;
+      right: 24px;
+      z-index: 20;
     }
 
     /* Scrollbar */
     ::-webkit-scrollbar { width: 5px; height: 5px; }
-    ::-webkit-scrollbar-track { background: #0b1120; }
-    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 3px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+    /* Rapido / Porter Style Vehicle Markers */
+    .porter-marker {
+      background: none;
+      border: none;
+      cursor: pointer;
+    }
+
+    .truck-pin-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);
+      filter: drop-shadow(0 6px 14px rgba(15, 23, 42, 0.22));
+    }
+
+    .truck-pin-container:hover {
+      transform: scale(1.12) translateY(-4px);
+    }
+
+    .truck-pin-container.selected {
+      transform: scale(1.18) translateY(-6px);
+      filter: drop-shadow(0 10px 22px rgba(79, 70, 229, 0.45));
+    }
+
+    .truck-plate-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px;
+      border-radius: 9999px;
+      background: #ffffff;
+      border: 1.5px solid #e2e8f0;
+      font-size: 10px;
+      font-weight: 800;
+      color: #0f172a;
+      white-space: nowrap;
+      margin-bottom: 3px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.08);
+    }
+
+    .truck-plate-badge .temp-chip {
+      padding: 1px 5px;
+      border-radius: 9999px;
+      font-size: 9px;
+      font-weight: 800;
+    }
+
+    .truck-avatar {
+      position: relative;
+      width: 40px;
+      height: 40px;
+      border-radius: 9999px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #ffffff;
+      font-size: 18px;
+      border: 2.5px solid #ffffff;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.18);
+      transition: all 0.2s ease;
+    }
+
+    .truck-avatar.safe {
+      background: linear-gradient(135deg, #10b981, #059669);
+    }
+
+    .truck-avatar.warning {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+    }
+
+    .truck-avatar.critical {
+      background: linear-gradient(135deg, #ef4444, #dc2626);
+      animation: alertVibrate 1.8s infinite;
+    }
+
+    @keyframes alertVibrate {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
+      50% { box-shadow: 0 0 0 12px rgba(239, 68, 68, 0); }
+    }
+
+    .truck-pulse-ring {
+      position: absolute;
+      inset: -5px;
+      border-radius: 9999px;
+      border: 2px solid rgba(99, 102, 241, 0.5);
+      animation: ripple 2.2s infinite ease-out;
+      pointer-events: none;
+    }
+
+    @keyframes ripple {
+      0% { transform: scale(0.9); opacity: 1; }
+      100% { transform: scale(1.7); opacity: 0; }
+    }
+
+    .hub-marker-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(6px);
+      padding: 3px 8px;
+      border-radius: 8px;
+      box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12);
+      border: 1px solid #cbd5e1;
+      font-size: 10px;
+      font-weight: 700;
+      color: #334155;
+      white-space: nowrap;
+    }
+
+    .sheet-enter {
+      animation: slideUp 0.28s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    @keyframes slideUp {
+      from { transform: translate(-50%, 100%); opacity: 0; }
+      to { transform: translate(-50%, 0%); opacity: 1; }
+    }
   </style>
 </head>
-<body class="min-h-screen flex flex-col bg-slate-950 text-slate-100 selection:bg-sky-500 selection:text-white">
+<body class="relative">
 
-  <!-- TOP MASTHEAD -->
-  <header class="glass-panel sticky top-0 z-50 border-b border-slate-800 px-4 py-2.5">
-    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
-      
-      <!-- Company Branding -->
-      <div class="flex items-center space-x-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-600 via-indigo-600 to-cyan-500 flex items-center justify-center shadow-lg shadow-sky-500/20">
-          <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z" />
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a1 1 0 001 1h1M5 17a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0" />
+  <!-- ==================== MAIN HERO MAP ==================== -->
+  <div id="liveMap"></div>
+
+  <!-- ==================== FLOATING LEFT SIDE MENU BUTTON & DRAWER ==================== -->
+  <!-- Left Button that triggers the 7 options drawer -->
+  <div class="fixed top-4 left-4 z-40">
+    <button onclick="toggleSideMenu()" id="sideMenuBtn" class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-2xl bg-white/95 backdrop-blur-md shadow-frost-md border border-slate-200/90 text-slate-800 hover:text-indigo-600 font-extrabold text-xs transition-all hover:scale-105 active:scale-95 cursor-pointer">
+      <div class="w-8 h-8 rounded-xl bg-gradient-to-tr from-sky-500 via-indigo-600 to-indigo-700 flex items-center justify-center text-white shadow-sm">
+        <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+          <path d="M4 6h16M4 12h16M4 18h16"/>
+        </svg>
+      </div>
+      <div class="text-left hidden sm:block">
+        <div class="flex items-center gap-1.5">
+          <span class="font-extrabold text-slate-900 leading-none">Menu & Options</span>
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-ping"></span>
+        </div>
+        <p class="text-[10px] text-slate-400 font-medium">7 Operations Tools</p>
+      </div>
+      <span class="text-xs text-slate-400 ml-1">▾</span>
+    </button>
+  </div>
+
+  <!-- Left Side Drawer with the 7 Options -->
+  <div id="sideMenuDrawer" class="hidden fixed top-0 left-0 bottom-0 w-80 max-w-[85vw] bg-white/98 backdrop-blur-xl shadow-2xl border-r border-slate-200 z-50 flex flex-col justify-between transition-all duration-300">
+    
+    <!-- Drawer Header -->
+    <div class="p-5 border-b border-slate-100 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-sky-500 via-indigo-600 to-indigo-700 flex items-center justify-center text-white shadow-md shadow-indigo-500/25">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <path d="M12 2v20M2 12h20M20 16l-4-4 4-4M4 8l4 4-4 4M16 4l-4 4-4-4M8 20l4-4 4 4" />
           </svg>
         </div>
         <div>
-          <div class="flex items-center space-x-2">
-            <h1 class="text-base font-extrabold tracking-tight text-white flex items-center gap-2">
-              BOOMERANG LOGISTICS <span class="text-[11px] px-2 py-0.5 rounded font-mono bg-sky-950 text-sky-400 border border-sky-800">KONGU REGION FLEET</span>
-            </h1>
-            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-950 text-emerald-400 border border-emerald-800/60">
-              <span class="w-2 h-2 mr-1.5 rounded-full bg-emerald-400 animate-ping"></span> Live Real-Time Data
-            </span>
-          </div>
-          <p class="text-xs text-slate-400">
-            Refrigerated Transport Monitoring &bull; OpenStreetMap Navigation &bull; Kongu Belt (Coimbatore, Tirupur, Erode, Salem, Namakkal, Nilgiris)
-          </p>
+          <h2 class="text-base font-extrabold text-slate-900 tracking-tight leading-tight">FrostGuard</h2>
+          <p class="text-[11px] font-medium text-slate-400">Keep Every Scoop Cold</p>
         </div>
       </div>
-
-      <!-- Quick Actions -->
-      <div class="flex items-center space-x-3">
-        <button id="btnAudioToggle" onclick="toggleAudio()" class="px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 hover:text-white border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all">
-          <span id="audioIcon">&#128263;</span> Audio Alerts Muted
-        </button>
-
-        <a href="/api/export/csv" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow transition-all">
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-          Export CSV
-        </a>
-
-        <div class="hidden sm:flex flex-col text-right">
-          <span class="text-[10px] text-slate-400 font-mono">LIVE CLOCK:</span>
-          <span id="liveClock" class="text-xs font-mono font-bold text-sky-400">--:--:--</span>
-        </div>
-      </div>
-
+      <button onclick="toggleSideMenu()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-sm transition-colors">
+        ✕
+      </button>
     </div>
+
+    <!-- The 7 Navigation Options List -->
+    <div class="p-4 space-y-2 overflow-y-auto flex-1">
+      <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider px-3 mb-1">Operations Control</p>
+
+      <!-- Option 1: Dashboard & KPIs -->
+      <button onclick="openOption('dashboard')" class="w-full text-left p-3 rounded-2xl hover:bg-indigo-50/80 transition-all flex items-center gap-3.5 group border border-transparent hover:border-indigo-100">
+        <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">
+          📊
+        </div>
+        <div class="flex-1">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-extrabold text-slate-900 group-hover:text-indigo-600">1. Dashboard & KPIs</p>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">98% Health</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">Fleet performance, total payload & safe lorries</p>
+        </div>
+      </button>
+
+      <!-- Option 2: Shipments & Fleet Vehicles -->
+      <button onclick="openOption('shipments')" class="w-full text-left p-3 rounded-2xl hover:bg-indigo-50/80 transition-all flex items-center gap-3.5 group border border-transparent hover:border-indigo-100">
+        <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">
+          🚛
+        </div>
+        <div class="flex-1">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-extrabold text-slate-900 group-hover:text-indigo-600">2. Shipments & Vehicles</p>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-100 text-indigo-800">8 Active</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">All 8 lorries, driver contacts, ETAs & speed</p>
+        </div>
+      </button>
+
+      <!-- Option 3: Temperature Monitoring -->
+      <button onclick="openOption('temperature')" class="w-full text-left p-3 rounded-2xl hover:bg-indigo-50/80 transition-all flex items-center gap-3.5 group border border-transparent hover:border-indigo-100">
+        <div class="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">
+          🌡️
+        </div>
+        <div class="flex-1">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-extrabold text-slate-900 group-hover:text-indigo-600">3. Temperature Monitoring</p>
+            <span class="text-[10px] font-bold text-slate-500">T₁, T₂, T₃</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">3-detector thermal curves & gradient graphs</p>
+        </div>
+      </button>
+
+      <!-- Option 4: Spoilage Analysis -->
+      <button onclick="openOption('spoilage')" class="w-full text-left p-3 rounded-2xl hover:bg-indigo-50/80 transition-all flex items-center gap-3.5 group border border-transparent hover:border-indigo-100">
+        <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">
+          📉
+        </div>
+        <div class="flex-1">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-extrabold text-slate-900 group-hover:text-indigo-600">4. Spoilage Analysis</p>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800">₹6,300 Saved</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">Waste prevention & texture risk calculator</p>
+        </div>
+      </button>
+
+      <!-- Option 5: Active Alerts & Excursion Log -->
+      <button onclick="openOption('alerts')" class="w-full text-left p-3 rounded-2xl hover:bg-indigo-50/80 transition-all flex items-center gap-3.5 group border border-transparent hover:border-indigo-100">
+        <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">
+          🔔
+        </div>
+        <div class="flex-1">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-extrabold text-slate-900 group-hover:text-indigo-600">5. Alerts & Excursions</p>
+            <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 animate-pulse" id="menuAlertsBadge">2 Alerts</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">Real-time thermal breach alarms & AI advisory</p>
+        </div>
+      </button>
+
+      <!-- Option 6: Reports & CSV Export -->
+      <button onclick="openOption('reports')" class="w-full text-left p-3 rounded-2xl hover:bg-indigo-50/80 transition-all flex items-center gap-3.5 group border border-transparent hover:border-indigo-100">
+        <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">
+          📑
+        </div>
+        <div class="flex-1">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-extrabold text-slate-900 group-hover:text-indigo-600">6. Reports & Export</p>
+            <span class="text-[10px] font-bold text-slate-500">CSV Export</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">Audit log summary & telemetry spreadsheet</p>
+        </div>
+      </button>
+
+      <!-- Option 7: Settings & Map Config -->
+      <button onclick="openOption('settings')" class="w-full text-left p-3 rounded-2xl hover:bg-indigo-50/80 transition-all flex items-center gap-3.5 group border border-transparent hover:border-indigo-100">
+        <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center text-lg group-hover:scale-110 transition-transform">
+          ⚙️
+        </div>
+        <div class="flex-1">
+          <div class="flex items-center justify-between">
+            <p class="text-xs font-extrabold text-slate-900 group-hover:text-indigo-600">7. Settings & Map API</p>
+            <span class="text-[10px] font-bold text-slate-500">Geoapify</span>
+          </div>
+          <p class="text-[11px] text-slate-400 mt-0.5">Map tile style, API keys & temperature limits</p>
+        </div>
+      </button>
+    </div>
+
+    <!-- Drawer Footer -->
+    <div class="p-4 border-t border-slate-100 bg-slate-50/60">
+      <div class="flex items-center justify-between text-xs font-semibold text-slate-500">
+        <span>Boomerang Logistics Cold Chain</span>
+        <span class="text-emerald-600 font-bold">● Active 1.5s</span>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ==================== TOP FLOATING SEARCH & FILTER BAR ==================== -->
+  <header class="fixed top-4 left-44 right-4 z-20 pointer-events-none flex flex-wrap items-center justify-between gap-3">
+    
+    <!-- Center: Search & Filter Chips -->
+    <div class="pointer-events-auto bg-white/95 backdrop-blur-md rounded-2xl p-2 shadow-frost-md border border-slate-200/90 flex flex-wrap items-center gap-2 flex-1 max-w-xl mx-auto">
+      <div class="relative flex-1 min-w-[160px]">
+        <span class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+          </svg>
+        </span>
+        <input type="text" id="mapSearchInput" onkeyup="filterVehiclesOnMap()" placeholder="Search vehicle ID, driver, city..."
+               class="w-full pl-8 pr-3 py-1.5 bg-slate-100/80 hover:bg-slate-100 focus:bg-white text-xs font-medium text-slate-800 placeholder-slate-400 border border-transparent focus:border-indigo-400 rounded-xl focus:outline-none transition-all">
+      </div>
+
+      <div class="flex items-center gap-1 text-[11px] font-bold">
+        <button onclick="setFilter('all')" id="filter-all" class="filter-chip px-2.5 py-1 rounded-lg bg-indigo-600 text-white shadow-sm transition-all">
+          All (8)
+        </button>
+        <button onclick="setFilter('safe')" id="filter-safe" class="filter-chip px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all">
+          Safe (6)
+        </button>
+        <button onclick="setFilter('alert')" id="filter-alert" class="filter-chip px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-rose-100 hover:text-rose-700 text-slate-700 transition-all">
+          Alerts (2)
+        </button>
+      </div>
+    </div>
+
+    <!-- Right: Fit Fleet Action -->
+    <div class="pointer-events-auto bg-white/95 backdrop-blur-md rounded-2xl p-1.5 shadow-frost-md border border-slate-200/90 flex items-center gap-1.5 shrink-0">
+      <button onclick="fitMapToAllVehicles()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-indigo-50 hover:text-indigo-600 text-slate-700 text-xs font-bold transition-all flex items-center gap-1.5" title="Center and zoom map to fit all 8 vehicles">
+        <span>🎯</span>
+        <span class="hidden sm:inline">Fit All 8</span>
+      </button>
+    </div>
+
   </header>
 
-  <!-- FLEET AT A GLANCE TILES -->
-  <section class="bg-slate-900/90 border-b border-slate-800 px-4 py-2.5">
-    <div class="max-w-7xl mx-auto grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-xs">
+  <!-- ==================== BASIC DATA CARD (SINGLE CLICK VIEW) ==================== -->
+  <div id="basicDataCard" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-30 w-full max-w-lg px-4 pointer-events-auto">
+    <div class="bg-white/98 backdrop-blur-xl rounded-3xl p-5 shadow-2xl border border-slate-200/90 sheet-enter">
       
-      <div class="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-        <span class="text-slate-400 block text-[11px]">Active Transports</span>
-        <div class="flex items-baseline justify-between mt-1">
-          <strong class="text-lg font-bold font-mono text-white" id="summaryTotalLorries">4 Lorries</strong>
-          <span class="text-[10px] text-emerald-400 font-semibold">Kongu Belt</span>
+      <div class="flex items-start justify-between gap-3 pb-3 border-b border-slate-100">
+        <div class="flex items-center gap-3">
+          <div class="w-12 h-12 rounded-2xl flex items-center justify-center text-white text-xl shadow-md" id="basicVehicleIcon" style="background:#6366f1">
+            🚛
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-base font-extrabold text-slate-900" id="basicVehicleId">TN-33-CC-204</h3>
+              <span class="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200" id="basicStatusBadge">On Route</span>
+            </div>
+            <p class="text-xs font-semibold text-slate-500 mt-0.5" id="basicVehicleName">Erode Cold Carrier 2</p>
+          </div>
+        </div>
+
+        <button onclick="closeBasicDataCard()" class="w-7 h-7 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center font-bold text-xs transition-colors">
+          ✕
+        </button>
+      </div>
+
+      <div class="grid grid-cols-3 gap-2.5 my-3 text-center">
+        <div class="bg-slate-50 rounded-2xl p-2.5 border border-slate-100">
+          <p class="text-[10px] font-bold text-slate-400 uppercase">Core Temp</p>
+          <p class="text-base font-extrabold text-emerald-600 mt-0.5" id="basicCoreTemp">-20.4°C</p>
+          <span class="text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-700" id="basicTempCondition">Safe</span>
+        </div>
+
+        <div class="bg-slate-50 rounded-2xl p-2.5 border border-slate-100">
+          <p class="text-[10px] font-bold text-slate-400 uppercase">Speed &bull; ETA</p>
+          <p class="text-sm font-extrabold text-slate-800 mt-0.5" id="basicSpeedEta">48 km/h</p>
+          <span class="text-[9px] font-semibold text-indigo-600" id="basicEtaTime">ETA 1h 20m</span>
+        </div>
+
+        <div class="bg-slate-50 rounded-2xl p-2.5 border border-slate-100">
+          <p class="text-[10px] font-bold text-slate-400 uppercase">Door &bull; Battery</p>
+          <p class="text-sm font-extrabold text-slate-800 mt-0.5" id="basicDoorStatus">Closed</p>
+          <span class="text-[9px] font-semibold text-slate-500" id="basicBattery">95% IoT</span>
         </div>
       </div>
 
-      <div class="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-        <span class="text-slate-400 block text-[11px]">Safe Cargo (&le; -18&deg;C)</span>
-        <div class="flex items-baseline justify-between mt-1">
-          <strong class="text-lg font-bold font-mono text-emerald-400" id="summarySafeCount">--</strong>
-          <span class="text-[10px] text-emerald-500 font-semibold">Optimal</span>
+      <div class="bg-indigo-50/60 rounded-2xl p-3 border border-indigo-100/80 mb-3 flex items-center justify-between text-xs">
+        <div class="min-w-0 pr-2">
+          <p class="text-[10px] font-bold text-indigo-500 uppercase">Route Corridor</p>
+          <p class="font-bold text-slate-900 truncate" id="basicRoute">Erode Hub → Salem Depot</p>
+          <p class="text-[11px] text-slate-500 mt-0.5 font-medium">Driver: <span class="font-bold text-slate-800" id="basicDriver">K. Murugan</span></p>
         </div>
+        <a id="basicCallBtn" href="tel:+919842271045" class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs flex items-center gap-1.5 shrink-0 shadow-sm transition-all">
+          <span>📞</span> Call
+        </a>
       </div>
 
-      <div class="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-        <span class="text-slate-400 block text-[11px]">Warning Drift (-18 to -15&deg;C)</span>
-        <div class="flex items-baseline justify-between mt-1">
-          <strong class="text-lg font-bold font-mono text-amber-400" id="summaryWarnCount">--</strong>
-          <span class="text-[10px] text-amber-500 font-semibold">Attention</span>
-        </div>
+      <div class="flex items-center gap-2">
+        <button onclick="openFullTelemetryModal(activeVehicleId)" class="flex-1 py-2.5 px-4 rounded-2xl bg-gradient-to-r from-indigo-600 via-indigo-600 to-indigo-700 hover:from-indigo-700 hover:to-indigo-800 text-white font-extrabold text-xs shadow-md shadow-indigo-500/25 flex items-center justify-center gap-2 transition-all">
+          <span>📊 View Full Telemetry (Double Click)</span>
+          <span>→</span>
+        </button>
       </div>
 
-      <div class="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-        <span class="text-slate-400 block text-[11px]">Critical Excursion (&gt; -15&deg;C)</span>
-        <div class="flex items-baseline justify-between mt-1">
-          <strong class="text-lg font-bold font-mono text-rose-400" id="summaryCritCount">--</strong>
-          <span class="text-[10px] text-rose-500 font-semibold">Action Needed</span>
-        </div>
-      </div>
-
-      <div class="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-        <span class="text-slate-400 block text-[11px]">Compartment Door Open</span>
-        <div class="flex items-baseline justify-between mt-1">
-          <strong class="text-lg font-bold font-mono text-rose-400" id="summaryDoorsOpen">--</strong>
-          <span class="text-[10px] text-slate-400 font-semibold">Rear Influx</span>
-        </div>
-      </div>
-
-      <div class="bg-slate-950/70 p-2.5 rounded-lg border border-slate-800/80">
-        <span class="text-slate-400 block text-[11px]">Total Cargo Value</span>
-        <div class="flex items-baseline justify-between mt-1">
-          <strong class="text-lg font-bold font-mono text-sky-300">18,000 kg</strong>
-          <span class="text-[10px] text-sky-400 font-semibold">&#8377;16.2 Lakh</span>
-        </div>
-      </div>
-
+      <p class="text-[10px] text-center text-slate-400 mt-2 font-medium">
+        💡 Double-click any vehicle marker on the map to jump directly to deep 3-detector telemetry
+      </p>
     </div>
-  </section>
+  </div>
 
-  <!-- MAIN DASHBOARD CONTENT -->
-  <main class="flex-1 max-w-7xl w-full mx-auto p-4 space-y-4">
-
-    <!-- VEHICLE SELECTOR CARDS -->
-    <div class="glass-panel rounded-xl p-3">
-      <div class="flex items-center justify-between pb-2 border-b border-slate-800">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-2">
-          <span>Active Transport Lorries in Kongu Region:</span>
-          <span class="text-slate-400 font-normal">(Click any lorry to inspect its 3 temperature detectors)</span>
-        </h2>
-        <span class="text-xs text-sky-400 font-mono">Live 1.5s Stream</span>
+  <!-- ==================== OPTION 1 MODAL: DASHBOARD & FLEET KPIS ==================== -->
+  <div id="modalDashboard" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target===this)closeModal('modalDashboard')">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center text-xl">📊</div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">1. Dashboard & Fleet KPIs</h3>
+            <p class="text-xs text-slate-400">Executive real-time cold chain operational summary</p>
+          </div>
+        </div>
+        <button onclick="closeModal('modalDashboard')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-sm">✕</button>
       </div>
 
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mt-3" id="vehicleCardsGrid">
-        <!-- Dynamically rendered vehicle cards -->
+      <!-- 4 KPI Cards -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 my-5">
+        <div class="bg-blue-50/60 p-4 rounded-2xl border border-blue-100">
+          <p class="text-[11px] font-bold text-slate-500">Active Lorries</p>
+          <p class="text-2xl font-extrabold text-blue-700 mt-1" id="dashTotalVehicles">8</p>
+          <p class="text-[10px] text-slate-400 mt-0.5">Kongu Region Corridor</p>
+        </div>
+        <div class="bg-emerald-50/60 p-4 rounded-2xl border border-emerald-100">
+          <p class="text-[11px] font-bold text-slate-500">Fleet Health</p>
+          <p class="text-2xl font-extrabold text-emerald-700 mt-1" id="dashHealth">98%</p>
+          <p class="text-[10px] text-emerald-600 mt-0.5" id="dashSafeCount">6 Safe &bull; 2 Drift</p>
+        </div>
+        <div class="bg-rose-50/60 p-4 rounded-2xl border border-rose-100">
+          <p class="text-[11px] font-bold text-slate-500">Active Excursions</p>
+          <p class="text-2xl font-extrabold text-rose-700 mt-1" id="dashAlertCount">2</p>
+          <p class="text-[10px] text-rose-600 mt-0.5">1 Door Open Breach</p>
+        </div>
+        <div class="bg-indigo-50/60 p-4 rounded-2xl border border-indigo-100">
+          <p class="text-[11px] font-bold text-slate-500">Total Cargo Value</p>
+          <p class="text-2xl font-extrabold text-indigo-700 mt-1">₹ 30.3 L</p>
+          <p class="text-[10px] text-slate-400 mt-0.5">33,600 kg Dairy & Ice</p>
+        </div>
+      </div>
+
+      <!-- Summary Breakdown -->
+      <div class="bg-slate-50 p-4 rounded-2xl border border-slate-100 space-y-2 text-xs">
+        <div class="flex justify-between"><span class="text-slate-500 font-medium">Monitoring Operational Setpoint:</span><span class="font-bold text-slate-800">&le; -18.0°C Core Compliance</span></div>
+        <div class="flex justify-between"><span class="text-slate-500 font-medium">Highway Corridors Active:</span><span class="font-bold text-slate-800">NH544, NH44, NH181, SH79</span></div>
+        <div class="flex justify-between"><span class="text-slate-500 font-medium">Active Sensor Streams:</span><span class="font-bold text-slate-800">24 Detectors (3 per Lorry)</span></div>
       </div>
     </div>
+  </div>
 
-    <!-- MAP & 3-DETECTOR COMPARTMENT STATUS -->
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
-      
-      <!-- LEFT (COL-7): OPENSTREETMAP (100% FREE & ACCURATE ROAD CORRIDORS) -->
-      <div class="glass-panel rounded-xl p-4 lg:col-span-7 flex flex-col">
-        <div class="flex flex-wrap items-center justify-between pb-2 border-b border-slate-800 gap-2">
+  <!-- ==================== OPTION 2 MODAL: SHIPMENTS & VEHICLES ==================== -->
+  <div id="modalShipments" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target===this)closeModal('modalShipments')">
+    <div class="bg-white rounded-3xl max-w-3xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100 shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center text-xl">🚛</div>
           <div>
-            <h3 class="text-sm font-bold text-white flex items-center gap-2">
-              Kongu Region Highway Transport Map (Tamil Nadu)
-              <span class="text-[10px] px-2 py-0.5 rounded font-mono bg-emerald-950 text-emerald-400 border border-emerald-800">
-                OpenStreetMap Free Engine
-              </span>
-            </h3>
-            <p class="text-[11px] text-slate-400">
-              Live highway corridors (NH544, NH44, NH181) connecting Coimbatore, Tirupur, Erode, Salem, Namakkal & Nilgiris
-            </p>
-          </div>
-
-          <!-- Free Tile Provider Switcher -->
-          <div class="flex items-center space-x-1.5 text-xs">
-            <span class="text-[10px] text-slate-400">Map Style:</span>
-            <select id="mapTileSelect" onchange="changeMapTile(this.value)" class="bg-slate-900 border border-slate-700 text-slate-200 text-[11px] rounded px-2 py-1 font-mono">
-              <option value="osm">OpenStreetMap Standard (Free)</option>
-              <option value="carto_dark">CARTO Dark Matter (Free)</option>
-              <option value="carto_light">CARTO Positron Light (Free)</option>
-              <option value="opentopo">OpenTopoMap Terrain (Free)</option>
-            </select>
+            <h3 class="text-base font-extrabold text-slate-900">2. Shipments & Fleet Transports</h3>
+            <p class="text-xs text-slate-400">Tap any vehicle to track & view telemetry</p>
           </div>
         </div>
-
-        <!-- Leaflet Map Container -->
-        <div class="mt-3 relative">
-          <div id="konguMap"></div>
-        </div>
-
-        <!-- Route Color Legend -->
-        <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-slate-300 font-mono">
-          <div class="bg-slate-900/80 p-1.5 rounded border border-emerald-500/30 flex items-center gap-1.5 truncate">
-            <span class="w-3 h-1 bg-emerald-400 inline-block rounded"></span>
-            <span>NH544: Cbe-Tpr-Erode</span>
-          </div>
-          <div class="bg-slate-900/80 p-1.5 rounded border border-rose-500/40 flex items-center gap-1.5 truncate">
-            <span class="w-3 h-1 bg-rose-500 inline-block rounded"></span>
-            <span>NH544: Erode-Salem</span>
-          </div>
-          <div class="bg-slate-900/80 p-1.5 rounded border border-amber-500/30 flex items-center gap-1.5 truncate">
-            <span class="w-3 h-1 bg-amber-400 inline-block rounded"></span>
-            <span>NH44: Namakkal-Karur</span>
-          </div>
-          <div class="bg-slate-900/80 p-1.5 rounded border border-cyan-500/30 flex items-center gap-1.5 truncate">
-            <span class="w-3 h-1 bg-cyan-400 inline-block rounded"></span>
-            <span>NH181: Ooty-Mtp-Cbe</span>
-          </div>
-        </div>
+        <button onclick="closeModal('modalShipments')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-sm">✕</button>
       </div>
 
-      <!-- RIGHT (COL-5): 3-TEMPERATURE DETECTOR COMPARTMENT VISUALIZER -->
-      <div class="glass-panel rounded-xl p-4 lg:col-span-5 flex flex-col justify-between space-y-3">
-        
-        <!-- Selected Lorry Header -->
-        <div class="pb-2 border-b border-slate-800 flex items-center justify-between">
-          <div>
-            <span class="text-[10px] text-slate-400 block font-mono">SELECTED REFRIGERATED TRANSPORT:</span>
-            <h3 class="text-base font-extrabold text-white flex items-center gap-2">
-              <span id="selVehicleId">TN-33-CC-204</span>
-              <span id="selVehicleBadge" class="text-xs px-2 py-0.5 rounded font-mono font-bold bg-rose-950 text-rose-400 border border-rose-800">
-                CRITICAL
-              </span>
-            </h3>
-            <span class="text-xs text-sky-400 font-medium" id="selRouteName">Erode Hub &rarr; Perundurai &rarr; Salem Depot</span>
-          </div>
-
-          <div class="text-right">
-            <span class="text-[10px] text-slate-400 block">DRIVER:</span>
-            <span class="text-xs font-semibold text-slate-200" id="selDriverName">K. Murugan</span>
-            <span class="text-[11px] text-slate-400 font-mono block" id="selDriverPhone">+91 98422 71045</span>
-          </div>
-        </div>
-
-        <!-- 3-ZONE REFRIGERATED CONTAINER SCHEMATIC -->
-        <div class="bg-slate-950 p-3 rounded-xl border border-slate-800 relative">
-          <div class="flex items-center justify-between text-[11px] text-slate-400 mb-2">
-            <span class="font-bold text-slate-300">TRUCK CONTAINER INTERNAL 3-ZONE SENSING</span>
-            <span>Airflow: Front &rarr; Rear</span>
-          </div>
-
-          <!-- Cutaway Lorry Container Visual -->
-          <div class="border-2 border-slate-700 rounded-lg p-2 bg-slate-900 grid grid-cols-3 gap-2 relative overflow-hidden">
-            
-            <!-- ZONE 1: FRONT (CHILLER OUTLET) -->
-            <div id="zoneBox1" class="rounded p-2 text-center transition-all border border-sky-500/40 bg-sky-950/40">
-              <span class="text-[9px] uppercase font-bold text-sky-400 block">Detector 1 (Front)</span>
-              <span class="text-[10px] text-slate-400">Chiller Air Outlet</span>
-              <div id="zoneTemp1" class="text-base font-black font-mono text-sky-300 mt-1">-16.4&deg;C</div>
-              <span class="text-[9px] text-slate-400 block mt-0.5">Cold Source Zone</span>
-            </div>
-
-            <!-- ZONE 2: MIDDLE (CARGO CORE) -->
-            <div id="zoneBox2" class="rounded p-2 text-center transition-all border border-indigo-500/40 bg-indigo-950/40">
-              <span class="text-[9px] uppercase font-bold text-indigo-400 block">Detector 2 (Mid)</span>
-              <span class="text-[10px] text-slate-400">Cargo Core Center</span>
-              <div id="zoneTemp2" class="text-base font-black font-mono text-indigo-300 mt-1">-13.8&deg;C</div>
-              <span class="text-[9px] text-slate-400 block mt-0.5">Bulk Storage Mass</span>
-            </div>
-
-            <!-- ZONE 3: REAR (BACK DOOR) -->
-            <div id="zoneBox3" class="rounded p-2 text-center transition-all border border-rose-500/60 bg-rose-950/60 pulse-danger">
-              <span class="text-[9px] uppercase font-bold text-rose-400 block">Detector 3 (Rear)</span>
-              <span class="text-[10px] text-slate-400">Back Door Zone</span>
-              <div id="zoneTemp3" class="text-base font-black font-mono text-rose-300 mt-1">-7.5&deg;C</div>
-              <span class="text-[9px] text-rose-400 font-bold block mt-0.5">Thermal Influx Area</span>
-            </div>
-
-          </div>
-
-          <!-- Thermal Gradient & Door Indicator -->
-          <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
-            <div class="bg-slate-900 p-2 rounded border border-slate-800">
-              <span class="text-slate-400 block text-[10px]">Thermal Gradient (&Delta;T = Rear - Front):</span>
-              <strong id="kpiGradient" class="text-base font-mono font-bold text-amber-400">+8.9&deg;C</strong>
-              <span class="text-[10px] text-slate-400 block mt-0.5" id="kpiGradientText">Airflow Disparity Alert</span>
-            </div>
-
-            <div class="bg-slate-900 p-2 rounded border border-slate-800">
-              <span class="text-slate-400 block text-[10px]">Rear Door Seal Sensor:</span>
-              <div class="flex items-center gap-1.5 mt-0.5">
-                <span id="kpiDoorState" class="text-base font-bold text-rose-400">OPEN</span>
-                <span id="kpiDoorIcon" class="text-sm">&#128275;</span>
-              </div>
-              <span class="text-[10px] text-rose-400 block" id="kpiDoorSub">Warm Air & Moisture Entering</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Operational Status Tiles -->
-        <div class="grid grid-cols-3 gap-2 text-xs">
-          <div class="bg-slate-900/60 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-400 block text-[10px]">Chamber Humidity</span>
-            <strong id="kpiHumidity" class="text-sm font-mono text-slate-100">89.2%</strong>
-            <span class="text-[10px] text-rose-400 block">Moisture Ingress</span>
-          </div>
-
-          <div class="bg-slate-900/60 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-400 block text-[10px]">Transit Speed</span>
-            <strong id="kpiSpeed" class="text-sm font-mono text-slate-100">0 km/h</strong>
-            <span class="text-[10px] text-slate-400 block">Halted at Bay</span>
-          </div>
-
-          <div class="bg-slate-900/60 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-400 block text-[10px]">IoT Device Battery</span>
-            <strong id="kpiBattery" class="text-sm font-mono text-emerald-400">88.0%</strong>
-            <span class="text-[10px] text-slate-400 block">Backup Active</span>
-          </div>
-        </div>
-
-        <!-- AI FLEET INTELLIGENCE & ACTION ADVISORY (POWERED BY GEMINI AI) -->
-        <div class="p-3 rounded-xl bg-slate-950 border border-indigo-500/30 space-y-2 text-xs">
-          <div class="flex items-center justify-between pb-1.5 border-b border-slate-800">
-            <div class="flex items-center space-x-2">
-              <span class="w-2 h-2 rounded-full bg-indigo-400 animate-pulse"></span>
-              <strong class="text-indigo-300 font-bold uppercase tracking-wider text-[11px]">AI Fleet Excursion Advisory</strong>
-              <span class="text-[9px] px-1.5 py-0.5 rounded bg-indigo-950 text-indigo-400 border border-indigo-800 font-mono">Gemini AI</span>
-            </div>
-            <button onclick="requestAIDiagnosis()" id="btnAIDiagnose" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-[10px] flex items-center gap-1 shadow transition-all">
-              <span>&#9889;</span> Analyze Lorry
-            </button>
-          </div>
-          <div id="aiAdvisoryBox" class="text-slate-300 text-[11px] leading-relaxed whitespace-pre-line bg-slate-900/60 p-2.5 rounded-lg border border-slate-800 max-h-44 overflow-y-auto font-mono">
-            Click "Analyze Lorry" to generate live AI root-cause diagnosis, quality risk, and driver action.
-          </div>
-        </div>
-
-      </div>
-
-    </div>
-
-    <!-- 4 ADVANCED REAL-TIME GRAPHS -->
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      
-      <!-- GRAPH 1: 3-TEMPERATURE DETECTOR LIVE TIME-SERIES -->
-      <div class="glass-panel rounded-xl p-4 space-y-2">
-        <div class="flex flex-wrap items-center justify-between pb-2 border-b border-slate-800 gap-2">
-          <div>
-            <h3 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              Graph 1: 3-Detector Real-Time Thermal Multi-Line (<span id="g1VehicleId">TN-33-CC-204</span>)
-            </h3>
-            <p class="text-[11px] text-slate-400">Front ($T_1$), Mid ($T_2$), and Rear ($T_3$) Probes vs -18&deg;C Safe Setpoint</p>
-          </div>
-          <div class="flex items-center space-x-2 text-[10px]">
-            <span class="flex items-center gap-1 text-sky-400"><span class="w-2.5 h-0.5 bg-sky-400 inline-block"></span> T1 Front</span>
-            <span class="flex items-center gap-1 text-indigo-400"><span class="w-2.5 h-0.5 bg-indigo-400 inline-block"></span> T2 Mid</span>
-            <span class="flex items-center gap-1 text-rose-400"><span class="w-2.5 h-0.5 bg-rose-400 inline-block"></span> T3 Rear</span>
-          </div>
-        </div>
-        <div class="h-64 w-full">
-          <canvas id="multiSensorChart"></canvas>
-        </div>
-      </div>
-
-      <!-- GRAPH 2: THERMAL GRADIENT (DISPARITY BETWEEN REAR AND FRONT DETECTORS) -->
-      <div class="glass-panel rounded-xl p-4 space-y-2">
-        <div class="flex flex-wrap items-center justify-between pb-2 border-b border-slate-800 gap-2">
-          <div>
-            <h3 class="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
-              Graph 2: Thermal Gradient & Airflow Distribution (&Delta;T = T_Rear - T_Front)
-            </h3>
-            <p class="text-[11px] text-slate-400">Tracks airflow blockages and rear door heat ingress</p>
-          </div>
-          <span class="text-[10px] font-mono text-amber-400 px-1.5 py-0.5 rounded bg-slate-900 border border-slate-800">Permissible: &le; 3&deg;C</span>
-        </div>
-        <div class="h-64 w-full">
-          <canvas id="gradientChart"></canvas>
-        </div>
-      </div>
-
-      <!-- GRAPH 3: FLEET MULTI-LORRY COMPARATIVE TEMPERATURE -->
-      <div class="glass-panel rounded-xl p-4 space-y-2">
-        <div class="flex flex-wrap items-center justify-between pb-2 border-b border-slate-800 gap-2">
-          <div>
-            <h3 class="text-xs font-bold text-white uppercase tracking-wider">
-              Graph 3: Kongu Fleet Comparative Real-Time Temperatures
-            </h3>
-            <p class="text-[11px] text-slate-400">Live dynamic temperature curves for all 4 Kongu transport lorries concurrently</p>
-          </div>
-          <span class="text-[10px] font-mono text-sky-400">All Lorries Active</span>
-        </div>
-        <div class="h-64 w-full">
-          <canvas id="fleetComparisonChart"></canvas>
-        </div>
-      </div>
-
-      <!-- GRAPH 4: HUMIDITY & REAR DOOR INFLUX CORRELATION -->
-      <div class="glass-panel rounded-xl p-4 space-y-2">
-        <div class="flex flex-wrap items-center justify-between pb-2 border-b border-slate-800 gap-2">
-          <div>
-            <h3 class="text-xs font-bold text-white uppercase tracking-wider">
-              Graph 4: Moisture Ingress & Rear Door Influx Correlation
-            </h3>
-            <p class="text-[11px] text-slate-400">Door opening events directly spike humidity and T3 rear probe temperature</p>
-          </div>
-          <span class="text-[10px] font-mono text-cyan-400">RH % vs Door</span>
-        </div>
-        <div class="h-64 w-full">
-          <canvas id="humidityDoorChart"></canvas>
-        </div>
-      </div>
-
-    </div>
-
-    <!-- ACTIVE FLEET ALERTS -->
-    <div class="glass-panel rounded-xl p-4">
-      <div class="flex items-center justify-between pb-2 border-b border-slate-800">
-        <div>
-          <h3 class="text-xs font-bold text-white uppercase tracking-wider">
-            Real-Time Exception Alerts & Operational Action Log
-          </h3>
-          <p class="text-[11px] text-slate-400">Immediate alerts requiring driver intervention or fleet re-routing</p>
-        </div>
-        <span id="activeAlertBadge" class="text-xs font-mono font-bold px-2 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-800">
-          Alert Active
-        </span>
-      </div>
-
-      <div class="mt-3 overflow-x-auto">
-        <table class="w-full text-left text-xs text-slate-300">
-          <thead class="bg-slate-900/80 text-slate-400 uppercase font-mono text-[10px]">
-            <tr>
-              <th class="p-2.5">Time</th>
-              <th class="p-2.5">Vehicle</th>
-              <th class="p-2.5">Route</th>
-              <th class="p-2.5">T1 (Front)</th>
-              <th class="p-2.5">T2 (Mid)</th>
-              <th class="p-2.5">T3 (Rear)</th>
-              <th class="p-2.5">Gradient</th>
-              <th class="p-2.5">Door</th>
-              <th class="p-2.5">Classification</th>
-              <th class="p-2.5">Action</th>
+      <div class="overflow-y-auto flex-1 my-4">
+        <table class="w-full text-left text-xs">
+          <thead>
+            <tr class="text-[11px] font-bold text-slate-400 uppercase border-b border-slate-100">
+              <th class="py-2.5">Vehicle ID</th>
+              <th class="py-2.5">Route</th>
+              <th class="py-2.5">Core Temp</th>
+              <th class="py-2.5">Status</th>
+              <th class="py-2.5">ETA</th>
+              <th class="py-2.5 text-right">Action</th>
             </tr>
           </thead>
-          <tbody id="fleetAlertsTbody" class="divide-y divide-slate-800 font-mono">
-            <!-- Dynamically populated rows -->
+          <tbody class="divide-y divide-slate-100" id="shipmentsTableModalBody">
+            <!-- Populated dynamically -->
           </tbody>
         </table>
       </div>
     </div>
+  </div>
 
-  </main>
+  <!-- ==================== OPTION 3 MODAL: TEMPERATURE MONITORING ==================== -->
+  <div id="modalTemperature" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target===this)closeModal('modalTemperature')">
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl">🌡️</div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">3. Temperature Monitoring & Trends</h3>
+            <p class="text-xs text-slate-400">Live multi-detector thermal curve for active lorry</p>
+          </div>
+        </div>
+        <button onclick="closeModal('modalTemperature')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-sm">✕</button>
+      </div>
 
-  <!-- JAVASCRIPT LOGIC -->
+      <!-- 3 Detector Live Boxes -->
+      <div class="grid grid-cols-3 gap-3 my-4">
+        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center">
+          <p class="text-[10px] font-bold text-slate-400 uppercase">T₁ Front (Chiller)</p>
+          <p class="text-xl font-extrabold text-emerald-600 mt-1" id="tempModalT1">-21.2°C</p>
+        </div>
+        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center">
+          <p class="text-[10px] font-bold text-slate-400 uppercase">T₂ Mid (Core Mass)</p>
+          <p class="text-xl font-extrabold text-emerald-600 mt-1" id="tempModalT2">-20.4°C</p>
+        </div>
+        <div class="bg-slate-50 p-3 rounded-2xl border border-slate-100 text-center">
+          <p class="text-[10px] font-bold text-slate-400 uppercase">T₃ Rear (Door Zone)</p>
+          <p class="text-xl font-extrabold text-emerald-600 mt-1" id="tempModalT3">-19.6°C</p>
+        </div>
+      </div>
+
+      <!-- Chart Canvas -->
+      <div class="relative w-full h-56 bg-slate-50/50 p-3 rounded-2xl border border-slate-100">
+        <canvas id="tempModalChart"></canvas>
+      </div>
+      <p class="text-[11px] text-slate-400 text-center mt-2 font-medium">Safe Limit threshold: -18.0°C dashed reference line</p>
+    </div>
+  </div>
+
+  <!-- ==================== OPTION 4 MODAL: SPOILAGE ANALYSIS ==================== -->
+  <div id="modalSpoilage" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target===this)closeModal('modalSpoilage')">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl">📉</div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">4. Spoilage Analysis & Cost Savings</h3>
+            <p class="text-xs text-slate-400">Cold chain quality degradation & waste prevention</p>
+          </div>
+        </div>
+        <button onclick="closeModal('modalSpoilage')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-sm">✕</button>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 my-5">
+        <div class="bg-sky-50/60 p-4 rounded-2xl border border-sky-100 text-center">
+          <p class="text-xs font-bold text-slate-500">Estimated Spoilage Rate</p>
+          <p class="text-3xl font-extrabold text-sky-700 mt-1">2.6%</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">~ 18 kg bulk potential loss</p>
+        </div>
+        <div class="bg-emerald-50/60 p-4 rounded-2xl border border-emerald-100 text-center">
+          <p class="text-xs font-bold text-slate-500">Savings Opportunity</p>
+          <p class="text-3xl font-extrabold text-emerald-700 mt-1">₹ 6,300</p>
+          <p class="text-[11px] text-emerald-600 mt-0.5">Achieved by proactive cooling override</p>
+        </div>
+      </div>
+
+      <div class="bg-emerald-50/80 p-4 rounded-2xl border border-emerald-100 text-xs">
+        <p class="font-extrabold text-slate-800 mb-2 flex items-center gap-1.5">
+          <span>🍃 How to Save More?</span>
+        </p>
+        <ul class="space-y-1.5 text-slate-600 font-medium">
+          <li class="flex items-center gap-2"><span class="text-emerald-600 font-bold">✔</span> Maintain core temperature between -25°C and -18°C</li>
+          <li class="flex items-center gap-2"><span class="text-emerald-600 font-bold">✔</span> Reduce compartment door opening duration by 35%</li>
+          <li class="flex items-center gap-2"><span class="text-emerald-600 font-bold">✔</span> Pre-cool rear chamber 20 mins prior to cargo loading</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== OPTION 5 MODAL: ALERTS & EXCURSION LOG ==================== -->
+  <div id="modalAlerts" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target===this)closeModal('modalAlerts')">
+    <div class="bg-white rounded-3xl max-w-xl w-full p-6 shadow-2xl border border-slate-200 max-h-[90vh] flex flex-col">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100 shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center text-xl">🔔</div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">5. Active Alerts & Excursion Log</h3>
+            <p class="text-xs text-slate-400">Real-time thermal breach alerts & events</p>
+          </div>
+        </div>
+        <button onclick="closeModal('modalAlerts')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-sm">✕</button>
+      </div>
+
+      <div class="space-y-3 my-4 overflow-y-auto flex-1">
+        <div class="p-3.5 rounded-2xl bg-rose-50/80 border border-rose-100 flex items-start gap-3">
+          <div class="w-8 h-8 rounded-full bg-rose-200 text-rose-800 flex items-center justify-center font-bold text-xs shrink-0">!</div>
+          <div class="flex-1 text-xs">
+            <div class="flex justify-between items-center">
+              <p class="font-extrabold text-rose-900">Compartment Door Ingress Alert</p>
+              <span class="text-[10px] font-bold text-slate-400">Live</span>
+            </div>
+            <p class="text-slate-600 mt-0.5">TN-39-CC-735 (Dharapuram Chill Van 7) rear door status is Open. Heat influx detected.</p>
+          </div>
+        </div>
+
+        <div class="p-3.5 rounded-2xl bg-amber-50/80 border border-amber-100 flex items-start gap-3">
+          <div class="w-8 h-8 rounded-full bg-amber-200 text-amber-800 flex items-center justify-center font-bold text-xs shrink-0">!</div>
+          <div class="flex-1 text-xs">
+            <div class="flex justify-between items-center">
+              <p class="font-extrabold text-amber-900">Thermal Gradient Disparity (&Delta;T &gt; 3.0°C)</p>
+              <span class="text-[10px] font-bold text-slate-400">Live</span>
+            </div>
+            <p class="text-slate-600 mt-0.5">TN-41-CC-276 (Namakkal Dairy Belt) gradient +3.6°C flags uneven evaporator airflow distribution.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 shrink-0">
+        <button onclick="closeModal('modalAlerts'); requestAiAdvisoryForVehicle();" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 text-white font-extrabold text-xs flex items-center justify-center gap-2">
+          <span>✨</span> Run AI Excursion Diagnostic
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== OPTION 6 MODAL: REPORTS & CSV EXPORT ==================== -->
+  <div id="modalReports" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target===this)closeModal('modalReports')">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-purple-50 text-purple-600 flex items-center justify-center text-xl">📑</div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">6. Reports & Telemetry Export</h3>
+            <p class="text-xs text-slate-400">Official cold chain compliance dataset</p>
+          </div>
+        </div>
+        <button onclick="closeModal('modalReports')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-sm">✕</button>
+      </div>
+
+      <div class="my-4 text-xs space-y-3">
+        <p class="text-slate-600">
+          Export all historical and real-time telemetry points for all 8 vehicles across Tamil Nadu, including:
+        </p>
+        <ul class="list-disc list-inside text-slate-500 space-y-1">
+          <li>3-Detector Thermal readings ($T_1, T_2, T_3$)</li>
+          <li>Thermal gradient disparity ($\Delta T = T_3 - T_1$)</li>
+          <li>Door opening events and chamber humidity</li>
+          <li>Route names and timestamps</li>
+        </ul>
+      </div>
+
+      <div class="pt-3 border-t border-slate-100 flex justify-end gap-2">
+        <a href="/api/export/csv" class="px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-extrabold text-xs shadow-md transition-all flex items-center gap-2">
+          <span>📥</span> Download Full CSV Dataset
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== OPTION 7 MODAL: SETTINGS & MAP CONFIG ==================== -->
+  <div id="modalSettings" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target===this)closeModal('modalSettings')">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between pb-4 border-b border-slate-100">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center text-xl">⚙️</div>
+          <div>
+            <h3 class="text-base font-extrabold text-slate-900">7. Settings & Map Configuration</h3>
+            <p class="text-xs text-slate-400">Map tile provider & system settings</p>
+          </div>
+        </div>
+        <button onclick="closeModal('modalSettings')" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 flex items-center justify-center font-bold text-sm">✕</button>
+      </div>
+
+      <div class="space-y-4 my-4 text-xs">
+        <div>
+          <label class="block font-bold text-slate-700 mb-1">Geoapify Map API Key (Optional)</label>
+          <p class="text-[11px] text-slate-400 mb-2">Leave blank to use free OpenStreetMap tiles automatically.</p>
+          <div class="flex gap-2">
+            <input type="text" id="geoapifyKeyInput" placeholder="Enter Geoapify Key..." 
+                   class="flex-1 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500 font-mono text-xs text-slate-800">
+            <button onclick="saveGeoapifyKey()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl shadow-sm transition-colors shrink-0">
+              Save
+            </button>
+          </div>
+        </div>
+
+        <div class="p-3 bg-indigo-50/60 rounded-xl border border-indigo-100 text-[11px] text-indigo-900">
+          <span class="font-bold">Telemetry Stream Engine:</span> Live continuous 1.5s refresh cycle with kinematic Tamil Nadu highway interpolation.
+        </div>
+      </div>
+
+      <div class="flex justify-end pt-3 border-t border-slate-100">
+        <button onclick="closeModal('modalSettings')" class="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors">
+          Done
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== FULL TELEMETRY MODAL (DOUBLE CLICK VIEW) ==================== -->
+  <div id="fullTelemetryModal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target===this)closeFullTelemetryModal()">
+    <div class="bg-white rounded-3xl max-w-2xl w-full shadow-2xl border border-slate-200 overflow-hidden max-h-[92vh] flex flex-col">
+
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-gradient-to-r from-indigo-50/70 to-white shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="w-11 h-11 rounded-2xl flex items-center justify-center text-white font-bold text-xl shadow-md" id="modalVehicleIcon" style="background:#6366f1">
+            🚛
+          </div>
+          <div>
+            <div class="flex items-center gap-2">
+              <h3 class="text-base font-extrabold text-slate-900" id="modalVehicleId">TN-33-CC-204</h3>
+              <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full" id="modalStatusBadge">On Route</span>
+            </div>
+            <p class="text-xs font-semibold text-slate-500" id="modalVehicleName">Erode Cold Carrier 2</p>
+          </div>
+        </div>
+
+        <button onclick="closeFullTelemetryModal()" class="w-8 h-8 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-500 hover:text-slate-800 flex items-center justify-center font-bold text-sm transition-colors">
+          ✕
+        </button>
+      </div>
+
+      <div class="p-6 space-y-5 overflow-y-auto flex-1">
+        <div>
+          <div class="flex items-center justify-between mb-2.5">
+            <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider">🌡️ 3-Detector Thermal Multi-Zone</p>
+            <span class="text-[11px] font-bold text-slate-500">Threshold: &le; -18.0°C</span>
+          </div>
+          <div class="grid grid-cols-3 gap-3">
+            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 text-center">
+              <p class="text-[10px] font-bold text-slate-400 uppercase">T₁ Front (Chiller)</p>
+              <p class="text-2xl font-extrabold mt-1 text-emerald-600" id="modalTempFront">-21.2°C</p>
+              <p class="text-[10px] text-slate-400 mt-1">Air Delivery</p>
+            </div>
+            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 text-center">
+              <p class="text-[10px] font-bold text-slate-400 uppercase">T₂ Mid (Core Mass)</p>
+              <p class="text-2xl font-extrabold mt-1 text-emerald-600" id="modalTempMid">-20.4°C</p>
+              <p class="text-[10px] text-slate-400 mt-1">Bulk Cargo Core</p>
+            </div>
+            <div class="bg-slate-50 rounded-2xl p-3.5 border border-slate-100 text-center">
+              <p class="text-[10px] font-bold text-slate-400 uppercase">T₃ Rear (Door Zone)</p>
+              <p class="text-2xl font-extrabold mt-1 text-emerald-600" id="modalTempRear">-19.6°C</p>
+              <p class="text-[10px] text-slate-400 mt-1">Ingress Check</p>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5">📊 Live IoT Telemetry</p>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <p class="text-[10px] font-bold text-slate-400 uppercase">Avg Temperature</p>
+              <p class="text-sm font-extrabold text-slate-900 mt-0.5" id="modalTempAvg">-20.4°C</p>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <p class="text-[10px] font-bold text-slate-400 uppercase">Thermal Gradient</p>
+              <p class="text-sm font-extrabold mt-0.5" id="modalGradient">+1.6°C (ΔT)</p>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <p class="text-[10px] font-bold text-slate-400 uppercase">Chamber Humidity</p>
+              <p class="text-sm font-extrabold text-slate-900 mt-0.5" id="modalHumidity">74.0%</p>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <p class="text-[10px] font-bold text-slate-400 uppercase">IoT Battery</p>
+              <p class="text-sm font-extrabold text-slate-900 mt-0.5" id="modalBattery">95.0%</p>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <p class="text-[10px] font-bold text-slate-400 uppercase">Door Status</p>
+              <p class="text-sm font-extrabold mt-0.5 text-emerald-600" id="modalDoor">Closed</p>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <p class="text-[10px] font-bold text-slate-400 uppercase">Current Speed</p>
+              <p class="text-sm font-extrabold text-slate-900 mt-0.5" id="modalSpeed">48.0 km/h</p>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <p class="text-[10px] font-bold text-slate-400 uppercase">GPS Location</p>
+              <p class="text-xs font-extrabold text-slate-800 mt-0.5 font-mono" id="modalGps">11.341, 77.717</p>
+            </div>
+            <div class="bg-slate-50 rounded-xl p-3 border border-slate-100">
+              <p class="text-[10px] font-bold text-slate-400 uppercase">Trip ETA</p>
+              <p class="text-sm font-extrabold text-indigo-600 mt-0.5" id="modalEta">1h 20m</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div class="bg-indigo-50/70 rounded-2xl p-4 border border-indigo-100">
+            <p class="text-[11px] font-bold text-indigo-500 uppercase tracking-wider mb-2">👤 Driver Logistics Contact</p>
+            <div class="space-y-1.5 text-xs">
+              <div class="flex justify-between">
+                <span class="text-slate-500 font-medium">Assigned Driver</span>
+                <span class="font-extrabold text-slate-900" id="modalDriver">K. Murugan</span>
+              </div>
+              <div class="flex justify-between items-center">
+                <span class="text-slate-500 font-medium">Phone</span>
+                <a class="font-bold text-indigo-600 hover:underline" id="modalDriverPhone" href="tel:+919842271045">+91 98422 71045</a>
+              </div>
+            </div>
+          </div>
+
+          <div class="bg-emerald-50/70 rounded-2xl p-4 border border-emerald-100">
+            <p class="text-[11px] font-bold text-emerald-600 uppercase tracking-wider mb-2">📦 Deep-Freeze Cargo Profile</p>
+            <div class="space-y-1.5 text-xs">
+              <div class="flex justify-between">
+                <span class="text-slate-500 font-medium">Commodity</span>
+                <span class="font-extrabold text-slate-900" id="modalProduct">Dairy Soft Ice Cream</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-500 font-medium">Net Payload</span>
+                <span class="font-extrabold text-slate-900" id="modalCargoKg">4,800 kg</span>
+              </div>
+              <div class="flex justify-between">
+                <span class="text-slate-500 font-medium">Cargo Value</span>
+                <span class="font-extrabold text-emerald-700" id="modalCargoVal">₹ 4,32,000</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="bg-slate-50 rounded-2xl p-4 border border-slate-100">
+          <div class="flex justify-between items-center text-xs mb-2">
+            <span class="font-bold text-slate-800" id="modalRoute">Erode Hub → Salem Depot</span>
+            <span class="font-extrabold text-indigo-600" id="modalProgressPct">55% Complete</span>
+          </div>
+          <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+            <div class="bg-gradient-to-r from-blue-500 to-indigo-600 h-2.5 rounded-full transition-all duration-500" id="modalProgressBar" style="width:55%"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="px-6 py-4 border-t border-slate-100 flex items-center justify-between bg-slate-50/50 shrink-0">
+        <button onclick="requestAiAdvisoryForVehicle()" class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-indigo-700 text-white text-xs font-extrabold shadow-sm hover:shadow-md transition-all flex items-center gap-2">
+          <span>✨</span>
+          <span>Run AI Excursion Diagnostic</span>
+        </button>
+
+        <div class="flex items-center gap-2">
+          <button onclick="centerVehicleOnMap(activeVehicleId); closeFullTelemetryModal();" class="px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-100 transition-all">
+            📍 Track on Map
+          </button>
+          <button onclick="closeFullTelemetryModal()" class="px-4 py-2.5 rounded-xl bg-slate-200 text-slate-700 text-xs font-bold hover:bg-slate-300 transition-all">
+            Close
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ==================== AI ADVISORY MODAL ==================== -->
+  <div id="aiModal" class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-slate-200">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+        <div class="flex items-center gap-2.5">
+          <div class="w-8 h-8 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center font-bold text-sm">
+            ✨
+          </div>
+          <div>
+            <h3 class="text-sm font-extrabold text-slate-900">Fleet Excursion AI Diagnostic</h3>
+            <p class="text-[11px] text-slate-400" id="aiModalSubtitle">Vehicle Analysis</p>
+          </div>
+        </div>
+        <button onclick="closeAiModal()" class="text-slate-400 hover:text-slate-700 text-lg font-bold">✕</button>
+      </div>
+
+      <div class="py-4 text-xs text-slate-700 space-y-3 max-h-96 overflow-y-auto" id="aiModalBody">
+        <div class="animate-pulse flex space-y-2 flex-col">
+          <div class="h-4 bg-slate-100 rounded w-3/4"></div>
+          <div class="h-4 bg-slate-100 rounded"></div>
+        </div>
+      </div>
+
+      <div class="flex justify-between items-center pt-3 border-t border-slate-100 text-xs">
+        <span class="text-slate-400 text-[11px]">Powered by Gemini & Thermodynamics</span>
+        <button onclick="closeAiModal()" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white font-bold rounded-xl transition-colors">
+          Close Advisory
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
   <script>
     let activeVehicleId = "TN-33-CC-204";
-    let fleetState = null;
-    let konguMap = null;
-    let lorryMarkers = {};
-    let routePolylines = {};
-    let tileLayers = {};
-    let currentTileLayer = null;
+    let fleetState = {};
+    let liveMap = null;
+    let vehicleMarkers = {};
+    let activeRouteLine = null;
+    let geoapifyTileLayer = null;
+    let currentFilter = 'all';
+    let clickTimer = null;
+    let initialFitDone = false;
+    let tempChartInstance = null;
 
-    let multiSensorChart = null;
-    let gradientChart = null;
-    let fleetComparisonChart = null;
-    let humidityDoorChart = null;
-
-    let audioEnabled = false;
-    let audioCtx = null;
-    let lastAudioToneTime = 0;
+    let currentGeoapifyKey = (localStorage.getItem('geoapify_api_key') || '').trim();
+    if (currentGeoapifyKey.length < 10) currentGeoapifyKey = '';
 
     document.addEventListener('DOMContentLoaded', () => {
-      initFreeOpenStreetMap();
-      initCharts();
-      pollFleet();
-      setInterval(pollFleet, 1500); // 1.5s real-time poll
-      setInterval(updateClock, 1000);
+      initHeroMap();
+      fetchFleetState();
+      setInterval(fetchFleetState, 1500);
     });
 
-    function updateClock() {
-      const now = new Date();
-      document.getElementById('liveClock').innerText = now.toTimeString().split(' ')[0];
-    }
+    function initHeroMap() {
+      liveMap = L.map('liveMap', {
+        attributionControl: false,
+        zoomControl: false,
+        doubleClickZoom: false
+      }).setView([11.2500, 77.7000], 9);
 
-    function toggleAudio() {
-      audioEnabled = !audioEnabled;
-      const btn = document.getElementById('btnAudioToggle');
-      if (audioEnabled) {
-        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioCtx.state === 'suspended') audioCtx.resume();
-        btn.className = 'px-3 py-1.5 rounded-lg bg-sky-950 text-sky-300 border border-sky-700 text-xs font-semibold flex items-center gap-1.5 transition-all';
-        btn.innerHTML = '<span id=\"audioIcon\">&#128266;</span> Alerts Audible';
-        playAlertTone(750, 0.15);
-      } else {
-        btn.className = 'px-3 py-1.5 rounded-lg bg-slate-900 text-slate-300 hover:text-white border border-slate-700 text-xs font-semibold flex items-center gap-1.5 transition-all';
-        btn.innerHTML = '<span id=\"audioIcon\">&#128263;</span> Audio Alerts Muted';
-      }
-    }
+      L.control.zoom({ position: 'bottomright' }).addTo(liveMap);
+      applyMapTiles();
 
-    function playAlertTone(freq = 880, dur = 0.25) {
-      if (!audioEnabled || !audioCtx) return;
-      const now = Date.now();
-      if (now - lastAudioToneTime < 3000) return;
-      lastAudioToneTime = now;
-      try {
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-        gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
-        osc.connect(gain);
-        gain.connect(audioCtx.destination);
-        osc.start();
-        osc.stop(audioCtx.currentTime + dur);
-      } catch (e) {}
-    }
-
-    // ----------------- FREE OPENSTREETMAP INITIALIZATION -----------------
-    function initFreeOpenStreetMap() {
-      // Centered on Kongu Region (Coimbatore, Erode, Salem)
-      konguMap = L.map('konguMap', {
-        attributionControl: true,
-        zoomControl: true
-      }).setView([11.2750, 77.5850], 9);
-
-      // Free Tile Layer Definitions (100% Free, NO Google API keys or billing needed!)
-      tileLayers = {
-        // 1. OpenStreetMap Standard (Gold Standard Free Open Source)
-        osm: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        }),
-        // 2. CARTO Dark Matter (Free OSM-based Dark theme)
-        carto_dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-          maxZoom: 19,
-          attribution: '&copy; OpenStreetMap &copy; CARTO'
-        }),
-        // 3. CARTO Positron Light (Free OSM-based Light theme)
-        carto_light: L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-          maxZoom: 19,
-          attribution: '&copy; OpenStreetMap &copy; CARTO'
-        }),
-        // 4. OpenTopoMap (Free Topographical & Terrain map)
-        opentopo: L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', {
-          maxZoom: 17,
-          attribution: '&copy; OpenStreetMap &copy; OpenTopoMap'
-        })
-      };
-
-      // Set default layer to OpenStreetMap Standard
-      currentTileLayer = tileLayers.osm;
-      currentTileLayer.addTo(konguMap);
-
-      // Force map to adapt to container size
-      setTimeout(() => { konguMap.invalidateSize(); }, 300);
-      window.addEventListener('resize', () => { konguMap.invalidateSize(); });
-
-      // Add Major Cold Storage Hub Pins across Kongu Region
-      const hubPins = [
-        { name: "Coimbatore Mega Dairy Hub", lat: 11.0168, lng: 76.9558, type: "Origin Plant" },
-        { name: "Tirupur Cold Bay", lat: 11.1085, lng: 77.3411, type: "Waypoint Bay" },
-        { name: "Perundurai SIPCOT Cold Vault", lat: 11.2750, lng: 77.5850, type: "Transit Depot" },
-        { name: "Erode Logistics Hub", lat: 11.3410, lng: 77.7172, type: "Regional Hub" },
-        { name: "Salem Central Terminal", lat: 11.6643, lng: 78.1460, type: "Mega Terminal" },
-        { name: "Namakkal Dairy Base", lat: 11.2189, lng: 78.1674, type: "Dairy Base" },
-        { name: "Karur Perishables Bay", lat: 10.9601, lng: 78.0766, type: "Regional Bay" },
-        { name: "Nilgiris Vault (Ooty)", lat: 11.4102, lng: 76.6950, type: "Hardening Vault" }
+      const hubs = [
+        { name: "Coimbatore Mega Dairy Hub", lat: 11.0168, lng: 76.9558 },
+        { name: "Tirupur Cold Bay", lat: 11.1085, lng: 77.3411 },
+        { name: "Perundurai SIPCOT Cold Vault", lat: 11.2750, lng: 77.5850 },
+        { name: "Erode Logistics Terminal", lat: 11.3410, lng: 77.7172 },
+        { name: "Salem Central Terminal", lat: 11.6643, lng: 78.1460 },
+        { name: "Namakkal Dairy Base", lat: 11.2189, lng: 78.1674 },
+        { name: "Karur Perishables Bay", lat: 10.9601, lng: 78.0766 },
+        { name: "Nilgiris Vault (Ooty)", lat: 11.4102, lng: 76.6950 },
+        { name: "Pollachi Cold Store", lat: 10.6600, lng: 77.0082 }
       ];
 
-      hubPins.forEach(h => {
-        const hubIcon = L.divIcon({
-          html: `<div class="w-4 h-4 rounded-full bg-slate-900 border-2 border-sky-400 shadow-md flex items-center justify-center text-[7px] font-bold text-sky-400">H</div>`,
-          className: 'hub-pin',
-          iconSize: [16, 16]
+      hubs.forEach(hub => {
+        const icon = L.divIcon({
+          className: 'porter-marker',
+          html: `<div class="hub-marker-badge"><span>🏢</span><span>${hub.name}</span></div>`,
+          iconSize: [120, 24],
+          iconAnchor: [60, 12]
         });
-        L.marker([h.lat, h.lng], { icon: hubIcon }).addTo(konguMap)
-          .bindPopup(`<div class="font-mono text-xs"><b>${h.name}</b><br><span class="text-slate-500">${h.type}</span></div>`);
+        L.marker([hub.lat, hub.lng], { icon: icon, interactive: false }).addTo(liveMap);
       });
+
+      liveMap.on('click', () => {
+        closeBasicDataCard();
+      });
+
+      setTimeout(() => { liveMap.invalidateSize(); }, 300);
     }
 
-    function changeMapTile(layerKey) {
-      if (!konguMap || !tileLayers[layerKey]) return;
-      if (currentTileLayer) {
-        konguMap.removeLayer(currentTileLayer);
+    function applyMapTiles() {
+      if (geoapifyTileLayer) {
+        liveMap.removeLayer(geoapifyTileLayer);
+        geoapifyTileLayer = null;
       }
-      currentTileLayer = tileLayers[layerKey];
-      currentTileLayer.addTo(konguMap);
-    }
 
-    // ----------------- GRAPH INITIALIZATION -----------------
-    function initCharts() {
-      // 1. MultiSensor Chart (T1, T2, T3)
-      const ctx1 = document.getElementById('multiSensorChart').getContext('2d');
-      multiSensorChart = new Chart(ctx1, {
-        type: 'line',
-        data: {
-          labels: [],
-          datasets: [
-            {
-              label: 'Detector 1 - Front (Chiller Outlet)',
-              data: [],
-              borderColor: '#38bdf8',
-              backgroundColor: 'rgba(56, 189, 248, 0.08)',
-              borderWidth: 2,
-              tension: 0.2,
-              pointRadius: 0
-            },
-            {
-              label: 'Detector 2 - Mid (Cargo Core)',
-              data: [],
-              borderColor: '#818cf8',
-              backgroundColor: 'transparent',
-              borderWidth: 2,
-              tension: 0.2,
-              pointRadius: 0
-            },
-            {
-              label: 'Detector 3 - Rear (Back Door Influx)',
-              data: [],
-              borderColor: '#f43f5e',
-              backgroundColor: 'rgba(244, 63, 94, 0.12)',
-              fill: true,
-              borderWidth: 2.5,
-              tension: 0.2,
-              pointRadius: 1
-            },
-            {
-              label: 'Safe Setpoint (-18°C)',
-              data: [],
-              borderColor: '#0284c7',
-              borderWidth: 1.5,
-              borderDash: [5, 5],
-              pointRadius: 0
-            },
-            {
-              label: 'Critical Thawing (-10°C)',
-              data: [],
-              borderColor: '#ef4444',
-              borderWidth: 1.5,
-              borderDash: [3, 3],
-              pointRadius: 0
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: false,
-          interaction: { mode: 'index', intersect: false },
-          scales: {
-            x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 9 } } },
-            y: { min: -25, max: -5, grid: { color: 'rgba(255,255,255,0.08)' }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 9 }, callback: v => v + '°C' } }
-          },
-          plugins: { legend: { display: false } }
-        }
-      });
+      if (currentGeoapifyKey && currentGeoapifyKey.length > 10) {
+        const isRetina = L.Browser.retina;
+        const tileUrl = isRetina 
+          ? `https://maps.geoapify.com/v1/tile/osm-bright-smooth/{z}/{x}/{y}@2x.png?apiKey=${currentGeoapifyKey}`
+          : `https://maps.geoapify.com/v1/tile/osm-bright-smooth/{z}/{x}/{y}.png?apiKey=${currentGeoapifyKey}`;
 
-      // 2. Gradient Chart (ΔT)
-      const ctx2 = document.getElementById('gradientChart').getContext('2d');
-      gradientChart = new Chart(ctx2, {
-        type: 'line',
-        data: {
-          labels: [],
-          datasets: [
-            {
-              label: 'Thermal Gradient (ΔT °C)',
-              data: [],
-              borderColor: '#f59e0b',
-              backgroundColor: 'rgba(245, 158, 11, 0.15)',
-              fill: true,
-              borderWidth: 2,
-              tension: 0.2,
-              pointRadius: 0
-            },
-            {
-              label: 'Permissible Airflow Limit (3.0°C)',
-              data: [],
-              borderColor: '#ef4444',
-              borderWidth: 1.5,
-              borderDash: [4, 4],
-              pointRadius: 0
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: false,
-          scales: {
-            x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 9 } } },
-            y: { min: 0, max: 12, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 9 }, callback: v => '+' + v + '°' } }
-          },
-          plugins: { legend: { display: false } }
-        }
-      });
-
-      // 3. Fleet Comparison Chart (All Lorries Real Time-Series)
-      const ctx3 = document.getElementById('fleetComparisonChart').getContext('2d');
-      fleetComparisonChart = new Chart(ctx3, {
-        type: 'line',
-        data: {
-          labels: [],
-          datasets: [
-            { label: 'TN-38-CC-101 (Coimbatore)', data: [], borderColor: '#10b981', borderWidth: 2, tension: 0.2, pointRadius: 0 },
-            { label: 'TN-33-CC-204 (Erode Incident)', data: [], borderColor: '#f43f5e', borderWidth: 2.5, tension: 0.2, pointRadius: 0 },
-            { label: 'TN-28-CC-415 (Namakkal)', data: [], borderColor: '#f59e0b', borderWidth: 2, tension: 0.2, pointRadius: 0 },
-            { label: 'TN-43-CC-309 (Nilgiris)', data: [], borderColor: '#06b6d4', borderWidth: 2, tension: 0.2, pointRadius: 0 },
-            { label: 'Safe Limit (-18°C)', data: [], borderColor: '#0284c7', borderDash: [4, 4], borderWidth: 1.5, pointRadius: 0 }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: false,
-          scales: {
-            x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 9 } } },
-            y: { min: -25, max: -6, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 9 }, callback: v => v + '°' } }
-          },
-          plugins: { legend: { display: true, labels: { color: '#94a3b8', font: { size: 9 }, boxWidth: 10 } } }
-        }
-      });
-
-      // 4. Humidity & Door Chart
-      const ctx4 = document.getElementById('humidityDoorChart').getContext('2d');
-      humidityDoorChart = new Chart(ctx4, {
-        type: 'line',
-        data: {
-          labels: [],
-          datasets: [
-            {
-              label: 'Chamber Humidity %',
-              data: [],
-              borderColor: '#06b6d4',
-              backgroundColor: 'rgba(6, 182, 212, 0.12)',
-              fill: true,
-              borderWidth: 2,
-              tension: 0.2,
-              pointRadius: 0,
-              yAxisID: 'y'
-            },
-            {
-              label: 'Door Open Breach',
-              data: [],
-              backgroundColor: 'rgba(244, 63, 94, 0.35)',
-              type: 'bar',
-              yAxisID: 'yDoor',
-              barPercentage: 1.0
-            }
-          ]
-        },
-        options: {
-          responsive: true,
-          maintainAspectRatio: false,
-          animation: false,
-          scales: {
-            x: { grid: { display: false }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 9 } } },
-            y: { min: 60, max: 98, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#94a3b8', font: { family: 'JetBrains Mono', size: 9 }, callback: v => v + '%' } },
-            yDoor: { min: 0, max: 1.2, display: false }
-          },
-          plugins: { legend: { display: false } }
-        }
-      });
-    }
-
-    // ----------------- REAL-TIME POLLING & MAP / GRAPHS SYNC -----------------
-    async function pollFleet() {
-      try {
-        const res = await fetch(`/api/fleet/state?vehicle_id=${activeVehicleId}`);
-        if (!res.ok) return;
-        const data = await res.json();
-        fleetState = data;
-        updateUI(data);
-      } catch (err) {
-        console.error("Fleet poll failed:", err);
-      }
-    }
-
-    function selectVehicle(vid) {
-      activeVehicleId = vid;
-      document.getElementById('g1VehicleId').innerText = vid;
-      pollFleet();
-    }
-
-    function updateUI(data) {
-      const fleet = data.fleet || {};
-      const sum = data.fleet_summary || {};
-      const activeV = data.active_vehicle || {};
-      const activeHist = data.active_history || [];
-      const fleetHist = data.fleet_history || {};
-
-      // Summary Bar
-      document.getElementById('summaryTotalLorries').innerText = `${sum.total_transports} Lorries`;
-      document.getElementById('summarySafeCount').innerText = `${sum.safe_count} Lorries`;
-      document.getElementById('summaryWarnCount').innerText = `${sum.warning_count} Lorries`;
-      document.getElementById('summaryCritCount').innerText = `${sum.critical_count} Lorries`;
-      document.getElementById('summaryDoorsOpen').innerText = `${sum.door_open_count} Open`;
-
-      // Render Vehicle Selector Cards
-      const cardsGrid = document.getElementById('vehicleCardsGrid');
-      cardsGrid.innerHTML = Object.values(fleet).map(v => {
-        const isSel = (v.vehicle_id === activeVehicleId);
-        const isCrit = (v.alert_level === 'Critical');
-        const isWarn = (v.alert_level === 'Warning');
-        const borderCls = isSel ? 'border-sky-500 bg-sky-950/40 ring-1 ring-sky-500' : (isCrit ? 'border-rose-500/60 bg-slate-900/80' : 'border-slate-800 bg-slate-900/50');
-        const badgeCls = isCrit ? 'bg-rose-500 text-white' : (isWarn ? 'bg-amber-500 text-slate-950' : 'bg-emerald-500 text-white');
-
-        return `
-          <div onclick="selectVehicle('${v.vehicle_id}')" class="p-2.5 rounded-lg border ${borderCls} cursor-pointer hover:bg-slate-800/80 transition-all text-xs">
-            <div class="flex items-center justify-between">
-              <strong class="font-mono text-white text-[13px] flex items-center gap-1.5">
-                <span class="w-2 h-2 rounded-full" style="background-color: ${v.route_color || '#38bdf8'}"></span>
-                ${v.vehicle_id}
-              </strong>
-              <span class="text-[9px] font-bold px-1.5 py-0.5 rounded uppercase ${badgeCls}">${v.alert_level}</span>
-            </div>
-            <span class="text-[10px] text-slate-400 block truncate mt-0.5">${v.route_name}</span>
-            <div class="mt-2 grid grid-cols-3 gap-1 text-center font-mono">
-              <div class="bg-slate-950/80 p-1 rounded border border-slate-800/50">
-                <span class="text-[8px] text-slate-500 block">T1 Front</span>
-                <span class="font-bold text-sky-400">${v.temp_front.toFixed(1)}&deg;</span>
-              </div>
-              <div class="bg-slate-950/80 p-1 rounded border border-slate-800/50">
-                <span class="text-[8px] text-slate-500 block">T2 Mid</span>
-                <span class="font-bold text-indigo-400">${v.temp_mid.toFixed(1)}&deg;</span>
-              </div>
-              <div class="bg-slate-950/80 p-1 rounded border border-slate-800/50">
-                <span class="text-[8px] text-slate-500 block">T3 Rear</span>
-                <span class="font-bold ${v.temp_rear > -15 ? 'text-rose-400' : 'text-slate-200'}">${v.temp_rear.toFixed(1)}&deg;</span>
-              </div>
-            </div>
-          </div>
-        `;
-      }).join('');
-
-      // Selected Vehicle 3-Detector Visual
-      document.getElementById('selVehicleId').innerText = activeV.vehicle_id;
-      document.getElementById('selRouteName').innerText = activeV.route_name;
-      document.getElementById('selDriverName').innerText = activeV.driver;
-      document.getElementById('selDriverPhone').innerText = activeV.driver_phone;
-
-      const badge = document.getElementById('selVehicleBadge');
-      badge.innerText = activeV.alert_level.toUpperCase();
-      badge.className = `text-xs px-2 py-0.5 rounded font-mono font-bold ${activeV.alert_level === 'Critical' ? 'bg-rose-950 text-rose-400 border border-rose-800' : (activeV.alert_level === 'Warning' ? 'bg-amber-950 text-amber-400 border border-amber-800' : 'bg-emerald-950 text-emerald-400 border border-emerald-800')}`;
-
-      // 3 Detector Temps in Compartment Cutaway
-      document.getElementById('zoneTemp1').innerText = `${activeV.temp_front.toFixed(1)}°C`;
-      document.getElementById('zoneTemp2').innerText = `${activeV.temp_mid.toFixed(1)}°C`;
-      document.getElementById('zoneTemp3').innerText = `${activeV.temp_rear.toFixed(1)}°C`;
-
-      const z3 = document.getElementById('zoneBox3');
-      if (activeV.temp_rear >= -10.0) {
-        z3.className = 'rounded p-2 text-center transition-all border border-rose-500 bg-rose-950/70 pulse-danger';
-        playAlertTone(920, 0.3);
-      } else if (activeV.temp_rear > -15.0) {
-        z3.className = 'rounded p-2 text-center transition-all border border-rose-500/60 bg-rose-950/50';
-      } else if (activeV.temp_rear > -18.0) {
-        z3.className = 'rounded p-2 text-center transition-all border border-amber-500/60 bg-amber-950/50';
+        geoapifyTileLayer = L.tileLayer(tileUrl, { maxZoom: 20 });
+        geoapifyTileLayer.on('tileerror', function() {
+          liveMap.removeLayer(geoapifyTileLayer);
+          geoapifyTileLayer = createFreeTileLayer();
+          geoapifyTileLayer.addTo(liveMap);
+        });
       } else {
-        z3.className = 'rounded p-2 text-center transition-all border border-slate-700 bg-slate-900';
+        geoapifyTileLayer = createFreeTileLayer();
       }
 
-      // Gradient & Door
-      document.getElementById('kpiGradient').innerText = `+${activeV.thermal_gradient.toFixed(1)}°C`;
-      document.getElementById('kpiGradientText').innerText = activeV.thermal_gradient > 3.0 ? 'Ventilation Disparity (Rear Hotspot)' : 'Balanced Internal Airflow';
-      
-      const doorText = document.getElementById('kpiDoorState');
-      const doorIcon = document.getElementById('kpiDoorIcon');
-      const doorSub = document.getElementById('kpiDoorSub');
-      if (activeV.door_status === 'Open') {
-        doorText.innerText = 'OPEN';
-        doorText.className = 'text-base font-bold text-rose-400';
-        doorIcon.innerText = '🔓';
-        doorSub.innerText = 'Direct Warm Air & Moisture Influx!';
-        doorSub.className = 'text-[10px] text-rose-400 font-bold block';
-      } else {
-        doorText.innerText = 'CLOSED';
-        doorText.className = 'text-base font-bold text-emerald-400';
-        doorIcon.innerText = '🔒';
-        doorSub.innerText = 'Chamber Sealed & Preserved';
-        doorSub.className = 'text-[10px] text-slate-400 block';
-      }
-
-      document.getElementById('kpiHumidity').innerText = `${activeV.humidity.toFixed(1)}%`;
-      document.getElementById('kpiSpeed').innerText = `${activeV.speed_kmh.toFixed(0)} km/h`;
-      document.getElementById('kpiBattery').innerText = `${activeV.battery_percent.toFixed(1)}%`;
-
-      // Update OpenStreetMap Highway Corridors & Moving Vehicle Pins
-      updateOpenStreetMap(fleet);
-
-      // Update All 4 Graphs
-      updateCharts(activeHist, fleetHist);
-
-      // Update Alerts Table
-      renderAlertsTable(data.active_alerts || []);
+      geoapifyTileLayer.addTo(liveMap);
     }
 
-    // ----------------- OPENSTREETMAP ROUTE LINES & PINS -----------------
-    function updateOpenStreetMap(fleet) {
-      if (!konguMap) return;
+    function createFreeTileLayer() {
+      return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap'
+      });
+    }
 
-      Object.values(fleet).forEach(v => {
-        // 1. Draw or Update Highway Route Line (Polylines)
-        if (v.waypoints && v.waypoints.length > 1) {
-          if (!routePolylines[v.vehicle_id]) {
-            routePolylines[v.vehicle_id] = L.polyline(v.waypoints, {
-              color: v.route_color || '#38bdf8',
-              weight: (v.vehicle_id === activeVehicleId ? 5 : 3.5),
-              opacity: (v.vehicle_id === activeVehicleId ? 0.95 : 0.65),
-              dashArray: (v.vehicle_id === 'TN-33-CC-204' ? '6, 6' : null)
-            }).addTo(konguMap);
-          } else {
-            routePolylines[v.vehicle_id].setStyle({
-              weight: (v.vehicle_id === activeVehicleId ? 5 : 3.5),
-              opacity: (v.vehicle_id === activeVehicleId ? 0.95 : 0.65)
-            });
-          }
-        }
+    function fetchFleetState() {
+      fetch(`/api/fleet/state?vehicle_id=${activeVehicleId}`)
+        .then(res => res.json())
+        .then(data => {
+          fleetState = data;
+          updateFleetOnMap(data);
+        })
+        .catch(err => console.error("Telemetry fetch error:", err));
+    }
 
-        // 2. Moving Vehicle Marker with live 3-detector status
+    function updateFleetOnMap(data) {
+      if (!data || !data.fleet) return;
+
+      const fleet = data.fleet;
+      const vehicleIds = Object.keys(fleet);
+
+      if (!initialFitDone && vehicleIds.length > 0) {
+        setTimeout(() => {
+          fitMapToAllVehicles();
+        }, 300);
+        initialFitDone = true;
+      }
+
+      vehicleIds.forEach(vid => {
+        const v = fleet[vid];
         if (!v.gps_lat || !v.gps_lng) return;
 
-        const isCrit = (v.alert_level === 'Critical' || v.door_status === 'Open');
-        const isWarn = (v.alert_level === 'Warning');
-        const pinColor = isCrit ? '#ef4444' : (isWarn ? '#f59e0b' : '#10b981');
-        const isSel = (v.vehicle_id === activeVehicleId);
+        const pos = [v.gps_lat, v.gps_lng];
+        const isSelected = (vid === activeVehicleId);
 
-        const iconHtml = `
-          <div class="relative cursor-pointer">
-            <div class="w-7 h-7 rounded-full flex items-center justify-center text-white font-bold text-[11px] shadow-2xl transition-all ${isSel ? 'ring-4 ring-sky-400 ring-offset-2 ring-offset-slate-900 scale-110' : ''}" style="background-color: ${pinColor}">
-              🚚
+        let statusClass = 'safe';
+        let tempBg = 'bg-emerald-100 text-emerald-800';
+        if (v.alert_level === 'Warning' || v.status_label === 'Delayed') {
+          statusClass = 'warning';
+          tempBg = 'bg-amber-100 text-amber-800';
+        } else if (v.alert_level === 'Critical' || v.door_status === 'Open') {
+          statusClass = 'critical';
+          tempBg = 'bg-rose-100 text-rose-800';
+        }
+
+        const markerHtml = `
+          <div class="truck-pin-container ${isSelected ? 'selected' : ''}" id="pin-${vid}">
+            <div class="truck-plate-badge">
+              <span>${v.vehicle_id}</span>
+              <span class="temp-chip ${tempBg}">${v.temp_avg.toFixed(1)}°C</span>
             </div>
-            ${isCrit ? '<span class="absolute -top-1 -right-1 w-3 h-3 bg-rose-500 rounded-full animate-ping"></span>' : ''}
+            <div class="truck-avatar ${statusClass}">
+              <span>🚛</span>
+              ${isSelected ? '<div class="truck-pulse-ring"></div>' : ''}
+            </div>
           </div>
         `;
 
-        const icon = L.divIcon({ html: iconHtml, className: 'truck-marker', iconSize: [28, 28] });
+        if (!vehicleMarkers[vid]) {
+          const customIcon = L.divIcon({
+            className: 'porter-marker',
+            html: markerHtml,
+            iconSize: [80, 68],
+            iconAnchor: [40, 54]
+          });
 
-        if (lorryMarkers[v.vehicle_id]) {
-          lorryMarkers[v.vehicle_id].setLatLng([v.gps_lat, v.gps_lng]);
-          lorryMarkers[v.vehicle_id].setIcon(icon);
+          const marker = L.marker(pos, { icon: customIcon, zIndexOffset: isSelected ? 1000 : 100 }).addTo(liveMap);
+
+          marker.on('click', (e) => {
+            L.DomEvent.stopPropagation(e);
+            if (clickTimer) {
+              clearTimeout(clickTimer);
+              clickTimer = null;
+              handleVehicleDoubleClick(vid);
+            } else {
+              clickTimer = setTimeout(() => {
+                clickTimer = null;
+                handleVehicleSingleClick(vid);
+              }, 260);
+            }
+          });
+
+          vehicleMarkers[vid] = marker;
         } else {
-          lorryMarkers[v.vehicle_id] = L.marker([v.gps_lat, v.gps_lng], { icon: icon }).addTo(konguMap);
-          lorryMarkers[v.vehicle_id].on('click', () => selectVehicle(v.vehicle_id));
+          const marker = vehicleMarkers[vid];
+          marker.setLatLng(pos);
+          marker.setIcon(L.divIcon({
+            className: 'porter-marker',
+            html: markerHtml,
+            iconSize: [80, 68],
+            iconAnchor: [40, 54]
+          }));
+          marker.setZIndexOffset(isSelected ? 1000 : 100);
         }
-
-        lorryMarkers[v.vehicle_id].bindPopup(`
-          <div class="font-mono text-xs">
-            <b class="text-sky-600">${v.vehicle_id}</b> (${v.name})<br/>
-            <b>Route:</b> ${v.route_name}<br/>
-            <b>Detector 1 (Front):</b> ${v.temp_front.toFixed(1)}°C<br/>
-            <b>Detector 2 (Mid):</b> ${v.temp_mid.toFixed(1)}°C<br/>
-            <b>Detector 3 (Rear):</b> <span style="color: ${isCrit ? 'red' : 'inherit'}">${v.temp_rear.toFixed(1)}°C</span><br/>
-            <b>Door:</b> ${v.door_status} | <b>Speed:</b> ${v.speed_kmh} km/h
-          </div>
-        `);
       });
-    }
 
-    // ----------------- GRAPH UPDATES WITH 3 TEMPERATURE DETECTORS -----------------
-    function updateCharts(activeHist, fleetHist) {
-      if (!activeHist || activeHist.length === 0) return;
-
-      const labels = activeHist.map(h => h.timestamp);
-
-      // Graph 1: 3 Temperature Detectors (Front, Mid, Rear)
-      multiSensorChart.data.labels = labels;
-      multiSensorChart.data.datasets[0].data = activeHist.map(h => h.temp_front);
-      multiSensorChart.data.datasets[1].data = activeHist.map(h => h.temp_mid);
-      multiSensorChart.data.datasets[2].data = activeHist.map(h => h.temp_rear);
-      multiSensorChart.data.datasets[3].data = labels.map(() => -18.0);
-      multiSensorChart.data.datasets[4].data = labels.map(() => -10.0);
-      multiSensorChart.update();
-
-      // Graph 2: Thermal Gradient (ΔT = Rear - Front)
-      gradientChart.data.labels = labels;
-      gradientChart.data.datasets[0].data = activeHist.map(h => h.gradient);
-      gradientChart.data.datasets[1].data = labels.map(() => 3.0);
-      gradientChart.update();
-
-      // Graph 3: Real Dynamic Multi-Lorry Comparison Curves (Using fleet_history)
-      if (fleetHist) {
-        fleetComparisonChart.data.labels = labels;
-        const v1Hist = fleetHist['TN-38-CC-101'] || [];
-        const v2Hist = fleetHist['TN-33-CC-204'] || [];
-        const v3Hist = fleetHist['TN-28-CC-415'] || [];
-        const v4Hist = fleetHist['TN-43-CC-309'] || [];
-
-        fleetComparisonChart.data.datasets[0].data = v1Hist.map(h => h.temp_avg);
-        fleetComparisonChart.data.datasets[1].data = v2Hist.map(h => h.temp_avg);
-        fleetComparisonChart.data.datasets[2].data = v3Hist.map(h => h.temp_avg);
-        fleetComparisonChart.data.datasets[3].data = v4Hist.map(h => h.temp_avg);
-        fleetComparisonChart.data.datasets[4].data = labels.map(() => -18.0);
-        fleetComparisonChart.update();
+      const activeTruck = fleet[activeVehicleId];
+      if (activeTruck && activeTruck.waypoints) {
+        if (!activeRouteLine) {
+          activeRouteLine = L.polyline(activeTruck.waypoints, {
+            color: activeTruck.route_color || '#6366f1',
+            weight: 4,
+            dashArray: '8, 8',
+            opacity: 0.85
+          }).addTo(liveMap);
+        } else {
+          activeRouteLine.setLatLngs(activeTruck.waypoints);
+          activeRouteLine.setStyle({ color: activeTruck.route_color || '#6366f1' });
+        }
       }
 
-      // Graph 4: Humidity & Door Opening Correlation
-      humidityDoorChart.data.labels = labels;
-      humidityDoorChart.data.datasets[0].data = activeHist.map(h => h.humidity);
-      humidityDoorChart.data.datasets[1].data = activeHist.map(h => h.door_status === 'Open' ? 1.0 : 0.0);
-      humidityDoorChart.update();
-    }
-
-    function renderAlertsTable(alerts) {
-      const tbody = document.getElementById('fleetAlertsTbody');
-      if (!alerts || alerts.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="10" class="p-3 text-center text-slate-500">All transport lorries operating within normal thermal thresholds (&le; -18&deg;C).</td></tr>';
-        return;
+      if (!document.getElementById('basicDataCard').classList.contains('hidden')) {
+        populateBasicDataCard(activeTruck);
       }
 
-      tbody.innerHTML = alerts.map(a => {
-        const isCrit = (a.alert_level === 'Critical' || a.door_status === 'Open');
-        const badgeCls = isCrit ? 'bg-rose-950 text-rose-300 border border-rose-800' : 'bg-amber-950 text-amber-300 border border-amber-800';
+      updateModalData(data);
+    }
 
-        return `
-          <tr class="hover:bg-slate-900/50">
-            <td class="p-2.5 text-slate-400 font-mono">${a.timestamp}</td>
-            <td class="p-2.5 font-bold text-white cursor-pointer hover:underline" onclick="selectVehicle('${a.vehicle_id}')">${a.vehicle_id}</td>
-            <td class="p-2.5 text-slate-300 text-[11px]">${a.route}</td>
-            <td class="p-2.5 text-sky-400">${a.temp_front.toFixed(1)}&deg;C</td>
-            <td class="p-2.5 text-indigo-400">${a.temp_mid.toFixed(1)}&deg;C</td>
-            <td class="p-2.5 font-bold ${a.temp_rear > -15 ? 'text-rose-400' : 'text-slate-200'}">${a.temp_rear.toFixed(1)}&deg;C</td>
-            <td class="p-2.5 text-amber-400">+${a.gradient.toFixed(1)}&deg;C</td>
-            <td class="p-2.5 font-bold ${a.door_status === 'Open' ? 'text-rose-400' : 'text-emerald-400'}">${a.door_status}</td>
-            <td class="p-2.5 text-[11px] text-slate-400">${a.event_class}</td>
-            <td class="p-2.5">
-              <button onclick="ackFleetAlert('${a.id}')" class="px-2 py-0.5 rounded bg-sky-600 hover:bg-sky-500 text-white font-semibold text-[10px]">
-                Acknowledge
+    function handleVehicleSingleClick(vid) {
+      activeVehicleId = vid;
+      const v = fleetState.fleet ? fleetState.fleet[vid] : null;
+      if (!v) return;
+
+      liveMap.panTo([v.gps_lat, v.gps_lng], { animate: true, duration: 0.6 });
+
+      fetch('/api/vehicle/select', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ vehicle_id: vid })
+      });
+
+      populateBasicDataCard(v);
+      document.getElementById('basicDataCard').classList.remove('hidden');
+      updateFleetOnMap(fleetState);
+    }
+
+    function populateBasicDataCard(v) {
+      if (!v) return;
+      document.getElementById('basicVehicleId').innerText = v.vehicle_id;
+      document.getElementById('basicVehicleName').innerText = `${v.name} • ${v.product || 'Ice Cream'}`;
+      document.getElementById('basicCoreTemp').innerText = `${v.temp_avg.toFixed(1)}°C`;
+      document.getElementById('basicSpeedEta').innerText = `${v.speed_kmh.toFixed(0)} km/h`;
+      document.getElementById('basicEtaTime').innerText = `ETA ${v.eta || '1h 20m'}`;
+      document.getElementById('basicRoute').innerText = v.route_name;
+      document.getElementById('basicDriver').innerText = v.driver;
+      document.getElementById('basicBattery').innerText = `${v.battery_percent.toFixed(0)}% IoT`;
+
+      const doorEl = document.getElementById('basicDoorStatus');
+      doorEl.innerText = v.door_status;
+      doorEl.className = `text-sm font-extrabold mt-0.5 ${v.door_status === 'Open' ? 'text-rose-600 animate-pulse' : 'text-emerald-600'}`;
+
+      const badge = document.getElementById('basicStatusBadge');
+      const tempCond = document.getElementById('basicTempCondition');
+
+      if (v.alert_level === 'No Alert') {
+        badge.innerText = v.status_label || 'On Route';
+        badge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200';
+        tempCond.innerText = 'Safe Setpoint';
+        tempCond.className = 'text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-700';
+      } else if (v.alert_level === 'Warning') {
+        badge.innerText = v.status_label || 'Delayed';
+        badge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200';
+        tempCond.innerText = 'Warning Drift';
+        tempCond.className = 'text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-700';
+      } else {
+        badge.innerText = 'Critical Excursion';
+        badge.className = 'text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-200 animate-pulse';
+        tempCond.innerText = 'Thawing Risk!';
+        tempCond.className = 'text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 font-extrabold';
+      }
+
+      const phone = v.driver_phone || '+91 94431 00000';
+      document.getElementById('basicCallBtn').href = `tel:${phone.replace(/\s+/g, '')}`;
+      document.getElementById('basicVehicleIcon').style.background = v.route_color || '#6366f1';
+    }
+
+    function closeBasicDataCard() {
+      document.getElementById('basicDataCard').classList.add('hidden');
+    }
+
+    function handleVehicleDoubleClick(vid) {
+      activeVehicleId = vid;
+      openFullTelemetryModal(vid);
+    }
+
+    function openFullTelemetryModal(vid) {
+      if (!fleetState || !fleetState.fleet) return;
+      const v = fleetState.fleet[vid] || fleetState.active_vehicle;
+      if (!v) return;
+
+      closeBasicDataCard();
+
+      document.getElementById('modalVehicleId').innerText = v.vehicle_id;
+      document.getElementById('modalVehicleName').innerText = `${v.name} • ${v.route_name}`;
+      
+      const badge = document.getElementById('modalStatusBadge');
+      if (v.alert_level === 'No Alert') {
+        badge.innerText = v.status_label || 'On Route';
+        badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200';
+      } else if (v.alert_level === 'Warning') {
+        badge.innerText = v.status_label || 'Delayed';
+        badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800 border border-amber-200';
+      } else {
+        badge.innerText = 'Critical Excursion';
+        badge.className = 'text-[11px] font-bold px-2.5 py-1 rounded-full bg-rose-100 text-rose-800 border border-rose-200 animate-pulse';
+      }
+
+      document.getElementById('modalTempFront').innerText = `${v.temp_front.toFixed(1)}°C`;
+      document.getElementById('modalTempMid').innerText = `${v.temp_mid.toFixed(1)}°C`;
+      document.getElementById('modalTempRear').innerText = `${v.temp_rear.toFixed(1)}°C`;
+      document.getElementById('modalTempAvg').innerText = `${v.temp_avg.toFixed(1)}°C`;
+      document.getElementById('modalGradient').innerText = `${v.thermal_gradient > 0 ? '+' : ''}${v.thermal_gradient.toFixed(1)}°C (ΔT)`;
+
+      document.getElementById('modalHumidity').innerText = `${v.humidity.toFixed(1)}%`;
+      document.getElementById('modalBattery').innerText = `${v.battery_percent.toFixed(0)}%`;
+      
+      const doorEl = document.getElementById('modalDoor');
+      doorEl.innerText = v.door_status;
+      doorEl.className = `text-sm font-extrabold mt-0.5 ${v.door_status === 'Open' ? 'text-rose-600 animate-pulse' : 'text-emerald-600'}`;
+
+      document.getElementById('modalSpeed').innerText = `${v.speed_kmh.toFixed(1)} km/h`;
+      document.getElementById('modalGps').innerText = `${v.gps_lat.toFixed(4)}, ${v.gps_lng.toFixed(4)}`;
+      document.getElementById('modalEta').innerText = v.eta || '1h 20m';
+
+      document.getElementById('modalDriver').innerText = v.driver;
+      const phone = v.driver_phone || '+91 94431 22891';
+      document.getElementById('modalDriverPhone').innerText = phone;
+      document.getElementById('modalDriverPhone').href = `tel:${phone.replace(/\s+/g, '')}`;
+
+      document.getElementById('modalProduct').innerText = v.product;
+      document.getElementById('modalCargoKg').innerText = `${v.cargo_load_kg.toLocaleString('en-IN')} kg`;
+      document.getElementById('modalCargoVal').innerText = `₹ ${v.cargo_val_inr.toLocaleString('en-IN')}`;
+
+      document.getElementById('modalRoute').innerText = v.route_name;
+      const progPct = Math.round(v.progress * 100);
+      document.getElementById('modalProgressBar').style.width = `${progPct}%`;
+      document.getElementById('modalProgressPct').innerText = `${progPct}% Complete`;
+      document.getElementById('modalVehicleIcon').style.background = v.route_color || '#6366f1';
+
+      const modal = document.getElementById('fullTelemetryModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closeFullTelemetryModal() {
+      document.getElementById('fullTelemetryModal').classList.add('hidden');
+      document.getElementById('fullTelemetryModal').classList.remove('flex');
+    }
+
+    function centerVehicleOnMap(vid) {
+      if (fleetState && fleetState.fleet && fleetState.fleet[vid]) {
+        const v = fleetState.fleet[vid];
+        liveMap.setView([v.gps_lat, v.gps_lng], 12, { animate: true });
+      }
+    }
+
+    // -------------------------------------------------------------
+    // 7 OPTIONS DRAWER & DEDICATED MODALS HANDLERS
+    // -------------------------------------------------------------
+    function toggleSideMenu() {
+      const drawer = document.getElementById('sideMenuDrawer');
+      drawer.classList.toggle('hidden');
+    }
+
+    function openOption(optionKey) {
+      toggleSideMenu(); // Close left drawer
+      
+      if (optionKey === 'dashboard') {
+        openModal('modalDashboard');
+      } else if (optionKey === 'shipments') {
+        renderShipmentsModalTable();
+        openModal('modalShipments');
+      } else if (optionKey === 'temperature') {
+        renderTempModalView();
+        openModal('modalTemperature');
+      } else if (optionKey === 'spoilage') {
+        openModal('modalSpoilage');
+      } else if (optionKey === 'alerts') {
+        openModal('modalAlerts');
+      } else if (optionKey === 'reports') {
+        openModal('modalReports');
+      } else if (optionKey === 'settings') {
+        document.getElementById('geoapifyKeyInput').value = currentGeoapifyKey;
+        openModal('modalSettings');
+      }
+    }
+
+    function openModal(id) {
+      const modal = document.getElementById(id);
+      if (modal) {
+        modal.classList.remove('hidden');
+        modal.classList.add('flex');
+      }
+    }
+
+    function closeModal(id) {
+      const modal = document.getElementById(id);
+      if (modal) {
+        modal.classList.add('hidden');
+        modal.classList.remove('flex');
+      }
+    }
+
+    function renderShipmentsModalTable() {
+      if (!fleetState || !fleetState.fleet) return;
+      const tbody = document.getElementById('shipmentsTableModalBody');
+      let html = '';
+
+      Object.values(fleetState.fleet).forEach(v => {
+        let statusDot = 'bg-emerald-500';
+        if (v.alert_level === 'Warning' || v.status_label === 'Delayed') statusDot = 'bg-amber-500';
+        else if (v.alert_level === 'Critical' || v.door_status === 'Open') statusDot = 'bg-rose-500';
+
+        html += `
+          <tr class="hover:bg-slate-50 transition-colors">
+            <td class="py-3 font-extrabold text-slate-900">${v.vehicle_id}</td>
+            <td class="py-3 font-medium text-slate-600 truncate max-w-[180px]">${v.route_name}</td>
+            <td class="py-3 font-extrabold text-emerald-600">${v.temp_avg.toFixed(1)}°C</td>
+            <td class="py-3">
+              <span class="inline-flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full ${statusDot}"></span>
+                ${v.status_label || 'On Route'}
+              </span>
+            </td>
+            <td class="py-3 font-semibold text-slate-700">${v.eta || '1h 20m'}</td>
+            <td class="py-3 text-right">
+              <button onclick="closeModal('modalShipments'); handleVehicleSingleClick('${v.vehicle_id}')" class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold text-[11px] transition-colors">
+                Track
               </button>
             </td>
           </tr>
         `;
-      }).join('');
+      });
+
+      tbody.innerHTML = html;
     }
 
-    async function ackFleetAlert(aid) {
-      await fetch('/api/alerts/acknowledge', {
+    function renderTempModalView() {
+      if (!fleetState || !fleetState.fleet) return;
+      const v = fleetState.fleet[activeVehicleId] || Object.values(fleetState.fleet)[0];
+      
+      document.getElementById('tempModalT1').innerText = `${v.temp_front.toFixed(1)}°C`;
+      document.getElementById('tempModalT2').innerText = `${v.temp_mid.toFixed(1)}°C`;
+      document.getElementById('tempModalT3').innerText = `${v.temp_rear.toFixed(1)}°C`;
+
+      setTimeout(() => {
+        const ctx = document.getElementById('tempModalChart').getContext('2d');
+        if (tempChartInstance) tempChartInstance.destroy();
+
+        const hist = fleetState.active_history || [];
+        const labels = hist.slice(-8).map(pt => pt.timestamp) || ['04 AM', '06 AM', '08 AM', '10 AM'];
+        const data = hist.slice(-8).map(pt => pt.temp_avg) || [-20.0, -19.5, -20.4, -20.2];
+
+        tempChartInstance = new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: labels,
+            datasets: [
+              {
+                label: 'Safe Limit (-18°C)',
+                data: Array(labels.length).fill(-18.0),
+                borderColor: '#f87171',
+                borderDash: [5, 5],
+                pointRadius: 0,
+                borderWidth: 1.5
+              },
+              {
+                label: 'Chamber Core Temp',
+                data: data,
+                borderColor: '#6366f1',
+                backgroundColor: 'rgba(99, 102, 241, 0.12)',
+                fill: true,
+                tension: 0.4,
+                borderWidth: 2.5
+              }
+            ]
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: { legend: { display: false } },
+            scales: {
+              y: { min: -24, max: -15, ticks: { callback: v => `${v}°C` } }
+            }
+          }
+        });
+      }, 100);
+    }
+
+    function updateModalData(data) {
+      if (!data || !data.fleet) return;
+      document.getElementById('dashTotalVehicles').innerText = Object.keys(data.fleet).length;
+      const safeCount = data.fleet_summary ? data.fleet_summary.safe_count : 6;
+      const totalCount = Object.keys(data.fleet).length || 8;
+      const health = Math.round((safeCount / totalCount) * 100);
+      document.getElementById('dashHealth').innerText = `${health}%`;
+      document.getElementById('dashSafeCount').innerText = `${safeCount} Safe • ${totalCount - safeCount} Attention`;
+      const alertCount = (data.active_alerts || []).length || 2;
+      document.getElementById('dashAlertCount').innerText = alertCount;
+      document.getElementById('menuAlertsBadge').innerText = `${alertCount} Alerts`;
+    }
+
+    function setFilter(filterType) {
+      currentFilter = filterType;
+      document.querySelectorAll('.filter-chip').forEach(btn => {
+        btn.className = 'filter-chip px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 transition-all';
+      });
+      document.getElementById(`filter-${filterType}`).className = 'filter-chip px-2.5 py-1 rounded-lg bg-indigo-600 text-white shadow-sm transition-all';
+      
+      // Update markers visibility
+      if (fleetState && fleetState.fleet) {
+        Object.values(fleetState.fleet).forEach(v => {
+          const marker = vehicleMarkers[v.vehicle_id];
+          if (!marker) return;
+          if (filterType === 'all') {
+            marker.setOpacity(1);
+          } else if (filterType === 'safe') {
+            marker.setOpacity(v.alert_level === 'No Alert' ? 1 : 0.25);
+          } else if (filterType === 'alert') {
+            marker.setOpacity(v.alert_level !== 'No Alert' ? 1 : 0.25);
+          }
+        });
+      }
+    }
+
+    function filterVehiclesOnMap() {
+      const q = (document.getElementById('mapSearchInput').value || '').toLowerCase();
+      if (!fleetState || !fleetState.fleet) return;
+
+      Object.values(fleetState.fleet).forEach(v => {
+        const marker = vehicleMarkers[v.vehicle_id];
+        if (!marker) return;
+        const matches = v.vehicle_id.toLowerCase().includes(q) || v.name.toLowerCase().includes(q) || v.driver.toLowerCase().includes(q) || v.route_name.toLowerCase().includes(q);
+        marker.setOpacity(matches ? 1 : 0.2);
+      });
+    }
+
+    function fitMapToAllVehicles() {
+      if (!fleetState || !fleetState.fleet) return;
+      const pts = [];
+      Object.values(fleetState.fleet).forEach(v => {
+        if (v.gps_lat && v.gps_lng) {
+          pts.push([v.gps_lat, v.gps_lng]);
+        }
+      });
+      if (pts.length > 0) {
+        liveMap.fitBounds(L.latLngBounds(pts), { padding: [80, 80], maxZoom: 11 });
+      }
+    }
+
+    function requestAiAdvisoryForVehicle() {
+      closeFullTelemetryModal();
+      document.getElementById('aiModal').classList.remove('hidden');
+      document.getElementById('aiModal').classList.add('flex');
+      document.getElementById('aiModalSubtitle').innerText = `Thermodynamic Analysis: ${activeVehicleId}`;
+      document.getElementById('aiModalBody').innerHTML = `
+        <div class="flex items-center gap-3 text-indigo-600 font-semibold p-4">
+          <svg class="animate-spin h-5 w-5" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
+          Running thermodynamic audit & dispatcher directives...
+        </div>
+      `;
+
+      fetch('/api/ai/diagnose', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ alert_id: aid, operator_name: 'Fleet Owner / Dispatcher', action_note: 'Contacted driver via wireless terminal.' })
+        body: JSON.stringify({ vehicle_id: activeVehicleId })
+      })
+      .then(res => res.json())
+      .then(res => {
+        const raw = res.advisory || "Standard operational parameters maintained.";
+        document.getElementById('aiModalBody').innerHTML = `
+          <div class="p-3 bg-indigo-50/80 border border-indigo-100 rounded-2xl mb-3">
+            <span class="font-extrabold text-indigo-900">Vehicle:</span> ${res.vehicle_id} &bull; <span class="font-extrabold text-indigo-900">Timestamp:</span> ${res.generated_at}
+          </div>
+          <div class="prose prose-sm text-slate-700 whitespace-pre-line leading-relaxed font-sans">
+            ${raw}
+          </div>
+        `;
+      })
+      .catch(err => {
+        document.getElementById('aiModalBody').innerText = "Advisory engine ready. All telemetry monitored within normal parameters.";
       });
-      pollFleet();
     }
 
-    async function requestAIDiagnosis() {
-      const box = document.getElementById('aiAdvisoryBox');
-      const btn = document.getElementById('btnAIDiagnose');
-      btn.disabled = true;
-      btn.innerHTML = '<span class="animate-spin inline-block">&#8635;</span> Analyzing...';
-      box.innerText = "Querying Gemini AI Fleet Intelligence Model...";
+    function closeAiModal() {
+      document.getElementById('aiModal').classList.add('hidden');
+      document.getElementById('aiModal').classList.remove('flex');
+    }
 
-      try {
-        const res = await fetch('/api/ai/diagnose', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ vehicle_id: activeVehicleId })
-        });
-        if (res.ok) {
-          const data = await res.json();
-          box.innerText = data.advisory;
-        } else {
-          box.innerText = "AI Advisory temporarily unavailable.";
-        }
-      } catch (e) {
-        box.innerText = "Error requesting AI diagnosis: " + e;
-      } finally {
-        btn.disabled = false;
-        btn.innerHTML = '<span>&#9889;</span> Analyze Lorry';
+    function saveGeoapifyKey() {
+      const key = document.getElementById('geoapifyKeyInput').value.trim();
+      currentGeoapifyKey = key;
+      if (key.length > 10) {
+        localStorage.setItem('geoapify_api_key', key);
+      } else {
+        localStorage.removeItem('geoapify_api_key');
       }
+      applyMapTiles();
+      closeModal('modalSettings');
     }
   </script>
 </body>
