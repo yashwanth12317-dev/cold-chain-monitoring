@@ -34,6 +34,8 @@ if os.path.exists(env_file):
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEOAPIFY_API_KEY = os.environ.get("GEOAPIFY_API_KEY", "")
 
+from supabase_db import db
+
 # ---------------------------------------------------------------------------
 # KONGU REGION, TAMIL NADU COLD CHAIN HUBS & ACCURATE HIGHWAY ROAD WAYPOINTS
 # ---------------------------------------------------------------------------
@@ -499,6 +501,13 @@ def get_fleet_state():
         active_v = FLEET_LORRIES[active_vid]
         active_hist = VEHICLE_HISTORY[active_vid][-45:]
 
+        # Sync latest state & telemetry to Supabase (non-blocking, throttled)
+        db.sync_vehicle_and_telemetry(
+            active_v,
+            active_v.get("lat", 0.0),
+            active_v.get("lng", 0.0),
+        )
+
         # Return full history dict for all vehicles so Graph 3 plots real multi-lorry curves!
         all_hist = {vid: hist[-45:] for vid, hist in VEHICLE_HISTORY.items()}
 
@@ -522,6 +531,11 @@ def get_fleet_state():
             "active_alerts": ACTIVE_ALERTS[:8],
             "audit_log": AUDIT_LOG[:10]
         })
+
+@app.route('/api/db/status', methods=['GET'])
+def get_db_status():
+    return jsonify(db.status())
+
 
 @app.route('/api/config/geoapify', methods=['GET', 'POST'])
 def config_geoapify():
@@ -686,6 +700,23 @@ def ack_alert():
                 ACTIVE_ALERTS.pop(i)
                 return jsonify({"status": "acknowledged", "alert": a})
         return jsonify({"status": "not_found"}), 404
+
+@app.route('/manifest.json')
+def serve_manifest():
+    response = send_from_directory('static', 'manifest.json', mimetype='application/manifest+json')
+    response.headers['Access-Control-Allow-Origin'] = '*'
+    return response
+
+@app.route('/sw.js')
+def serve_sw():
+    response = send_from_directory('static', 'sw.js', mimetype='application/javascript')
+    response.headers['Service-Worker-Allowed'] = '/'
+    response.headers['Cache-Control'] = 'no-cache, no-store, must-revalidate'
+    return response
+
+@app.route('/favicon.ico')
+def serve_favicon():
+    return send_from_directory('static/icons', 'favicon.png', mimetype='image/png')
 
 @app.route('/api/export/csv', methods=['GET'])
 def export_csv():

@@ -1,0 +1,24 @@
+# Render Blueprint — https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: frostguard
+    runtime: python
+    plan: free
+    region: singapore
+    branch: deploy/render
+    buildCommand: pip install -r requirements.txt
+    # One worker: the live simulation thread and fleet state live in memory
+    startCommand: gunicorn app:app --workers 1 --threads 8 --timeout 120 --bind 0.0.0.0:$PORT
+    healthCheckPath: /api/fleet/state
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.11.9
+      # Secrets: you'll be asked for these values when creating the Blueprint
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false
+      - key: GEOAPIFY_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false

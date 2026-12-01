@@ -1,0 +1,61 @@
+{
+  "name": "FrostGuard - Cold Chain Fleet Tracker",
+  "short_name": "FrostGuard",
+  "description": "Professional cold chain logistics, live fleet tracking and multi-detector IoT telemetry inspired by Rapido.",
+  "start_url": "/?source=pwa",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#111111",
+  "theme_color": "#FFC800",
+  "categories": ["business", "logistics", "utilities"],
+  "icons": [
+    {
+      "src": "/static/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/static/icons/icon-maskable-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/static/icons/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Live Map",
+      "short_name": "Map",
+      "description": "View live cold chain vehicles on map",
+      "url": "/#map",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Fleet Shipments",
+      "short_name": "Shipments",
+      "description": "View all 8 active lorries",
+      "url": "/#shipments",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }]
+    },
+    {
+      "name": "Excursion Alerts",
+      "short_name": "Alerts",
+      "description": "Check real-time thermal alarms",
+      "url": "/#alerts",
+      "icons": [{ "src": "/static/icons/icon-192.png", "sizes": "192x192" }]
+    }
+  ]
+}
