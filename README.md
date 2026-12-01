@@ -1,8 +1,7 @@
 # Boomerang Logistics &bull; Kongu Fleet Cold Chain Real-Time Operations Center
 
 **Company / Partner:** Boomerang Cold Chain Logistics  
-**Operational Belt:** Kongu Region, Tamil Nadu (Coimbatore, Tirupur, Erode, Salem, Namakkal, Nilgiris/Ooty, Karur)  
-**Lead Developer:** Dakshana Sri M  
+**Operational Belt:** Kongu Region, Tamil Nadu (Coimbatore, Tirupur, Erode, Salem, Namakkal, Nilgiris/Ooty, Karur)   
 **Dashboard URL:** `http://127.0.0.1:5050`  
 
 ---
