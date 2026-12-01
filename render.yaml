@@ -5,7 +5,7 @@ services:
     runtime: python
     plan: free
     region: singapore
-    branch: deploy/render
+    branch: main
     buildCommand: pip install -r requirements.txt
     # One worker: the live simulation thread and fleet state live in memory
     startCommand: gunicorn app:app --workers 1 --threads 8 --timeout 120 --bind 0.0.0.0:$PORT
