@@ -1,7 +1,6 @@
 // FrostGuard Cold Chain Service Worker (Rapido Redesign)
-const CACHE_NAME = 'frostguard-pwa-rapido-v2';
+const CACHE_NAME = 'frostguard-pwa-rapido-v3';
 const STATIC_ASSETS = [
-  '/',
   '/manifest.json',
   '/static/manifest.json',
   '/static/icons/icon-192.png',

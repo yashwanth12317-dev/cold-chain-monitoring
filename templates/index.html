@@ -26,6 +26,17 @@
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
 
   <!-- Tailwind CSS CDN with Rapido Design Tokens -->
+  <script>
+    window.FG_USER = {{ current_user|tojson }};
+    // Session expired or logged out elsewhere -> back to the login page
+    (function () {
+      const _fetch = window.fetch.bind(window);
+      window.fetch = (...args) => _fetch(...args).then(r => {
+        if (r.status === 401 && String(args[0]).startsWith("/api/")) window.location.href = "/login";
+        return r;
+      });
+    })();
+  </script>
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -1355,6 +1366,8 @@
     // USER AUTH & SESSION MANAGEMENT
     // -------------------------------------------------------------
     function initUserSession() {
+      // Signed-in operator comes from the server session (see /login in app.py)
+      if (window.FG_USER && window.FG_USER.name) { applyUserSession(window.FG_USER); return; }
       const stored = localStorage.getItem('frostguard_auth');
       if (stored) {
         try {
@@ -1384,7 +1397,8 @@
     }
 
     function openLoginModal() {
-      openModal('loginModal');
+      // Real login lives at /login now; the avatar opens the profile drawer (with Logout)
+      toggleSideMenu();
     }
 
     function quickLogin(name, role, avatar) {
@@ -1412,8 +1426,7 @@
 
     function handleLogout() {
       localStorage.removeItem('frostguard_auth');
-      toggleSideMenu();
-      openLoginModal();
+      window.location.href = '/logout';
     }
 
     // -------------------------------------------------------------

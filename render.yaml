@@ -10,7 +10,7 @@ services:
     buildCommand: pip install -r requirements.txt
     # One worker: the live simulation thread and fleet state live in memory
     startCommand: gunicorn app:app --workers 1 --threads 8 --timeout 120 --bind 0.0.0.0:$PORT
-    healthCheckPath: /api/fleet/state
+    healthCheckPath: /healthz   # public; everything else needs login
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
@@ -21,6 +21,16 @@ services:
         value: https://cnpgxyderzyloujygkhb.supabase.co
       - key: SUPABASE_KEY
         value: sb_publishable_iYFP7DJBF31Zn_pwgIOC9Q_fD0WsmZ_
+      # Dashboard login. Only a one-way HASH of the password is stored here, never the
+      # password itself. To change it: python scripts/make_password_hash.py, paste the
+      # new hash below, push, then "Manual sync" the Blueprint in Render.
+      - key: DASHBOARD_USERNAME
+        value: yashwanth
+      - key: DASHBOARD_PASSWORD_HASH
+        value: "pbkdf2:sha256:600000$zIlZMkyc6ywm4IBY$4c7402477955e23f9c31b98c25d7450cc24aec46f002c4d49b3e187d54a65955"
+      # Signs login cookies; Render generates a random value once (not stored in git)
+      - key: FLASK_SECRET_KEY
+        generateValue: true
       # Optional - add in Render -> frostguard -> Environment if you want them:
       #   GEOAPIFY_API_KEY             (Geoapify map tiles)
       #   GEMINI_API_KEY               (AI excursion diagnosis)

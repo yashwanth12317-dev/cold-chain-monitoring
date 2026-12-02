@@ -4,12 +4,15 @@ import time
 import math
 import random
 import threading
-from datetime import datetime
+import hmac
+import secrets
+from datetime import datetime, timedelta
 import requests
 import pandas as pd
 import numpy as np
-from flask import Flask, request, jsonify, render_template, send_file, send_from_directory
+from flask import Flask, request, jsonify, render_template, send_file, send_from_directory, session, redirect, url_for
 from flask_cors import CORS
+from werkzeug.security import check_password_hash
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 app.config['TEMPLATES_AUTO_RELOAD'] = True
@@ -33,6 +36,34 @@ if os.path.exists(env_file):
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEOAPIFY_API_KEY = os.environ.get("GEOAPIFY_API_KEY", "")
+
+# ---------------------------------------------------------------------------
+# DASHBOARD LOGIN
+# One account, configured by environment variables (render.yaml on Render, .env locally):
+#   DASHBOARD_USERNAME       login ID
+#   DASHBOARD_PASSWORD_HASH  werkzeug hash — make one with: python scripts/make_password_hash.py
+#   FLASK_SECRET_KEY         signs the session cookie (Render generates it)
+# If the hash is missing, nobody can log in (fails closed).
+# ---------------------------------------------------------------------------
+DASHBOARD_USERNAME = os.environ.get("DASHBOARD_USERNAME", "").strip()
+DASHBOARD_PASSWORD_HASH = os.environ.get("DASHBOARD_PASSWORD_HASH", "").strip()
+app.secret_key = os.environ.get("FLASK_SECRET_KEY") or secrets.token_hex(32)
+app.config.update(
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")),  # HTTPS on Render
+    PERMANENT_SESSION_LIFETIME=timedelta(days=30),        # "Remember me"
+)
+
+# Paths reachable without logging in. /api/telemetry stays open so ESP32/Arduino
+# sensors can keep posting readings.
+PUBLIC_PATHS = {"/login", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico"}
+PUBLIC_PREFIXES = ("/static/icons/",)
+
+LOGIN_MAX_FAILS = 5
+LOGIN_LOCK_SEC = 300
+_login_fails = {}  # ip -> [fail_count, locked_until]
+_login_lock = threading.Lock()
 
 from supabase_db import db
 
@@ -507,9 +538,91 @@ def add_header(response):
     response.headers['Expires'] = '-1'
     return response
 
+def _client_ip():
+    # Render sits behind a proxy; the first X-Forwarded-For entry is the visitor
+    fwd = request.headers.get("X-Forwarded-For", "")
+    return fwd.split(",")[0].strip() or request.remote_addr or "?"
+
+def _safe_next(target):
+    # Only allow redirects back into this site (blocks //evil.com and https://…)
+    if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
+        return target
+    return url_for("index")
+
+@app.before_request
+def require_login():
+    path = request.path
+    if request.method == "OPTIONS" or path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES):
+        return None
+    if session.get("user"):
+        return None
+    if path.startswith("/api/"):
+        return jsonify({"status": "error", "message": "Login required"}), 401
+    return redirect(url_for("login", next=request.full_path.rstrip("?")))
+
+@app.route('/healthz')
+def healthz():
+    return jsonify({"status": "ok"})
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    next_url = _safe_next(request.values.get("next"))
+    if session.get("user"):
+        return redirect(next_url)
+
+    error = None
+    username = ""
+    configured = bool(DASHBOARD_USERNAME and DASHBOARD_PASSWORD_HASH)
+    if request.args.get("logged_out"):
+        info = "You've been logged out."
+    else:
+        info = None
+
+    if request.method == "POST":
+        ip = _client_ip()
+        now = time.time()
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        with _login_lock:
+            fails, locked_until = _login_fails.get(ip, [0, 0])
+        if not configured:
+            error = "Login isn't set up on this server yet."
+        elif locked_until > now:
+            error = f"Too many attempts. Try again in {int(locked_until - now) // 60 + 1} min."
+        else:
+            user_ok = hmac.compare_digest(username.lower(), DASHBOARD_USERNAME.lower())
+            pass_ok = check_password_hash(DASHBOARD_PASSWORD_HASH, password)
+            if user_ok and pass_ok:
+                with _login_lock:
+                    _login_fails.pop(ip, None)
+                session.clear()
+                session["user"] = DASHBOARD_USERNAME
+                session.permanent = bool(request.form.get("remember"))
+                return redirect(next_url)
+            fails += 1
+            locked_until = now + LOGIN_LOCK_SEC if fails >= LOGIN_MAX_FAILS else 0
+            with _login_lock:
+                _login_fails[ip] = [0 if locked_until else fails, locked_until]
+            error = ("Too many attempts. Try again in 5 min." if locked_until
+                     else "Incorrect ID or password.")
+        time.sleep(0.4)  # slow down guessing a little
+
+    return render_template("login.html", error=error, info=info, username=username,
+                           next_url=next_url, configured=configured), (401 if error else 200)
+
+@app.route('/logout')
+def logout():
+    session.clear()
+    return redirect(url_for("login", logged_out=1))
+
 @app.route('/')
 def index():
-    return render_template('index.html')
+    user = session.get("user", "")
+    return render_template('index.html', current_user={
+        "name": user.capitalize(),
+        "role": "Fleet Administrator",
+        "avatar": (user[:1] or "U").upper(),
+    })
 
 @app.route('/api/fleet/state', methods=['GET'])
 def get_fleet_state():
