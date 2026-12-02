@@ -14,7 +14,13 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
-      # Optional — add later in Render → frostguard → Environment if you want them:
-      #   SUPABASE_URL, SUPABASE_KEY   (Supabase sync; app runs in-memory without them)
+      # Supabase storage. This is the PUBLISHABLE key (sb_publishable_...), which Supabase
+      # designs to be public; Row Level Security in supabase_schema.sql limits what it can do.
+      # Never put a secret/service_role key here.
+      - key: SUPABASE_URL
+        value: https://cnpgxyderzyloujygkhb.supabase.co
+      - key: SUPABASE_KEY
+        value: sb_publishable_iYFP7DJBF31Zn_pwgIOC9Q_fD0WsmZ_
+      # Optional - add in Render -> frostguard -> Environment if you want them:
       #   GEOAPIFY_API_KEY             (Geoapify map tiles)
       #   GEMINI_API_KEY               (AI excursion diagnosis)
