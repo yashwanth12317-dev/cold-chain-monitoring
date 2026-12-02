@@ -3,144 +3,243 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Sign in · FrostGuard</title>
-  <meta name="theme-color" content="#111111">
+  <title>Sign in · FrostGuard Command</title>
+  <meta name="theme-color" content="#070B14">
+  <meta name="color-scheme" content="dark">
   <link rel="icon" type="image/png" href="/static/icons/favicon.png">
   <link rel="apple-touch-icon" href="/static/icons/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <style>
-    :root { --yellow: #FFC800; --yellow-hover: #E5B400; --black: #111111; --charcoal: #1E1E1E;
-            --muted: #71717A; --border: #E4E4E7; --surface: #F4F4F5; --danger: #E11D48; --safe: #10B981; }
+    :root {
+      --bg: #070B14; --panel: #101827; --panel-2: #0C1320; --line: rgba(120, 232, 255, .12);
+      --line-strong: rgba(0, 217, 255, .38); --cyan: #00D9FF; --ice: #78E8FF; --text: #E6F1FA;
+      --muted: #7D8DA6; --dim: #4B5A72; --ok: #2EF2A0; --warn: #FFB547; --crit: #FF4D5E;
+    }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { min-height: 100vh; font-family: "Plus Jakarta Sans", system-ui, sans-serif; color: var(--black);
-           background: var(--surface); display: grid; grid-template-columns: 1.05fr 1fr; }
+    html, body { min-height: 100%; }
+    body {
+      min-height: 100vh; min-height: 100dvh; background: var(--bg); color: var(--text);
+      font: 400 14px/1.5 Inter, system-ui, sans-serif; display: grid; grid-template-columns: 1.15fr 1fr;
+      -webkit-font-smoothing: antialiased;
+    }
+    body::before {
+      content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+      background-image:
+        linear-gradient(rgba(120,232,255,.035) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(120,232,255,.035) 1px, transparent 1px);
+      background-size: 44px 44px;
+      mask-image: radial-gradient(ellipse at 30% 40%, #000 20%, transparent 75%);
+    }
+    .mono { font-family: "JetBrains Mono", monospace; font-variant-numeric: tabular-nums; }
+    .disp { font-family: "Chakra Petch", sans-serif; }
 
-    /* Left: brand panel */
-    .brand { background: var(--black); color: #fff; padding: 44px 48px; display: flex; flex-direction: column;
-             justify-content: space-between; position: relative; overflow: hidden; }
-    .logo { display: flex; align-items: center; gap: 12px; font-weight: 900; font-size: 22px; letter-spacing: -.3px; }
-    .logo .mark { width: 44px; height: 44px; border-radius: 14px; background: var(--yellow); display: grid;
-                  place-items: center; font-size: 22px; box-shadow: 0 2px 8px rgba(255,200,0,.35); }
-    .logo small { font-size: 10px; font-weight: 800; letter-spacing: 1.2px; color: var(--yellow); margin-left: 2px; }
-    .brand h1 { font-size: clamp(30px, 3.6vw, 48px); line-height: 1.06; font-weight: 900; letter-spacing: -1px; max-width: 520px; }
-    .brand h1 span { color: var(--yellow); }
-    .brand p { color: #A1A1AA; margin-top: 14px; max-width: 440px; font-size: 16px; line-height: 1.55; }
-    .chips { display: flex; gap: 10px; flex-wrap: wrap; }
-    .chip { background: var(--charcoal); border: 1px solid #2E2E33; border-radius: 16px; padding: 12px 16px; min-width: 128px; }
-    .chip b { display: block; font-family: "JetBrains Mono", monospace; font-size: 20px; color: var(--yellow); }
-    .chip span { color: #A1A1AA; font-size: 12px; font-weight: 600; }
-    .ring { position: absolute; right: -90px; top: 32%; width: 380px; height: 380px; border-radius: 50%;
-            border: 2px dashed #2E2E33; pointer-events: none; }
-    .lorry { position: absolute; width: 52px; height: 52px; border-radius: 16px; background: var(--yellow);
-             border: 3px solid #fff; display: grid; place-items: center; font-size: 24px;
-             offset-path: circle(190px at 190px 190px); animation: drive 16s linear infinite; }
-    @keyframes drive { to { offset-distance: 100%; } }
+    /* ---------- Left: mission panel ---------- */
+    .brand { position: relative; z-index: 1; padding: 40px 56px; display: flex; flex-direction: column;
+             justify-content: space-between; gap: 40px; border-right: 1px solid var(--line); overflow: hidden; }
+    .logo { display: flex; align-items: center; gap: 12px; }
+    .logo .mark { width: 38px; height: 38px; border: 1px solid var(--line-strong); display: grid; place-items: center;
+                  background: rgba(0,217,255,.06); clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px); }
+    .logo .mark svg { width: 20px; height: 20px; color: var(--cyan); }
+    .logo b { font: 700 19px "Chakra Petch", sans-serif; letter-spacing: .5px; }
+    .live { font: 600 10px "JetBrains Mono", monospace; letter-spacing: 2px; color: var(--cyan); padding: 3px 7px;
+            border: 1px solid var(--line-strong); display: inline-flex; align-items: center; gap: 6px; }
+    .live i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); animation: blink 2s infinite; }
+    .eyebrow { font: 500 11px "JetBrains Mono", monospace; letter-spacing: 3px; color: var(--ice); text-transform: uppercase; opacity: .8; }
+    .brand h1 { font: 600 clamp(34px, 4vw, 56px)/1.04 "Chakra Petch", sans-serif; letter-spacing: -.5px; margin-top: 14px; max-width: 620px; }
+    .brand h1 em { font-style: normal; color: var(--cyan); text-shadow: 0 0 28px rgba(0,217,255,.35); }
+    .brand p.lead { color: var(--muted); max-width: 480px; margin-top: 16px; font-size: 15px; }
 
-    /* Right: form */
-    .side { display: grid; place-items: center; padding: 32px 20px; }
-    form { width: min(400px, 100%); background: #fff; border-radius: 26px; padding: 34px 30px;
-           box-shadow: 0 4px 16px -2px rgba(0,0,0,.08), 0 2px 6px -1px rgba(0,0,0,.04); }
-    h2 { font-size: 26px; font-weight: 900; letter-spacing: -.4px; }
-    .sub { color: var(--muted); font-size: 14px; font-weight: 600; margin: 6px 0 22px; }
-    .msg { border-radius: 14px; padding: 11px 14px; font-size: 13px; font-weight: 700; margin-bottom: 16px; }
-    .msg.err { background: #FFF1F2; color: var(--danger); animation: shake .35s; }
-    .msg.ok { background: #ECFDF5; color: #047857; }
-    label { display: block; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .6px;
-            color: #3F3F46; margin-bottom: 7px; }
-    .field { position: relative; margin-bottom: 16px; }
-    .field input { width: 100%; padding: 14px 46px 14px 44px; border: 1.5px solid var(--border); border-radius: 16px;
-                   font: 600 15px "Plus Jakarta Sans", sans-serif; background: #FAFAFA; outline: none; transition: .15s; }
-    .field input:focus { border-color: var(--black); background: #fff; box-shadow: 0 0 0 4px rgba(255,200,0,.35); }
-    .field .ic { position: absolute; left: 15px; top: 50%; transform: translateY(-50%); font-size: 16px; }
-    .eye { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); background: none; border: none;
-           cursor: pointer; font-size: 16px; padding: 6px; border-radius: 10px; }
-    .eye:hover { background: var(--surface); }
-    .row { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 22px; font-size: 13px; font-weight: 600; }
-    .row label { margin: 0; text-transform: none; letter-spacing: 0; font-size: 13px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
-    .row input { width: 16px; height: 16px; accent-color: var(--black); }
-    .note { font-size: 12px; font-weight: 600; color: var(--muted); margin: 2px 0 20px; }
-    button.go { width: 100%; border: none; border-radius: 16px; padding: 15px; background: var(--yellow);
-                font: 900 15px "Plus Jakarta Sans", sans-serif; cursor: pointer; box-shadow: 0 2px 8px rgba(255,200,0,.35);
-                display: flex; justify-content: center; align-items: center; gap: 10px; transition: .15s; }
-    button.go:hover { background: var(--yellow-hover); }
-    button.go:active { transform: scale(.98); }
-    button.go:disabled { opacity: .7; cursor: wait; }
-    .spin { width: 16px; height: 16px; border: 3px solid var(--black); border-top-color: transparent; border-radius: 50%;
-            animation: rot .7s linear infinite; display: none; }
-    .busy .spin { display: inline-block; }
-    .foot { margin-top: 18px; text-align: center; font-size: 12px; color: var(--muted); font-weight: 600; }
-    .foot .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--safe);
-                 margin-right: 6px; vertical-align: middle; animation: pulse 1.6s infinite; }
+    /* readout strip */
+    .readouts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--line); max-width: 560px;
+                background: linear-gradient(180deg, rgba(16,24,39,.7), rgba(12,19,32,.5)); backdrop-filter: blur(8px); }
+    .readouts > div { padding: 14px 16px; border-right: 1px solid var(--line); }
+    .readouts > div:last-child { border-right: 0; }
+    .readouts b { display: block; font: 600 24px "JetBrains Mono", monospace; color: var(--text); }
+    .readouts span { font: 500 10px "JetBrains Mono", monospace; letter-spacing: 1.5px; color: var(--muted); text-transform: uppercase; }
+
+    /* zone scale graphic */
+    .scale { max-width: 560px; }
+    .scale-head { display: flex; justify-content: space-between; font: 500 10px "JetBrains Mono", monospace; letter-spacing: 1.5px; color: var(--muted); margin-bottom: 8px; }
+    .scale-bar { position: relative; height: 6px; background: linear-gradient(90deg, #0A5A73, var(--cyan) 52%, var(--warn) 70%, var(--crit)); opacity: .85; }
+    .scale-bar::after { content: ""; position: absolute; left: 60%; top: -6px; bottom: -6px; width: 1px; background: var(--text); }
+    .scale-ticks { display: flex; justify-content: space-between; font: 500 10px "JetBrains Mono", monospace; color: var(--dim); margin-top: 6px; }
+    .scale-ticks .sp { color: var(--text); }
+
+    .route { position: absolute; right: -60px; top: 18%; width: 420px; height: 420px; opacity: .55; pointer-events: none; }
+    .route circle, .route path { fill: none; }
+    .route .ring { stroke: var(--line); }
+    .route .arc { stroke: var(--cyan); stroke-dasharray: 3 7; animation: spin 40s linear infinite; transform-origin: 210px 210px; }
+    .route .sweep { stroke: url(#sweep); stroke-width: 2; animation: spin 6s linear infinite; transform-origin: 210px 210px; }
+
+    /* ---------- Right: auth panel ---------- */
+    .side { position: relative; z-index: 1; display: grid; place-items: center; padding: 32px 24px; }
+    .card { width: min(420px, 100%); position: relative; padding: 34px 32px 26px;
+            background: linear-gradient(180deg, rgba(16,24,39,.86), rgba(10,16,28,.86)); border: 1px solid var(--line);
+            backdrop-filter: blur(14px); box-shadow: 0 30px 80px -30px rgba(0,0,0,.8), inset 0 1px 0 rgba(120,232,255,.06); }
+    .card::before, .card::after { content: ""; position: absolute; width: 14px; height: 14px; border-color: var(--cyan); border-style: solid; }
+    .card::before { top: -1px; left: -1px; border-width: 1px 0 0 1px; }
+    .card::after { bottom: -1px; right: -1px; border-width: 0 1px 1px 0; }
+    .card-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; }
+    .card-top span { font: 500 10px "JetBrains Mono", monospace; letter-spacing: 2px; color: var(--muted); }
+    h2 { font: 600 26px "Chakra Petch", sans-serif; letter-spacing: .2px; }
+    .sub { color: var(--muted); margin: 4px 0 24px; font-size: 13.5px; }
+    .msg { padding: 10px 12px; font-size: 13px; font-weight: 500; margin-bottom: 18px; border: 1px solid; display: flex; gap: 10px; align-items: center; }
+    .msg svg { width: 16px; height: 16px; flex: none; }
+    .msg.err { color: #FF98A2; border-color: rgba(255,77,94,.4); background: rgba(255,77,94,.08); animation: shake .35s; }
+    .msg.ok { color: #8FF7CB; border-color: rgba(46,242,160,.35); background: rgba(46,242,160,.07); }
+    label { display: block; font: 500 10.5px "JetBrains Mono", monospace; letter-spacing: 1.8px; text-transform: uppercase; color: var(--ice); margin-bottom: 8px; opacity: .85; }
+    .field { position: relative; margin-bottom: 18px; }
+    .field svg.ic { position: absolute; left: 14px; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: var(--dim); transition: color .15s; pointer-events: none; }
+    .field input { width: 100%; height: 48px; padding: 0 46px 0 42px; background: rgba(7,11,20,.7); color: var(--text);
+                   border: 1px solid rgba(120,232,255,.16); outline: none; font: 500 15px Inter, sans-serif; transition: border-color .15s, box-shadow .15s; border-radius: 2px; }
+    .field input::placeholder { color: var(--dim); }
+    .field input:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(0,217,255,.12), 0 0 18px -6px rgba(0,217,255,.6); }
+    .field input:focus ~ svg.ic, .field:focus-within svg.ic { color: var(--cyan); }
+    .eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 36px; height: 36px; background: none; border: 0;
+           color: var(--muted); cursor: pointer; display: grid; place-items: center; border-radius: 2px; }
+    .eye:hover { color: var(--cyan); background: rgba(0,217,255,.06); }
+    .eye svg { width: 17px; height: 17px; }
+    .caps { display: none; font: 500 11px "JetBrains Mono", monospace; color: var(--warn); margin: -10px 0 14px; letter-spacing: .5px; }
+    .note { display: flex; gap: 8px; align-items: center; color: var(--muted); font-size: 12.5px; margin: 4px 0 22px; }
+    .note svg { width: 14px; height: 14px; color: var(--ice); flex: none; }
+    button.go { width: 100%; height: 50px; border: 1px solid var(--cyan); background: linear-gradient(180deg, rgba(0,217,255,.22), rgba(0,217,255,.1));
+                color: #E9FBFF; font: 600 14px "Chakra Petch", sans-serif; letter-spacing: 2px; text-transform: uppercase; cursor: pointer;
+                display: flex; justify-content: center; align-items: center; gap: 10px; transition: background .15s, box-shadow .15s, transform .1s; border-radius: 2px; }
+    button.go:hover { background: linear-gradient(180deg, rgba(0,217,255,.34), rgba(0,217,255,.16)); box-shadow: 0 0 24px -6px rgba(0,217,255,.7); }
+    button.go:active { transform: translateY(1px); }
+    button.go:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+    button.go svg { width: 16px; height: 16px; }
+    .spin { width: 15px; height: 15px; border: 2px solid var(--cyan); border-top-color: transparent; border-radius: 50%; animation: rot .7s linear infinite; display: none; }
+    .busy .spin { display: inline-block; } .busy svg { display: none; }
+    .foot { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px;
+            font: 500 10.5px "JetBrains Mono", monospace; letter-spacing: .8px; color: var(--muted); }
+    .foot i { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); margin-right: 7px; vertical-align: 1px; animation: blink 2s infinite; }
+    .legal { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; font: 500 10px "JetBrains Mono", monospace; letter-spacing: 1.5px; color: var(--dim); }
+
     @keyframes rot { to { transform: rotate(360deg); } }
-    @keyframes pulse { 50% { opacity: .3; } }
-    @keyframes shake { 25% { transform: translateX(-6px); } 75% { transform: translateX(6px); } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes blink { 50% { opacity: .35; } }
+    @keyframes shake { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+    @keyframes rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+    .brand > *, .card { animation: rise .6s cubic-bezier(.2,.7,.2,1) both; }
+    .brand > *:nth-child(2) { animation-delay: .06s; } .brand > *:nth-child(3) { animation-delay: .12s; } .card { animation-delay: .1s; }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
-    @media (max-width: 860px) {
+    @media (max-width: 960px) {
       body { grid-template-columns: 1fr; }
-      .brand { padding: 26px 24px; gap: 22px; }
-      .brand p, .chips, .ring { display: none; }
-      .brand h1 { font-size: 28px; }
+      .brand { padding: 22px 22px 8px; border-right: 0; gap: 18px; }
+      .brand p.lead, .scale, .route, .readouts { display: none; }
+      .brand h1 { font-size: 28px; margin-top: 8px; }
+      .side { align-items: start; padding: 18px 16px 60px; }
+      .card { padding: 26px 22px 22px; }
     }
   </style>
 </head>
 <body>
   <section class="brand">
-    <div class="logo"><div class="mark">❄️</div>FrostGuard<small>LIVE</small></div>
+    <div class="logo">
+      <div class="mark"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11M9 3.5l3 2 3-2M9 20.5l3-2 3 2"/></svg></div>
+      <b>FrostGuard</b><span class="live"><i></i>LIVE</span>
+    </div>
+
     <div>
-      <h1>Every lorry. Every degree. <span>Below −18°C.</span></h1>
-      <p>Live GPS, three-zone reefer temperatures and instant excursion alerts for the Kongu cold-chain fleet.</p>
+      <div class="eyebrow">Cold-chain command · Kongu region</div>
+      <h1>Every lorry. Every degree. <em>Held below −18°C.</em></h1>
+      <p class="lead">Live GPS, three-zone reefer telemetry from ESP32 sensors, and instant excursion alerts for the refrigerated fleet.</p>
     </div>
-    <div class="chips">
-      <div class="chip"><b>8</b><span>Lorries tracked</span></div>
-      <div class="chip"><b>1.5s</b><span>Live refresh</span></div>
-      <div class="chip"><b>24/7</b><span>Sensor logging</span></div>
+
+    <div style="display:grid; gap:26px">
+      <div class="scale" aria-hidden="true">
+        <div class="scale-head"><span>REEFER SAFE BAND</span><span>SETPOINT −18.0°C</span></div>
+        <div class="scale-bar"></div>
+        <div class="scale-ticks"><span>−30</span><span>−25</span><span>−20</span><span class="sp">−18</span><span>−15</span><span>−10</span></div>
+      </div>
+      <div class="readouts">
+        <div><b>{{ fleet_count }}</b><span>Lorries tracked</span></div>
+        <div><b>3×</b><span>Zones per reefer</span></div>
+        <div><b>24/7</b><span>Sensor logging</span></div>
+      </div>
     </div>
-    <div class="ring"><div class="lorry">🚚</div></div>
+
+    <svg class="route" viewBox="0 0 420 420" aria-hidden="true">
+      <defs><linearGradient id="sweep" x1="0" x2="1"><stop offset="0" stop-color="#00D9FF" stop-opacity="0"/><stop offset="1" stop-color="#00D9FF"/></linearGradient></defs>
+      <circle class="ring" cx="210" cy="210" r="200"/><circle class="ring" cx="210" cy="210" r="140"/><circle class="ring" cx="210" cy="210" r="80"/>
+      <circle class="arc" cx="210" cy="210" r="170"/>
+      <path class="sweep" d="M210 210 L210 10"/>
+    </svg>
   </section>
 
   <section class="side">
-    <form method="post" action="/login" id="form" autocomplete="on">
+    <form class="card" method="post" action="/login" id="form" autocomplete="on" novalidate>
+      <div class="card-top"><span>SECURE ACCESS</span><span class="mono" id="clock">--:--:--</span></div>
       <h2>Operator sign in</h2>
-      <p class="sub">Sign in to open the live fleet dashboard</p>
+      <p class="sub">Authenticate to open the fleet command centre.</p>
 
-      {% if error %}<div class="msg err">{{ error }}</div>{% endif %}
-      {% if info and not error %}<div class="msg ok">{{ info }}</div>{% endif %}
+      {% if error %}
+      <div class="msg err" role="alert"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.8 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0z"/></svg>{{ error }}</div>
+      {% endif %}
+      {% if info and not error %}
+      <div class="msg ok" role="status"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>{{ info }}</div>
+      {% endif %}
 
       <input type="hidden" name="next" value="{{ next_url }}">
 
       <label for="username">Login ID</label>
-      <div class="field"><span class="ic">🧑‍✈️</span>
-        <input id="username" name="username" type="text" value="{{ username }}" autocomplete="username"
+      <div class="field">
+        <input id="username" name="username" type="text" value="{{ username }}" autocomplete="username" placeholder="operator id"
                autocapitalize="none" spellcheck="false" required {% if not username %}autofocus{% endif %}>
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
       </div>
 
       <label for="password">Password</label>
-      <div class="field"><span class="ic">🔒</span>
-        <input id="password" name="password" type="password" autocomplete="current-password" required
+      <div class="field">
+        <input id="password" name="password" type="password" autocomplete="current-password" placeholder="••••••••" required
                {% if username %}autofocus{% endif %}>
-        <button type="button" class="eye" id="eye" aria-label="Show password">👁️</button>
+        <svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4.5" y="10.5" width="15" height="10" rx="1.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></svg>
+        <button type="button" class="eye" id="eye" aria-label="Show password" aria-pressed="false">
+          <svg id="eyeIc" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
       </div>
+      <div class="caps" id="caps">⇪ CAPS LOCK IS ON</div>
 
-      <p class="note">🔐 You'll be signed out when you close the browser.</p>
+      <p class="note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z"/></svg>Session ends when you close the browser.</p>
 
       <button class="go" id="go" type="submit" {% if not configured %}disabled{% endif %}>
-        <span class="spin"></span><span id="goText">Sign in →</span>
+        <span class="spin"></span><span id="goText">{% if configured %}Access command centre{% else %}Login not configured{% endif %}</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
       </button>
 
-      <p class="foot"><span class="dot"></span>Sensors keep logging while you're signed out</p>
+      <div class="foot"><span><i></i>SENSORS LOGGING</span><span>TLS · SESSION-ONLY</span></div>
     </form>
+    <div class="legal">FROSTGUARD COLD-CHAIN INTELLIGENCE</div>
   </section>
 
   <script>
     const pw = document.getElementById("password"), eye = document.getElementById("eye");
-    eye.onclick = () => { const show = pw.type === "password"; pw.type = show ? "text" : "password";
-                          eye.setAttribute("aria-label", show ? "Hide password" : "Show password"); };
-    document.getElementById("form").addEventListener("submit", () => {
+    eye.onclick = () => {
+      const show = pw.type === "password";
+      pw.type = show ? "text" : "password";
+      eye.setAttribute("aria-label", show ? "Hide password" : "Show password");
+      eye.setAttribute("aria-pressed", String(show));
+      document.getElementById("eyeIc").innerHTML = show
+        ? '<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.8 8.4 2 12 2 12s3.6 7 10 7c1.9 0 3.6-.6 5-1.5"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/>'
+        : '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>';
+    };
+    const caps = document.getElementById("caps");
+    ["keydown", "keyup"].forEach(t => pw.addEventListener(t, e => {
+      if (e.getModifierState) caps.style.display = e.getModifierState("CapsLock") ? "block" : "none";
+    }));
+    document.getElementById("form").addEventListener("submit", (e) => {
+      const u = document.getElementById("username"), p = pw;
+      if (!u.value.trim() || !p.value) { e.preventDefault(); (u.value.trim() ? p : u).focus(); return; }
       const b = document.getElementById("go"); b.classList.add("busy"); b.disabled = true;
-      document.getElementById("goText").textContent = "Signing in…";
+      document.getElementById("goText").textContent = "Authenticating…";
     });
+    const clock = document.getElementById("clock");
+    const tick = () => clock.textContent = new Date().toLocaleTimeString("en-GB", { hour12: false });
+    tick(); setInterval(tick, 1000);
   </script>
 </body>
 </html>

@@ -31,6 +31,7 @@ class SupabaseManager:
         self._last_alert = {}
         self._queue = queue.Queue(maxsize=2000)
         self._writer = None
+        self._read_client = None
         self._init_client()
 
     def _init_client(self):
@@ -89,6 +90,33 @@ class SupabaseManager:
         except queue.Full:
             self.failed_rows += 1
             self.last_error = "write queue full — Supabase unreachable?"
+
+    # ---------------------------------------------------------------- reads
+    def fetch_history(self, vehicle_id: str, since_iso: str, limit: int = 1000):
+        """Return telemetry_logs rows for one lorry recorded after since_iso, oldest first.
+
+        Uses its own client so reads never share the writer thread's HTTP/2 connection.
+        Returns None when Supabase isn't available (caller falls back to memory)."""
+        if not self.is_connected():
+            return None
+        try:
+            with self._lock:
+                if self._read_client is None:
+                    self._read_client = create_client(self.url, self.key)
+                client = self._read_client
+            res = (client.table("telemetry_logs")
+                   .select("temp_front,temp_mid,temp_rear,humidity,door_status,source,recorded_at")
+                   .eq("vehicle_id", vehicle_id)
+                   .gte("recorded_at", since_iso)
+                   .order("recorded_at", desc=True)
+                   .limit(limit)
+                   .execute())
+            return list(reversed(res.data or []))
+        except Exception as exc:
+            self.last_error = f"history read: {exc}"
+            with self._lock:
+                self._read_client = None  # reconnect next time
+            return None
 
     # ---------------------------------------------------------------- public API
     def sync_vehicle_and_telemetry(self, lorry: dict, lat: float = None, lng: float = None,

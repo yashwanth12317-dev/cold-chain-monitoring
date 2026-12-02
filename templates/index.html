@@ -2,30 +2,29 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <title>FrostGuard - Live Cold Chain Fleet Tracker</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>FrostGuard · Cold-Chain Command Centre</title>
 
-  <!-- PWA Meta Tags -->
   <meta name="application-name" content="FrostGuard">
   <meta name="apple-mobile-web-app-title" content="FrostGuard">
-  <meta name="description" content="Professional cold chain logistics, live fleet tracking and multi-detector IoT telemetry.">
-  <meta name="theme-color" content="#FFC800">
+  <meta name="description" content="Live cold-chain fleet command centre: GPS, three-zone reefer telemetry from ESP32 sensors, and excursion alerts.">
+  <meta name="theme-color" content="#070B14">
+  <meta name="color-scheme" content="dark">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 
-  <!-- Manifest & Icons -->
   <link rel="manifest" href="/manifest.json">
   <link rel="icon" type="image/png" sizes="192x192" href="/static/icons/icon-192.png">
   <link rel="icon" type="image/png" sizes="64x64" href="/static/icons/favicon.png">
   <link rel="apple-touch-icon" sizes="180x180" href="/static/icons/apple-touch-icon.png">
 
-  <!-- Google Fonts: Plus Jakarta Sans & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800;900&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="/static/css/command.css?v=1">
 
-  <!-- Tailwind CSS CDN with Rapido Design Tokens -->
   <script>
     window.FG_USER = {{ current_user|tojson }};
     // Session expired or logged out elsewhere -> back to the login page
@@ -37,2042 +36,356 @@
       });
     })();
   </script>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script>
-    tailwind.config = {
-      theme: {
-        extend: {
-          colors: {
-            rapido: {
-              yellow: '#FFC800',
-              yellowHover: '#E5B400',
-              yellowLight: '#FFF8E1',
-              black: '#111111',
-              charcoal: '#1E1E1E',
-              dark: '#27272A',
-              muted: '#71717A',
-              border: '#E4E4E7',
-              surface: '#F4F4F5',
-              surfaceLight: '#FAFAFA'
-            }
-          },
-          fontFamily: {
-            sans: ['"Plus Jakarta Sans"', 'sans-serif'],
-            mono: ['"JetBrains Mono"', 'monospace'],
-          },
-          boxShadow: {
-            'rapido-sm': '0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04)',
-            'rapido-card': '0 4px 16px -2px rgba(0,0,0,0.08), 0 2px 6px -1px rgba(0,0,0,0.04)',
-            'rapido-sheet': '0 -8px 28px -4px rgba(0,0,0,0.12), 0 -2px 10px -2px rgba(0,0,0,0.06)',
-            'rapido-btn': '0 2px 8px rgba(255, 200, 0, 0.35)'
-          }
-        }
-      }
-    }
-  </script>
-
-  <!-- Chart.js -->
-  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-
-  <!-- Leaflet CSS & JS -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-  <style>
-    * {
-      box-sizing: border-box;
-      -webkit-tap-highlight-color: transparent;
-    }
-
-    html, body {
-      height: 100%;
-      width: 100%;
-      margin: 0;
-      padding: 0;
-      overflow: hidden;
-      font-family: 'Plus Jakarta Sans', sans-serif;
-      background-color: #FAFAFA;
-      color: #111111;
-      user-select: none;
-    }
-
-    #liveMap {
-      width: 100vw;
-      height: 100vh;
-      position: absolute;
-      top: 0;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      z-index: 1;
-      background: #EAEBED;
-    }
-
-    .leaflet-container {
-      font-family: 'Plus Jakarta Sans', sans-serif !important;
-    }
-
-    .leaflet-bottom.leaflet-right {
-      bottom: 96px;
-      right: 16px;
-      z-index: 20;
-    }
-    @media (min-width: 640px) {
-      .leaflet-bottom.leaflet-right {
-        bottom: 24px;
-        right: 24px;
-      }
-    }
-
-    /* Custom Leaflet Zoom Buttons */
-    .leaflet-bar {
-      border: 1px solid #E4E4E7 !important;
-      border-radius: 14px !important;
-      overflow: hidden;
-      box-shadow: 0 4px 14px rgba(0,0,0,0.08) !important;
-    }
-    .leaflet-bar a {
-      background-color: #FFFFFF !important;
-      color: #111111 !important;
-      font-weight: 700 !important;
-      width: 38px !important;
-      height: 38px !important;
-      line-height: 38px !important;
-      border-bottom: 1px solid #F4F4F5 !important;
-    }
-
-    /* Scrollbars */
-    ::-webkit-scrollbar { width: 4px; height: 4px; }
-    ::-webkit-scrollbar-track { background: transparent; }
-    ::-webkit-scrollbar-thumb { background: #D4D4D8; border-radius: 9999px; }
-    ::-webkit-scrollbar-thumb:hover { background: #A1A1AA; }
-
-    /* Rapido-Themed Vehicle Marker Pins */
-    .rapido-marker {
-      background: none;
-      border: none;
-      cursor: pointer;
-    }
-
-    .truck-pin-container {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-      filter: drop-shadow(0 4px 12px rgba(17, 17, 17, 0.22));
-    }
-
-    .truck-pin-container:hover, .truck-pin-container:active {
-      transform: scale(1.10) translateY(-4px);
-    }
-
-    .truck-pin-container.selected {
-      transform: scale(1.16) translateY(-6px);
-      filter: drop-shadow(0 8px 18px rgba(255, 200, 0, 0.55));
-    }
-
-    .truck-plate-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      padding: 3px 8px;
-      border-radius: 8px;
-      background: #111111;
-      color: #FFFFFF;
-      font-size: 10px;
-      font-weight: 800;
-      white-space: nowrap;
-      margin-bottom: 3px;
-      box-shadow: 0 2px 6px rgba(0,0,0,0.15);
-      border: 1px solid #27272A;
-    }
-
-    .truck-plate-badge .temp-chip {
-      padding: 1px 5px;
-      border-radius: 6px;
-      font-size: 9px;
-      font-weight: 800;
-    }
-
-    .truck-avatar {
-      position: relative;
-      width: 42px;
-      height: 42px;
-      border-radius: 12px;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      color: #111111;
-      font-size: 20px;
-      background: #FFC800;
-      border: 2px solid #111111;
-      box-shadow: 0 3px 10px rgba(0,0,0,0.18);
-      transition: all 0.2s ease;
-    }
-
-    .truck-avatar.warning {
-      background: #F59E0B;
-      color: #FFFFFF;
-    }
-
-    .truck-avatar.critical {
-      background: #EF4444;
-      color: #FFFFFF;
-      animation: alertPulse 1.6s infinite;
-    }
-
-    @keyframes alertPulse {
-      0%, 100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.6); }
-      50% { box-shadow: 0 0 0 10px rgba(239, 68, 68, 0); }
-    }
-
-    .truck-pulse-ring {
-      position: absolute;
-      inset: -5px;
-      border-radius: 16px;
-      border: 2px solid #FFC800;
-      animation: ripple 2s infinite ease-out;
-      pointer-events: none;
-    }
-
-    @keyframes ripple {
-      0% { transform: scale(0.9); opacity: 1; }
-      100% { transform: scale(1.6); opacity: 0; }
-    }
-
-    .hub-marker-badge {
-      display: inline-flex;
-      align-items: center;
-      gap: 5px;
-      background: #FFFFFF;
-      padding: 4px 10px;
-      border-radius: 8px;
-      box-shadow: 0 3px 8px rgba(0,0,0,0.10);
-      border: 1px solid #E4E4E7;
-      font-size: 11px;
-      font-weight: 800;
-      color: #18181B;
-      white-space: nowrap;
-    }
-
-    .sheet-enter {
-      animation: slideUp 0.26s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
-
-    @keyframes slideUp {
-      from { transform: translate(-50%, 100%); opacity: 0; }
-      to { transform: translate(-50%, 0%); opacity: 1; }
-    }
-
-    /* PWA Splash Screen Animation */
-    #pwaSplashScreen.fade-out {
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.4s ease-out;
-    }
-
-    /* Safe Area insets for modern notches and gesture bars */
-    .safe-top {
-      padding-top: max(0.75rem, env(safe-area-inset-top));
-    }
-    .safe-bottom {
-      padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
-    }
-  </style>
 </head>
-<body class="relative">
+<body>
 
-  <!-- ==================== PWA RAPIDO SPLASH SCREEN ==================== -->
-  <div id="pwaSplashScreen" class="fixed inset-0 z-[120] bg-rapido-black flex flex-col items-center justify-center p-6 text-white transition-opacity duration-400">
-    <div class="relative flex flex-col items-center text-center max-w-xs animate-pulse">
-      <!-- Rapido Yellow Icon Badge -->
-      <div class="w-24 h-24 rounded-3xl bg-rapido-yellow flex items-center justify-center shadow-2xl mb-6 border-2 border-white/20">
-        <span class="text-4xl">🚛</span>
-      </div>
-      <h1 class="text-2xl font-black tracking-tight text-white">FrostGuard</h1>
-      <p class="text-xs font-bold text-rapido-yellow mt-1 tracking-widest uppercase">Cold Chain Transport Fleet</p>
-      
-      <!-- Progress Bar -->
-      <div class="w-44 h-1.5 bg-zinc-800 rounded-full mt-8 overflow-hidden">
-        <div id="splashProgress" class="h-full bg-rapido-yellow rounded-full w-0 transition-all duration-700"></div>
-      </div>
-      <p class="text-[11px] text-zinc-400 mt-3 font-mono">Syncing Kongu Highway Fleet...</p>
-    </div>
+<!-- ============ ICON SPRITE (line icons) ============ -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11M9 3.5l3 2 3-2M9 20.5l3-2 3 2"/></symbol>
+    <symbol id="i-command" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="9"/><rect x="14" y="3" width="7" height="5"/><rect x="14" y="12" width="7" height="9"/><rect x="3" y="16" width="7" height="5"/></symbol>
+    <symbol id="i-fleet" viewBox="0 0 24 24"><path d="M2 6h11v10H2zM13 9h4.5l3.5 3.5V16h-8"/><circle cx="6" cy="17.5" r="1.8"/><circle cx="17" cy="17.5" r="1.8"/></symbol>
+    <symbol id="i-temp" viewBox="0 0 24 24"><path d="M10 13.5V5a2 2 0 1 1 4 0v8.5a4 4 0 1 1-4 0z"/><path d="M12 9v6"/><path d="M17 5h3M17 8.5h3"/></symbol>
+    <symbol id="i-route" viewBox="0 0 24 24"><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="5.5" r="2.5"/><path d="M8 18.5h7.5a3 3 0 0 0 0-6h-7a3 3 0 0 1 0-6H16"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m7 14 4-4 3 3 5-6"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12"/><rect x="9.5" y="9.5" width="5" height="5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
+    <symbol id="i-logout" viewBox="0 0 24 24"><path d="M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/><circle cx="12" cy="12" r="1.5"/></symbol>
+    <symbol id="i-ai" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+    <symbol id="i-signal" viewBox="0 0 24 24"><path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0"/><circle cx="12" cy="19" r="1"/></symbol>
+    <symbol id="i-signal-off" viewBox="0 0 24 24"><path d="M3 3l18 18M8.5 15.5a5 5 0 0 1 7 0M5 12a10 10 0 0 1 4-2.5M2 8.5a15 15 0 0 1 5-3M17 9.5a10 10 0 0 1 2 2.5M13 5.1a15 15 0 0 1 9 3.4"/><circle cx="12" cy="19" r="1"/></symbol>
+    <symbol id="i-door" viewBox="0 0 24 24"><path d="M5 21V3h11v18M3 21h18M13 12h.01"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 8v5M12 16.5v.5"/><path d="M10.3 3.8 2.6 17.5A2 2 0 0 0 4.3 20.5h15.4a2 2 0 0 0 1.7-3L13.7 3.8a2 2 0 0 0-3.4 0z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0 1 14 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></symbol>
+    <symbol id="i-db" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="8" ry="2.5"/><path d="M4 5.5v13c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5v-13M4 12c0 1.4 3.6 2.5 8 2.5s8-1.1 8-2.5"/></symbol>
+    <symbol id="i-battery" viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="1"/><path d="M22 10.5v3M5 10v4M8 10v4"/></symbol>
+    <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11z"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M3.5 17a9 9 0 1 1 17 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L4 8M4 4v4h4M4 13a8 8 0 0 0 14.5 4.5L20 16M20 20v-4h-4"/></symbol>
+    <symbol id="i-install" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2"/><path d="M12 7v7M9 11l3 3 3-3M10 18.5h4"/></symbol>
+    <symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+    <symbol id="i-snow" viewBox="0 0 24 24"><path d="M12 2v20M3.3 7l17.4 10M20.7 7 3.3 17"/></symbol>
+    <symbol id="i-move" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12"/></symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2 3 7v10l9 5 9-5V7z"/><path d="M3 7l9 5 9-5M12 12v10"/></symbol>
+  </defs>
+</svg>
+
+<!-- ============ BOOT ============ -->
+<div class="boot" id="boot">
+  <div class="boot-in">
+    <div class="brand-mark"><svg class="i"><use href="#i-logo"/></svg></div>
+    <b>FrostGuard</b>
+    <div class="boot-line"><i></i></div>
+    <div class="boot-msg" id="bootMsg">ESTABLISHING TELEMETRY LINK</div>
   </div>
+</div>
 
-  <!-- ==================== MAIN HERO MAP ==================== -->
-  <div id="liveMap"></div>
-
-  <!-- ==================== RAPIDO-INSPIRED TOP HEADER & ROUTE CARD ==================== -->
-  <header class="fixed top-0 left-0 right-0 z-30 pointer-events-none safe-top px-3 sm:px-6">
-    <div class="max-w-2xl mx-auto flex flex-col gap-2 pt-1 sm:pt-2">
-      
-      <!-- Top Row: Menu, Logo, Live Badge, User -->
-      <div class="flex items-center justify-between gap-2">
-        
-        <!-- Left: Rapido Menu Toggle Button -->
-        <button onclick="toggleSideMenu()" id="sideMenuBtn" class="pointer-events-auto h-11 px-3.5 rounded-2xl bg-white shadow-rapido-card border border-rapido-border text-rapido-black font-extrabold text-xs flex items-center gap-2 transition-all hover:bg-rapido-surface active:scale-95 cursor-pointer">
-          <div class="w-6 h-6 rounded-lg bg-rapido-yellow flex items-center justify-center text-rapido-black font-bold">
-            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <path d="M4 6h16M4 12h16M4 18h16"/>
-            </svg>
-          </div>
-          <span class="hidden xs:inline text-xs font-black">Menu</span>
-        </button>
-
-        <!-- Center: App Brand Pill -->
-        <div class="pointer-events-auto h-11 px-4 rounded-2xl bg-white shadow-rapido-card border border-rapido-border flex items-center gap-2">
-          <div class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></div>
-          <span class="text-xs font-black tracking-tight text-rapido-black">FrostGuard <span class="text-[10px] text-rapido-muted font-bold">LIVE</span></span>
-        </div>
-
-        <!-- Right: Actions & User Avatar -->
-        <div class="pointer-events-auto flex items-center gap-2">
-          <!-- Install App Pill -->
-          <button id="pwaInstallBtn" onclick="triggerPwaInstall()" class="h-11 px-3 rounded-2xl bg-rapido-yellow hover:bg-rapido-yellowHover text-rapido-black font-black text-xs shadow-rapido-sm flex items-center gap-1.5 transition-all active:scale-95 cursor-pointer">
-            <span>📲</span>
-            <span class="hidden sm:inline">Install</span>
-          </button>
-
-          <!-- Fit Fleet Bounds Button -->
-          <button onclick="fitMapToAllVehicles()" class="w-11 h-11 rounded-2xl bg-white shadow-rapido-card border border-rapido-border text-rapido-black font-extrabold text-sm flex items-center justify-center transition-all hover:bg-rapido-surface active:scale-95 cursor-pointer" title="Auto-Frame All 8 Lorries">
-            🎯
-          </button>
-
-          <!-- User Avatar / Login Modal Trigger -->
-          <button onclick="openLoginModal()" id="headerUserBtn" class="w-11 h-11 rounded-2xl bg-rapido-black hover:bg-rapido-charcoal text-rapido-yellow font-black text-sm flex items-center justify-center shadow-rapido-card border border-zinc-700 transition-all active:scale-95 cursor-pointer" title="Operator Profile">
-            <span id="headerUserAvatar">S</span>
-          </button>
-        </div>
-
-      </div>
-
-      <!-- Rapido-Style Route Search Card (Collapsible on mobile) -->
-      <div id="rapidoSearchCard" class="pointer-events-auto bg-white rounded-2xl p-3 shadow-rapido-card border border-rapido-border flex flex-col gap-2.5">
-        
-        <!-- Search Input with Location Icons -->
-        <div class="flex items-center gap-2 bg-rapido-surface rounded-xl px-3 py-2 border border-zinc-200">
-          <div class="flex flex-col items-center justify-center gap-1 shrink-0">
-            <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
-            <span class="w-0.5 h-3 bg-zinc-300"></span>
-            <span class="w-2 h-2 rounded-sm bg-rose-600"></span>
-          </div>
-          <div class="flex-1 min-w-0">
-            <input type="text" id="mapSearchInput" onkeyup="filterVehiclesOnMap()" placeholder="Search vehicle ID, route, or driver..."
-                   class="w-full bg-transparent text-xs font-bold text-rapido-black placeholder-zinc-400 focus:outline-none">
-          </div>
-          <button onclick="clearSearchInput()" class="text-zinc-400 hover:text-zinc-700 text-xs font-bold px-1">✕</button>
-        </div>
-
-        <!-- Filter Chips Row -->
-        <div class="flex items-center justify-between gap-1.5 overflow-x-auto no-scrollbar pt-0.5 text-xs font-bold">
-          <button onclick="setFilter('all')" id="filter-all" class="filter-chip h-8 px-3 rounded-xl bg-rapido-black text-rapido-yellow transition-all shrink-0">
-            All Fleet (8)
-          </button>
-          <button onclick="setFilter('safe')" id="filter-safe" class="filter-chip h-8 px-3 rounded-xl bg-rapido-surface text-rapido-black hover:bg-zinc-200 transition-all shrink-0">
-            Safe ≤ -18°C (6)
-          </button>
-          <button onclick="setFilter('alert')" id="filter-alert" class="filter-chip h-8 px-3 rounded-xl bg-rapido-surface text-rose-700 hover:bg-rose-100 transition-all shrink-0">
-            Alerts (2)
-          </button>
-        </div>
-
-      </div>
-
+<div class="app">
+  <!-- ============ TOP BAR ============ -->
+  <header class="topbar">
+    <div class="brand">
+      <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open navigation"><svg class="i"><use href="#i-menu"/></svg></button>
+      <div class="brand-mark"><svg class="i"><use href="#i-logo"/></svg></div>
+      <b>FrostGuard</b><span class="tag-live"><i></i>LIVE</span>
     </div>
+
+    <div class="sys-status" id="sysStatus" title="Telemetry stream status">
+      <span class="dot off" id="sysDot"></span><span id="sysText">CONNECTING</span><span class="age" id="sysAge"></span>
+    </div>
+
+    <div class="search" id="searchBox">
+      <svg class="i"><use href="#i-search"/></svg>
+      <input id="globalSearch" type="search" placeholder="Search vehicle, driver, route…" autocomplete="off" aria-label="Search fleet">
+      <kbd>/</kbd>
+      <div class="search-results hide" id="searchResults" role="listbox"></div>
+    </div>
+
+    <div class="clock" id="clock"><span class="d" id="clockDate">—</span><span id="clockTime">--:--:--</span></div>
+
+    <button class="icon-btn" id="bellBtn" aria-label="Notifications"><svg class="i"><use href="#i-bell"/></svg><span class="badge hide" id="bellBadge">0</span></button>
+
+    <button class="profile-btn" id="profileBtn" aria-label="Operator profile">
+      <span class="avatar" id="userAvatar">U</span>
+      <span class="pn"><span id="userName">Operator</span><span class="pr" id="userRole">Fleet Administrator</span></span>
+    </button>
   </header>
 
-  <!-- ==================== LEFT SIDE RAPIDO OPERATIONS DRAWER ==================== -->
-  <div id="sideMenuDrawer" class="hidden fixed top-0 left-0 bottom-0 w-80 max-w-[85vw] bg-white shadow-2xl border-r border-rapido-border z-50 flex flex-col justify-between transition-all duration-300">
-    
-    <!-- Drawer Header -->
-    <div class="p-5 border-b border-rapido-border flex items-center justify-between safe-top bg-rapido-surface">
-      <div class="flex items-center gap-3">
-        <div class="w-11 h-11 rounded-2xl bg-rapido-yellow flex items-center justify-center text-rapido-black font-black text-xl shadow-sm border border-black/10">
-          🚛
-        </div>
-        <div>
-          <h2 class="text-base font-black text-rapido-black tracking-tight leading-tight">FrostGuard</h2>
-          <p class="text-[11px] font-bold text-zinc-500">Rapido Cold Chain Operations</p>
-        </div>
-      </div>
-      <button onclick="toggleSideMenu()" class="w-8 h-8 rounded-full bg-white hover:bg-zinc-200 text-rapido-black flex items-center justify-center font-bold text-sm shadow-sm transition-colors cursor-pointer">
-        ✕
-      </button>
-    </div>
-
-    <!-- The 7 Operations Tools List -->
-    <div class="p-3 space-y-1.5 overflow-y-auto flex-1">
-      <p class="text-[10px] font-extrabold text-zinc-400 uppercase tracking-wider px-3 py-1">Operations Console</p>
-
-      <!-- Option 1: Dashboard & KPIs -->
-      <button onclick="openOption('dashboard')" class="w-full text-left p-3 rounded-2xl hover:bg-rapido-surface transition-all flex items-center gap-3 group border border-transparent hover:border-rapido-border cursor-pointer">
-        <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-900 flex items-center justify-center text-lg font-bold group-hover:scale-105 transition-transform">
-          📊
-        </div>
-        <div class="flex-1">
-          <div class="flex items-center justify-between">
-            <p class="text-xs font-black text-rapido-black">1. Dashboard & KPIs</p>
-            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">98% Health</span>
-          </div>
-          <p class="text-[11px] text-zinc-500 mt-0.5">Payloads, safe lorries & fleet health</p>
-        </div>
-      </button>
-
-      <!-- Option 2: Shipments & Fleet Vehicles -->
-      <button onclick="openOption('shipments')" class="w-full text-left p-3 rounded-2xl hover:bg-rapido-surface transition-all flex items-center gap-3 group border border-transparent hover:border-rapido-border cursor-pointer">
-        <div class="w-10 h-10 rounded-xl bg-rapido-yellowLight text-rapido-black flex items-center justify-center text-lg font-bold group-hover:scale-105 transition-transform">
-          🚛
-        </div>
-        <div class="flex-1">
-          <div class="flex items-center justify-between">
-            <p class="text-xs font-black text-rapido-black">2. Fleet Shipments</p>
-            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-rapido-yellow text-rapido-black">8 Active</span>
-          </div>
-          <p class="text-[11px] text-zinc-500 mt-0.5">Driver contacts, ETAs & speed</p>
-        </div>
-      </button>
-
-      <!-- Option 3: Temperature Monitoring -->
-      <button onclick="openOption('temperature')" class="w-full text-left p-3 rounded-2xl hover:bg-rapido-surface transition-all flex items-center gap-3 group border border-transparent hover:border-rapido-border cursor-pointer">
-        <div class="w-10 h-10 rounded-xl bg-teal-100 text-teal-900 flex items-center justify-center text-lg font-bold group-hover:scale-105 transition-transform">
-          🌡️
-        </div>
-        <div class="flex-1">
-          <div class="flex items-center justify-between">
-            <p class="text-xs font-black text-rapido-black">3. Temperature Monitoring</p>
-            <span class="text-[10px] font-extrabold text-zinc-500">T₁, T₂, T₃</span>
-          </div>
-          <p class="text-[11px] text-zinc-500 mt-0.5">3-detector thermal curve charts</p>
-        </div>
-      </button>
-
-      <!-- Option 4: Spoilage Analysis -->
-      <button onclick="openOption('spoilage')" class="w-full text-left p-3 rounded-2xl hover:bg-rapido-surface transition-all flex items-center gap-3 group border border-transparent hover:border-rapido-border cursor-pointer">
-        <div class="w-10 h-10 rounded-xl bg-orange-100 text-orange-900 flex items-center justify-center text-lg font-bold group-hover:scale-105 transition-transform">
-          📉
-        </div>
-        <div class="flex-1">
-          <div class="flex items-center justify-between">
-            <p class="text-xs font-black text-rapido-black">4. Spoilage Analysis</p>
-            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800">₹6,300 Saved</span>
-          </div>
-          <p class="text-[11px] text-zinc-500 mt-0.5">Quality degradation & prevention</p>
-        </div>
-      </button>
-
-      <!-- Option 5: Active Alerts & Excursion Log -->
-      <button onclick="openOption('alerts')" class="w-full text-left p-3 rounded-2xl hover:bg-rapido-surface transition-all flex items-center gap-3 group border border-transparent hover:border-rapido-border cursor-pointer">
-        <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-900 flex items-center justify-center text-lg font-bold group-hover:scale-105 transition-transform">
-          🔔
-        </div>
-        <div class="flex-1">
-          <div class="flex items-center justify-between">
-            <p class="text-xs font-black text-rapido-black">5. Excursions & Alerts</p>
-            <span class="text-[10px] font-extrabold px-2 py-0.5 rounded-md bg-rose-100 text-rose-800 animate-pulse" id="menuAlertsBadge">2 Alerts</span>
-          </div>
-          <p class="text-[11px] text-zinc-500 mt-0.5">Real-time door & temp breach alerts</p>
-        </div>
-      </button>
-
-      <!-- Option 6: Reports & CSV Export -->
-      <button onclick="openOption('reports')" class="w-full text-left p-3 rounded-2xl hover:bg-rapido-surface transition-all flex items-center gap-3 group border border-transparent hover:border-rapido-border cursor-pointer">
-        <div class="w-10 h-10 rounded-xl bg-purple-100 text-purple-900 flex items-center justify-center text-lg font-bold group-hover:scale-105 transition-transform">
-          📑
-        </div>
-        <div class="flex-1">
-          <div class="flex items-center justify-between">
-            <p class="text-xs font-black text-rapido-black">6. Compliance Reports</p>
-            <span class="text-[10px] font-extrabold text-zinc-500">CSV Export</span>
-          </div>
-          <p class="text-[11px] text-zinc-500 mt-0.5">Audit log summary & telemetry export</p>
-        </div>
-      </button>
-
-      <!-- Option 7: Professional Settings -->
-      <button onclick="openOption('settings')" class="w-full text-left p-3 rounded-2xl hover:bg-rapido-surface transition-all flex items-center gap-3 group border border-transparent hover:border-rapido-border cursor-pointer">
-        <div class="w-10 h-10 rounded-xl bg-zinc-200 text-rapido-black flex items-center justify-center text-lg font-bold group-hover:scale-105 transition-transform">
-          ⚙️
-        </div>
-        <div class="flex-1">
-          <div class="flex items-center justify-between">
-            <p class="text-xs font-black text-rapido-black">7. Fleet Settings</p>
-            <span class="text-[10px] font-extrabold text-rapido-black">PWA Ready</span>
-          </div>
-          <p class="text-[11px] text-zinc-500 mt-0.5">GIS, compliance limits & audio alerts</p>
-        </div>
-      </button>
-    </div>
-
-    <!-- Drawer Footer: Profile & Logout -->
-    <div class="p-4 border-t border-rapido-border bg-rapido-surface safe-bottom">
-      <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-2.5">
-          <div class="w-9 h-9 rounded-xl bg-rapido-yellow text-rapido-black font-black flex items-center justify-center text-sm shadow-sm" id="drawerUserAvatar">S</div>
-          <div>
-            <p class="text-xs font-black text-rapido-black leading-tight" id="drawerUserName">S. Murugan</p>
-            <p class="text-[10px] text-zinc-500 font-semibold" id="drawerUserRole">Chief Logistics Dispatcher</p>
-          </div>
-        </div>
-        <button onclick="handleLogout()" class="px-3 py-1.5 text-xs font-extrabold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl transition-colors flex items-center gap-1 cursor-pointer">
-          <span>🚪</span> Logout
-        </button>
-      </div>
-      <div class="flex items-center justify-between text-[10px] font-bold text-zinc-400 pt-2 border-t border-zinc-200">
-        <span>Rapido Fleet System v2.4</span>
-        <span class="text-emerald-700 font-extrabold">● Active 1.5s</span>
-      </div>
-    </div>
-
+  <!-- notifications dropdown -->
+  <div class="dropdown hide" id="notifDD" role="dialog" aria-label="Notifications">
+    <div class="dd-h"><span>ACTIVE ALERTS</span><span id="notifCount">0</span></div>
+    <div class="dd-b" id="notifList"></div>
+    <div class="dd-f"><button class="btn sm" data-go="alerts">Open Alerts &amp; Incidents</button></div>
+  </div>
+  <!-- profile dropdown -->
+  <div class="dropdown profile-dd hide" id="profileDD" role="dialog" aria-label="Profile">
+    <div class="pd-row"><span class="avatar" id="ddAvatar">U</span><div><div style="font-weight:600" id="ddName">Operator</div><div class="muted" style="font-size:11px" id="ddRole">Fleet Administrator</div></div></div>
+    <button class="menu-link" data-go="settings"><svg class="i"><use href="#i-gear"/></svg>Settings</button>
+    <button class="menu-link" id="installBtn2"><svg class="i"><use href="#i-install"/></svg>Install app</button>
+    <a class="menu-link danger" href="/logout" id="logoutLink"><svg class="i"><use href="#i-logout"/></svg>Sign out</a>
   </div>
 
-  <!-- ==================== RAPIDO MOBILE BOTTOM NAVIGATION BAR ==================== -->
-  <nav id="mobileBottomNav" class="fixed bottom-0 left-0 right-0 z-30 bg-white border-t border-rapido-border flex items-center justify-around py-2 safe-bottom shadow-rapido-sheet">
-    <!-- Tab 1: Map / Home -->
-    <button onclick="closeAllModals(); fitMapToAllVehicles(); setActiveBottomNav('home');" id="bottomNav-home" class="flex flex-col items-center gap-1 py-1 px-3 text-rapido-black font-extrabold text-[10px] cursor-pointer">
-      <div class="w-7 h-7 rounded-xl bg-rapido-yellow flex items-center justify-center text-sm shadow-sm">
-        🗺️
-      </div>
-      <span class="text-[11px] font-black">Map</span>
-    </button>
+  <!-- ============ SIDEBAR ============ -->
+  <aside class="sidebar" id="sidebar">
+    <nav class="nav" aria-label="Primary">
+      <div class="nav-label">OPERATIONS</div>
+      <a href="#command" data-view="command"><svg class="i"><use href="#i-command"/></svg><span>Command Centre</span></a>
+      <a href="#fleet" data-view="fleet"><svg class="i"><use href="#i-fleet"/></svg><span>Live Fleet</span><b class="cnt" id="navFleetCnt">–</b></a>
+      <a href="#temps" data-view="temps"><svg class="i"><use href="#i-temp"/></svg><span>Temperature Intelligence</span></a>
+      <a href="#trips" data-view="trips"><svg class="i"><use href="#i-route"/></svg><span>Trip Monitoring</span></a>
+      <a href="#alerts" data-view="alerts"><svg class="i"><use href="#i-bell"/></svg><span>Alerts &amp; Incidents</span><b class="cnt" id="navAlertCnt">0</b></a>
+      <div class="nav-label">INSIGHT &amp; SYSTEMS</div>
+      <a href="#analytics" data-view="analytics"><svg class="i"><use href="#i-chart"/></svg><span>Analytics</span></a>
+      <a href="#devices" data-view="devices"><svg class="i"><use href="#i-chip"/></svg><span>Device Management</span></a>
+      <a href="#settings" data-view="settings"><svg class="i"><use href="#i-gear"/></svg><span>Settings</span></a>
+    </nav>
+    <div class="side-foot">
+      <div class="row"><span>REGION</span><b id="sfRegion">—</b></div>
+      <div class="row"><span>DATABASE</span><b id="sfDb">—</b></div>
+      <div class="row"><span>REFRESH</span><b id="sfPoll">1.5s</b></div>
+    </div>
+  </aside>
+  <div class="scrim" id="scrim"></div>
 
-    <!-- Tab 2: Fleet / Shipments -->
-    <button onclick="openOption('shipments'); setActiveBottomNav('fleet');" id="bottomNav-fleet" class="flex flex-col items-center gap-1 py-1 px-3 text-zinc-500 hover:text-rapido-black font-bold text-[10px] cursor-pointer">
-      <div class="w-7 h-7 rounded-xl bg-rapido-surface flex items-center justify-center text-sm">
-        🚛
-      </div>
-      <span class="text-[11px]">Fleet</span>
-    </button>
+  <!-- ============ MAIN ============ -->
+  <main class="main" id="main">
+    <div class="banner warn hide" id="streamBanner"><svg class="i"><use href="#i-signal-off"/></svg><span id="streamBannerText">Telemetry stream interrupted — retrying…</span></div>
 
-    <!-- Tab 3: Temps -->
-    <button onclick="openOption('temperature'); setActiveBottomNav('temps');" id="bottomNav-temps" class="flex flex-col items-center gap-1 py-1 px-3 text-zinc-500 hover:text-rapido-black font-bold text-[10px] cursor-pointer">
-      <div class="w-7 h-7 rounded-xl bg-rapido-surface flex items-center justify-center text-sm">
-        🌡️
+    <!-- ===== COMMAND CENTRE ===== -->
+    <section class="view" data-view="command">
+      <div class="view-head">
+        <div><div class="crumb">OPS / COMMAND CENTRE</div><h1>Command Centre</h1><div class="sub" id="ccSub">Real-time cold-chain overview</div></div>
+        <div class="actions">
+          <a class="btn" href="/api/export/csv"><svg class="i"><use href="#i-download"/></svg>Export CSV</a>
+        </div>
       </div>
-      <span class="text-[11px]">Temps</span>
-    </button>
 
-    <!-- Tab 4: Alerts -->
-    <button onclick="openOption('alerts'); setActiveBottomNav('alerts');" id="bottomNav-alerts" class="relative flex flex-col items-center gap-1 py-1 px-3 text-zinc-500 hover:text-rapido-black font-bold text-[10px] cursor-pointer">
-      <div class="w-7 h-7 rounded-xl bg-rapido-surface flex items-center justify-center text-sm">
-        🔔
+      <div class="stats" id="stats">
+        <div class="panel stat"><div class="sl"><svg class="i"><use href="#i-fleet"/></svg>Fleet vehicles</div><div class="sv skel" id="stTotal">00</div><div class="ss" id="stTotalSub">—</div></div>
+        <div class="panel stat"><div class="sl"><svg class="i"><use href="#i-route"/></svg>Active journeys</div><div class="sv skel" id="stActive">00</div><div class="ss" id="stActiveSub">—</div></div>
+        <div class="panel stat"><div class="sl"><svg class="i"><use href="#i-chip"/></svg>ESP32 connected</div><div class="sv skel" id="stSensors">00</div><div class="ss" id="stSensorsSub">—</div></div>
+        <div class="panel stat" id="stCritTile"><div class="sl"><svg class="i"><use href="#i-alert"/></svg>Critical alerts</div><div class="sv skel" id="stCrit">00</div><div class="ss" id="stCritSub">—</div></div>
+        <div class="panel stat"><div class="sl"><svg class="i"><use href="#i-snow"/></svg>Within safe limits</div><div class="sv skel" id="stSafe">00</div><div class="bar"><i id="stSafeBar" style="width:0"></i></div><div class="ss" id="stSafeSub">—</div></div>
       </div>
-      <span class="text-[11px]">Alerts</span>
-      <span class="absolute top-1 right-2.5 w-2 h-2 rounded-full bg-rose-500"></span>
-    </button>
 
-    <!-- Tab 5: Settings -->
-    <button onclick="openOption('settings'); setActiveBottomNav('settings');" id="bottomNav-settings" class="flex flex-col items-center gap-1 py-1 px-3 text-zinc-500 hover:text-rapido-black font-bold text-[10px] cursor-pointer">
-      <div class="w-7 h-7 rounded-xl bg-rapido-surface flex items-center justify-center text-sm">
-        ⚙️
+      <div class="grid-a">
+        <div class="panel glow">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-pin"/></svg>Live fleet map</span>
+            <span class="pm"><span id="mapMeta">—</span></span></div>
+          <div class="pb flush"><div class="map-slot" id="slotCommand"></div></div>
+        </div>
+        <div class="panel" id="vehiclePanel">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-target"/></svg>Selected vehicle</span><span class="pm" id="vpSource"></span></div>
+          <div class="pb" id="vpBody"><div class="skel" style="height:220px"></div></div>
+          <div class="roster" id="roster"></div>
+        </div>
       </div>
-      <span class="text-[11px]">Settings</span>
-    </button>
+
+      <div class="grid-b">
+        <div class="panel glow">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-temp"/></svg>Temperature intelligence</span>
+            <span class="pm"><span class="mono" id="tiVehicle">—</span><div class="seg" data-range-for="cc"></div></span></div>
+          <div class="pb">
+            <div class="zones" id="zonesCC"></div>
+            <div class="chart-box" style="margin-top:12px"><canvas id="chartCC"></canvas><div class="chart-overlay hide" id="ovCC"></div></div>
+            <div class="chart-meta"><div class="legend"><span><i style="background:var(--z-front)"></i>FRONT</span><span><i style="background:var(--z-mid)"></i>MIDDLE</span><span><i style="background:var(--z-rear)"></i>REAR</span><span><i style="background:var(--crit)"></i>SETPOINT</span><span><i style="background:var(--warn)"></i>APPROACH</span></div><span id="metaCC">—</span></div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-activity"/></svg>Live activity</span><span class="pm"><span class="dot pulse"></span>STREAMING</span></div>
+          <div class="pb flush"><div class="feed" id="feedCC"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== LIVE FLEET ===== -->
+    <section class="view" data-view="fleet">
+      <div class="view-head">
+        <div><div class="crumb">OPS / LIVE FLEET</div><h1>Live Fleet</h1><div class="sub">Every refrigerated lorry, its position and its cargo temperature</div></div>
+      </div>
+      <div class="panel glow">
+        <div class="pb flush"><div class="map-slot tall" id="slotFleet"></div></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span class="pt"><svg class="i"><use href="#i-fleet"/></svg>Fleet roster</span><span class="pm" id="fleetMeta"></span></div>
+        <div class="pb flush table-wrap"><table class="tbl"><thead><tr><th>Vehicle</th><th>Status</th><th>Front</th><th>Mid</th><th>Rear</th><th>Speed</th><th>Door</th><th>Feed</th><th>Location</th><th class="r">Actions</th></tr></thead><tbody id="fleetTable"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- ===== TEMPERATURE INTELLIGENCE ===== -->
+    <section class="view" data-view="temps">
+      <div class="view-head">
+        <div><div class="crumb">OPS / TEMPERATURE INTELLIGENCE</div><h1>Temperature Intelligence</h1><div class="sub" id="tSub">Three-zone reefer telemetry</div></div>
+        <div class="actions"><select class="select" id="tVehicleSel" aria-label="Vehicle"></select></div>
+      </div>
+      <div class="panel glow">
+        <div class="ph"><span class="pt"><svg class="i"><use href="#i-temp"/></svg>Zone readouts</span><span class="pm" id="tSource"></span></div>
+        <div class="pb"><div class="zones big" id="zonesT"></div></div>
+      </div>
+      <div class="panel glow">
+        <div class="ph"><span class="pt"><svg class="i"><use href="#i-chart"/></svg>Temperature history</span><span class="pm"><div class="seg" data-range-for="t"></div></span></div>
+        <div class="pb">
+          <div class="chart-box tall"><canvas id="chartT"></canvas><div class="chart-overlay hide" id="ovT"></div></div>
+          <div class="chart-meta"><div class="legend"><span><i style="background:var(--z-front)"></i>FRONT</span><span><i style="background:var(--z-mid)"></i>MIDDLE</span><span><i style="background:var(--z-rear)"></i>REAR</span><span><i style="background:var(--crit)"></i>SETPOINT</span><span><i style="background:var(--warn)"></i>APPROACH</span></div><span id="metaT">—</span></div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-snow"/></svg>Fleet thermal matrix</span><span class="pm">CLICK A ROW TO INSPECT</span></div>
+          <div class="pb flush table-wrap"><table class="matrix"><thead><tr><th>Vehicle</th><th>Front</th><th>Mid</th><th>Rear</th><th>ΔT</th></tr></thead><tbody id="matrix"></tbody></table></div>
+        </div>
+        <div class="panel">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-alert"/></svg>Deviation warnings</span><span class="pm" id="devCount"></span></div>
+          <div class="pb flush"><div class="feed" id="devList"></div></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===== TRIPS ===== -->
+    <section class="view" data-view="trips">
+      <div class="view-head">
+        <div><div class="crumb">OPS / TRIP MONITORING</div><h1>Trip Monitoring</h1><div class="sub">Route progress, ETAs, drivers and cargo for every journey</div></div>
+        <div class="actions"><div class="seg" id="tripFilter"><button data-f="all" class="on">ALL</button><button data-f="moving">MOVING</button><button data-f="stopped">STOPPED</button><button data-f="attention">ATTENTION</button></div></div>
+      </div>
+      <div class="trips" id="trips"></div>
+    </section>
+
+    <!-- ===== ALERTS ===== -->
+    <section class="view" data-view="alerts">
+      <div class="view-head">
+        <div><div class="crumb">OPS / ALERTS &amp; INCIDENTS</div><h1>Alerts &amp; Incidents</h1><div class="sub">Excursions, door breaches and the acknowledgement log</div></div>
+      </div>
+      <div class="grid-b">
+        <div class="panel">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-alert"/></svg>Active incidents</span><span class="pm" id="alertMeta"></span></div>
+          <div class="pb flush" id="alertList"></div>
+        </div>
+        <div class="panel">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-check"/></svg>Acknowledged</span></div>
+          <div class="pb flush" id="auditList"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span class="pt"><svg class="i"><use href="#i-activity"/></svg>Event log</span><span class="pm">THIS SESSION</span></div>
+        <div class="pb flush"><div class="feed tall" id="feedAll"></div></div>
+      </div>
+    </section>
+
+    <!-- ===== ANALYTICS ===== -->
+    <section class="view" data-view="analytics">
+      <div class="view-head">
+        <div><div class="crumb">INSIGHT / ANALYTICS</div><h1>Analytics</h1><div class="sub">Computed from the live telemetry window (last ~70 s per lorry)</div></div>
+      </div>
+      <div class="grid-4" id="kpis"></div>
+      <div class="grid-2">
+        <div class="panel"><div class="ph"><span class="pt"><svg class="i"><use href="#i-chart"/></svg>Zone temperatures by vehicle</span></div><div class="pb"><div class="chart-box tall"><canvas id="chartZones"></canvas></div></div></div>
+        <div class="panel"><div class="ph"><span class="pt"><svg class="i"><use href="#i-activity"/></svg>Average cargo temperature trend</span></div><div class="pb"><div class="chart-box tall"><canvas id="chartTrend"></canvas></div></div></div>
+      </div>
+      <div class="grid-2">
+        <div class="panel"><div class="ph"><span class="pt"><svg class="i"><use href="#i-check"/></svg>Compliance (readings at or below setpoint)</span></div><div class="pb"><div class="bars" id="complianceBars"></div></div></div>
+        <div class="panel"><div class="ph"><span class="pt"><svg class="i"><use href="#i-cube"/></svg>Cargo value exposure</span></div><div class="pb"><div class="bars" id="exposureBars"></div></div></div>
+      </div>
+    </section>
+
+    <!-- ===== DEVICES ===== -->
+    <section class="view" data-view="devices">
+      <div class="view-head">
+        <div><div class="crumb">SYSTEMS / DEVICE MANAGEMENT</div><h1>Device Management</h1><div class="sub">ESP32 / Arduino sensor feeds and the Supabase data store</div></div>
+      </div>
+      <div class="grid-3">
+        <div class="panel"><div class="ph"><span class="pt"><svg class="i"><use href="#i-db"/></svg>Supabase</span><span class="pm" id="dbChip"></span></div><div class="pb" id="dbPanel"><div class="skel" style="height:110px"></div></div></div>
+        <div class="panel"><div class="ph"><span class="pt"><svg class="i"><use href="#i-signal"/></svg>Sensor feeds</span></div><div class="pb" id="feedPanel"></div></div>
+        <div class="panel"><div class="ph"><span class="pt"><svg class="i"><use href="#i-chip"/></svg>Connect an ESP32</span></div><div class="pb">
+          <div class="muted" style="font-size:12px;margin-bottom:8px">POST JSON to <span class="mono c-cyan">/api/telemetry</span>. A lorry switches to live sensor data on the first reading and back to simulation after <span class="mono" id="toSec">30</span> s without one.</div>
+          <pre class="code" id="esp32Snippet"></pre>
+        </div></div>
+      </div>
+      <div class="panel">
+        <div class="ph"><span class="pt"><svg class="i"><use href="#i-chip"/></svg>Device registry</span><span class="pm" id="devMeta"></span></div>
+        <div class="pb flush table-wrap"><table class="tbl"><thead><tr><th>Device / Vehicle</th><th>Feed</th><th>Last reading</th><th>Probes (F / M / R)</th><th>Humidity</th><th>Battery</th><th>Door</th><th>GPS</th></tr></thead><tbody id="deviceTable"></tbody></table></div>
+      </div>
+    </section>
+
+    <!-- ===== SETTINGS ===== -->
+    <section class="view" data-view="settings">
+      <div class="view-head">
+        <div><div class="crumb">SYSTEMS / SETTINGS</div><h1>Settings</h1><div class="sub">Saved in this browser</div></div>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-temp"/></svg>Temperature thresholds</span></div>
+          <div class="pb">
+            <div class="form-grid">
+              <div class="field"><label for="setSetpoint">Safe setpoint (°C)</label><input class="input" id="setSetpoint" type="number" step="0.5"><div class="hint">Zones above this are an excursion (red).</div></div>
+              <div class="field"><label for="setBand">Approach band (°C)</label><input class="input" id="setBand" type="number" step="0.1" min="0"><div class="hint">Within this margin below setpoint shows amber.</div></div>
+              <div class="field"><label for="setCritical">Thaw-risk limit (°C)</label><input class="input" id="setCritical" type="number" step="0.5"><div class="hint">Labelled THAW RISK at or above this.</div></div>
+              <div class="field"><label>Refresh rate</label><div class="seg" id="setPoll"><button data-v="1500">1.5 S</button><button data-v="3000">3 S</button><button data-v="5000">5 S</button></div><div class="hint">How often this screen polls the server.</div></div>
+            </div>
+            <div class="hint" style="margin-top:12px">Server-side alert levels and the stored Supabase records always use −18 °C; these settings change colour coding on this screen only.</div>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-pin"/></svg>Map &amp; alerts</span></div>
+          <div class="pb">
+            <div class="toggle-row"><div><div class="tl">Auto-frame fleet on load</div><div class="ts">Fit all lorries in view when the map opens</div></div><label class="switch"><input type="checkbox" id="setAutofit"><span></span></label></div>
+            <div class="toggle-row"><div><div class="tl">Show depots &amp; hubs</div><div class="ts">Cold-storage hubs on the map</div></div><label class="switch"><input type="checkbox" id="setHubs"><span></span></label></div>
+            <div class="toggle-row"><div><div class="tl">Audible excursion alarm</div><div class="ts">Beep while any lorry is critical or has a door open</div></div><label class="switch"><input type="checkbox" id="setAudio"><span></span></label></div>
+            <div class="field" style="margin-top:12px"><label for="setGeo">Geoapify map key (optional)</label>
+              <div style="display:flex;gap:8px"><input class="input" id="setGeo" type="text" placeholder="Blank = free dark basemap" autocomplete="off" spellcheck="false"><button class="btn" id="saveGeo">Save</button></div></div>
+          </div>
+        </div>
+      </div>
+      <div class="grid-2">
+        <div class="panel">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-install"/></svg>App</span><span class="pm" id="swState"></span></div>
+          <div class="pb" style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="btn pri" id="installBtn"><svg class="i"><use href="#i-install"/></svg>Install FrostGuard</button>
+            <button class="btn" id="clearCache"><svg class="i"><use href="#i-refresh"/></svg>Clear cache &amp; reload</button>
+            <a class="btn" href="/api/export/csv"><svg class="i"><use href="#i-download"/></svg>Export telemetry CSV</a>
+          </div>
+        </div>
+        <div class="panel">
+          <div class="ph"><span class="pt"><svg class="i"><use href="#i-logout"/></svg>Session</span></div>
+          <div class="pb" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
+            <div><div style="font-weight:600" id="sessName">—</div><div class="muted" style="font-size:11.5px">Signed in · ends when the browser closes</div></div>
+            <a class="btn danger" href="/logout"><svg class="i"><use href="#i-logout"/></svg>Sign out</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============ MOBILE BOTTOM NAV ============ -->
+  <nav class="bottomnav" aria-label="Mobile">
+    <button data-go="command"><svg class="i"><use href="#i-command"/></svg>Command</button>
+    <button data-go="fleet"><svg class="i"><use href="#i-fleet"/></svg>Fleet</button>
+    <button data-go="temps"><svg class="i"><use href="#i-temp"/></svg>Temps</button>
+    <button data-go="alerts"><svg class="i"><use href="#i-bell"/></svg>Alerts<span class="badge hide" id="bnBadge">0</span></button>
+    <button id="bnMore"><svg class="i"><use href="#i-more"/></svg>More</button>
   </nav>
+</div>
 
-  <!-- ==================== BASIC DATA CARD (RAPIDO MOBILE TRIP BOTTOM SHEET) ==================== -->
-  <div id="basicDataCard" class="hidden fixed bottom-20 sm:bottom-6 left-1/2 -translate-x-1/2 z-30 w-full max-w-lg px-3 sm:px-4 pointer-events-auto">
-    <div class="bg-white rounded-3xl p-4 sm:p-5 shadow-rapido-sheet border border-rapido-border sheet-enter">
-      
-      <!-- Drag indicator -->
-      <div class="w-12 h-1 bg-zinc-300 rounded-full mx-auto mb-3 sm:hidden"></div>
-
-      <!-- Vehicle Header -->
-      <div class="flex items-start justify-between gap-3 pb-3 border-b border-rapido-border">
-        <div class="flex items-center gap-3">
-          <div class="w-12 h-12 rounded-2xl bg-rapido-yellow border border-black/10 flex items-center justify-center text-rapido-black text-2xl shadow-sm" id="basicVehicleIcon">
-            🚛
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <h3 class="text-base font-black text-rapido-black" id="basicVehicleId">TN-33-CC-204</h3>
-              <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800" id="basicStatusBadge">On Route</span>
-            </div>
-            <p class="text-xs font-bold text-zinc-500 mt-0.5 truncate max-w-[210px]" id="basicVehicleName">Erode Cold Carrier 2</p>
-          </div>
-        </div>
-
-        <button onclick="closeBasicDataCard()" class="w-8 h-8 rounded-full bg-rapido-surface hover:bg-zinc-200 text-rapido-black flex items-center justify-center font-bold text-sm cursor-pointer transition-colors">
-          ✕
-        </button>
-      </div>
-
-      <!-- 3 Key Metric Cards -->
-      <div class="grid grid-cols-3 gap-2 my-3 text-center">
-        <div class="bg-rapido-surface rounded-2xl p-2.5 border border-zinc-200">
-          <p class="text-[10px] font-bold text-zinc-400 uppercase">Core Temp</p>
-          <p class="text-base font-black text-emerald-600 mt-0.5" id="basicCoreTemp">-20.4°C</p>
-          <span class="text-[9px] font-extrabold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-700" id="basicTempCondition">Safe</span>
-        </div>
-
-        <div class="bg-rapido-surface rounded-2xl p-2.5 border border-zinc-200">
-          <p class="text-[10px] font-bold text-zinc-400 uppercase">Speed &bull; ETA</p>
-          <p class="text-sm font-black text-rapido-black mt-0.5" id="basicSpeedEta">48 km/h</p>
-          <span class="text-[9px] font-bold text-zinc-600" id="basicEtaTime">ETA 1h 20m</span>
-        </div>
-
-        <div class="bg-rapido-surface rounded-2xl p-2.5 border border-zinc-200">
-          <p class="text-[10px] font-bold text-zinc-400 uppercase">Door &bull; Battery</p>
-          <p class="text-sm font-black text-rapido-black mt-0.5" id="basicDoorStatus">Closed</p>
-          <span class="text-[9px] font-semibold text-zinc-500" id="basicBattery">95% IoT</span>
-        </div>
-      </div>
-
-      <!-- Route & Driver Box -->
-      <div class="bg-rapido-yellowLight rounded-2xl p-3 border border-amber-200 mb-3 flex items-center justify-between text-xs">
-        <div class="min-w-0 pr-2">
-          <p class="text-[10px] font-extrabold text-amber-800 uppercase">Route Corridor</p>
-          <p class="font-black text-rapido-black truncate text-xs" id="basicRoute">Erode Hub → Salem Depot</p>
-          <p class="text-[11px] text-zinc-600 mt-0.5 font-medium">Driver: <span class="font-black text-rapido-black" id="basicDriver">K. Murugan</span></p>
-        </div>
-        <a id="basicCallBtn" href="tel:+919842271045" class="h-10 px-3.5 rounded-xl bg-rapido-black hover:bg-rapido-charcoal text-rapido-yellow font-black text-xs flex items-center gap-1.5 shrink-0 shadow-sm transition-all cursor-pointer">
-          <span>📞</span> Call
-        </a>
-      </div>
-
-      <!-- Rapido Yellow Action Button -->
-      <div class="flex items-center gap-2">
-        <button onclick="openFullTelemetryModal(activeVehicleId)" class="flex-1 h-12 rounded-2xl bg-rapido-yellow hover:bg-rapido-yellowHover text-rapido-black font-black text-xs shadow-rapido-btn flex items-center justify-center gap-2 transition-all cursor-pointer">
-          <span>📊 View Full 3-Detector Telemetry</span>
-          <span>→</span>
-        </button>
-      </div>
-    </div>
+<!-- ============ AI MODAL ============ -->
+<div class="modal-bg hide" id="aiModal" role="dialog" aria-modal="true" aria-labelledby="aiTitle">
+  <div class="modal">
+    <div class="ph"><span class="pt" id="aiTitle"><svg class="i"><use href="#i-ai"/></svg>Excursion diagnostic</span><span class="pm"><span class="mono" id="aiVid"></span><button class="icon-btn" data-close="aiModal" aria-label="Close"><svg class="i"><use href="#i-x"/></svg></button></span></div>
+    <div class="pb"><div class="advisory" id="aiBody"></div></div>
   </div>
+</div>
 
-  <!-- ==================== RAPIDO-STYLED LOGIN MODAL ==================== -->
-  <div id="loginModal" class="fixed inset-0 z-[110] bg-rapido-black/80 backdrop-blur-sm hidden items-center justify-center p-3 sm:p-4">
-    <div class="bg-white rounded-3xl max-w-md w-full p-6 sm:p-8 shadow-2xl border border-rapido-border relative overflow-hidden">
-      
-      <div class="text-center mb-6">
-        <div class="w-16 h-16 rounded-2xl bg-rapido-yellow flex items-center justify-center text-rapido-black font-black text-3xl mx-auto shadow-sm border border-black/10 mb-3">
-          🚛
-        </div>
-        <h2 class="text-xl font-black text-rapido-black tracking-tight">FrostGuard Portal</h2>
-        <p class="text-xs text-zinc-500 mt-1 font-semibold">Rapido Cold Chain Fleet Dispatch</p>
-      </div>
+<div class="toasts" id="toasts" aria-live="polite"></div>
 
-      <!-- Quick 1-Click Role Login Pills -->
-      <div class="mb-5">
-        <p class="text-[10px] font-black text-zinc-400 uppercase tracking-wider mb-2 text-center">1-Click Quick Demo Login</p>
-        <div class="grid grid-cols-3 gap-1.5 text-center">
-          <button onclick="quickLogin('S. Murugan', 'Chief Dispatcher', 'S')" class="p-2.5 rounded-2xl bg-rapido-surface hover:bg-rapido-yellowLight text-rapido-black font-black text-[11px] transition-all border border-zinc-200 flex flex-col items-center gap-1 cursor-pointer">
-            <span class="text-lg">👨‍✈️</span>
-            <span>Dispatcher</span>
-          </button>
-          <button onclick="quickLogin('Admin HQ', 'Fleet Operations Admin', 'A')" class="p-2.5 rounded-2xl bg-rapido-surface hover:bg-rapido-yellowLight text-rapido-black font-black text-[11px] transition-all border border-zinc-200 flex flex-col items-center gap-1 cursor-pointer">
-            <span class="text-lg">🛡️</span>
-            <span>Ops Admin</span>
-          </button>
-          <button onclick="quickLogin('Dr. R. Varma', 'HACCP QA Auditor', 'Q')" class="p-2.5 rounded-2xl bg-rapido-surface hover:bg-rapido-yellowLight text-rapido-black font-black text-[11px] transition-all border border-zinc-200 flex flex-col items-center gap-1 cursor-pointer">
-            <span class="text-lg">🔍</span>
-            <span>QA Auditor</span>
-          </button>
-        </div>
-      </div>
-
-      <!-- Standard Form -->
-      <form onsubmit="handleLoginFormSubmit(event)" class="space-y-3.5 text-xs">
-        <div>
-          <label class="block font-bold text-rapido-black mb-1">Operator ID / Email</label>
-          <input type="text" id="loginEmail" value="dispatcher@frostguard.io" required
-                 class="w-full px-3.5 py-2.5 bg-rapido-surface border border-zinc-200 rounded-xl focus:outline-none focus:border-rapido-yellow text-rapido-black font-bold">
-        </div>
-        <div>
-          <label class="block font-bold text-rapido-black mb-1">Passcode / PIN</label>
-          <input type="password" id="loginPassword" value="frost2026" required
-                 class="w-full px-3.5 py-2.5 bg-rapido-surface border border-zinc-200 rounded-xl focus:outline-none focus:border-rapido-yellow text-rapido-black font-bold">
-        </div>
-
-        <div class="flex items-center justify-between text-[11px] text-zinc-500 pt-1">
-          <label class="flex items-center gap-1.5 cursor-pointer">
-            <input type="checkbox" id="loginRemember" checked class="rounded text-rapido-yellow focus:ring-rapido-yellow">
-            <span class="font-medium">Remember session</span>
-          </label>
-          <span class="text-rapido-black font-black cursor-pointer" onclick="quickLogin('S. Murugan', 'Chief Dispatcher', 'S')">Auto-fill Demo</span>
-        </div>
-
-        <button type="submit" class="w-full h-12 rounded-2xl bg-rapido-yellow hover:bg-rapido-yellowHover text-rapido-black font-black text-xs shadow-rapido-btn flex items-center justify-center gap-2 transition-all mt-4 cursor-pointer">
-          <span>Sign In to Operations Console</span>
-          <span>→</span>
-        </button>
-      </form>
-
-      <div class="mt-4 pt-3 border-t border-zinc-100 text-center">
-        <button onclick="closeModal('loginModal')" class="text-[11px] font-bold text-zinc-400 hover:text-zinc-600 cursor-pointer">
-          Continue as Guest Viewer ✕
-        </button>
-      </div>
-
-    </div>
-  </div>
-
-  <!-- ==================== OPTION 1 MODAL: DASHBOARD & FLEET KPIS ==================== -->
-  <div id="modalDashboard" class="fixed inset-0 z-50 bg-rapido-black/60 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this)closeModal('modalDashboard')">
-    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-rapido-sheet border border-rapido-border max-h-[88vh] overflow-y-auto">
-      <div class="flex items-center justify-between pb-3 sm:pb-4 border-b border-rapido-border">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-rapido-yellow flex items-center justify-center text-rapido-black text-xl font-bold">📊</div>
-          <div>
-            <h3 class="text-base font-black text-rapido-black">1. Fleet Dashboard & KPIs</h3>
-            <p class="text-xs text-zinc-500">Executive real-time cold chain summary</p>
-          </div>
-        </div>
-        <button onclick="closeModal('modalDashboard')" class="w-8 h-8 rounded-full bg-rapido-surface hover:bg-zinc-200 text-rapido-black flex items-center justify-center font-bold text-sm cursor-pointer">✕</button>
-      </div>
-
-      <!-- 4 KPI Cards -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 my-4 sm:my-5">
-        <div class="bg-rapido-surface p-3.5 rounded-2xl border border-zinc-200">
-          <p class="text-[11px] font-bold text-zinc-500">Active Lorries</p>
-          <p class="text-xl sm:text-2xl font-black text-rapido-black mt-1" id="dashTotalVehicles">8</p>
-          <p class="text-[10px] text-zinc-400 mt-0.5">Kongu Corridor</p>
-        </div>
-        <div class="bg-emerald-50 p-3.5 rounded-2xl border border-emerald-200">
-          <p class="text-[11px] font-bold text-emerald-800">Fleet Health</p>
-          <p class="text-xl sm:text-2xl font-black text-emerald-700 mt-1" id="dashHealth">98%</p>
-          <p class="text-[10px] text-emerald-600 mt-0.5" id="dashSafeCount">6 Safe • 2 Attention</p>
-        </div>
-        <div class="bg-rose-50 p-3.5 rounded-2xl border border-rose-200">
-          <p class="text-[11px] font-bold text-rose-800">Active Excursions</p>
-          <p class="text-xl sm:text-2xl font-black text-rose-700 mt-1" id="dashAlertCount">2</p>
-          <p class="text-[10px] text-rose-600 mt-0.5">1 Door Breach</p>
-        </div>
-        <div class="bg-amber-50 p-3.5 rounded-2xl border border-amber-200">
-          <p class="text-[11px] font-bold text-amber-800">Cargo Value</p>
-          <p class="text-xl sm:text-2xl font-black text-amber-900 mt-1">₹ 30.3 L</p>
-          <p class="text-[10px] text-zinc-500 mt-0.5">33,600 kg Dairy</p>
-        </div>
-      </div>
-
-      <!-- Summary Breakdown -->
-      <div class="bg-rapido-surface p-4 rounded-2xl border border-zinc-200 space-y-2 text-xs">
-        <div class="flex justify-between"><span class="text-zinc-500 font-medium">Compliance Setpoint:</span><span class="font-black text-rapido-black">≤ -18.0°C Core Standard</span></div>
-        <div class="flex justify-between"><span class="text-zinc-500 font-medium">Corridors Monitored:</span><span class="font-black text-rapido-black">NH544, NH44, NH181, SH79</span></div>
-        <div class="flex justify-between"><span class="text-zinc-500 font-medium">Live IoT Streams:</span><span class="font-black text-rapido-black">24 Detectors (3 per Lorry)</span></div>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== OPTION 2 MODAL: SHIPMENTS & FLEET ==================== -->
-  <div id="modalShipments" class="fixed inset-0 z-50 bg-rapido-black/60 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this)closeModal('modalShipments')">
-    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-3xl w-full p-5 sm:p-6 shadow-rapido-sheet border border-rapido-border max-h-[88vh] flex flex-col">
-      <div class="flex items-center justify-between pb-3 sm:pb-4 border-b border-rapido-border shrink-0">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-rapido-yellow text-rapido-black flex items-center justify-center text-xl font-bold">🚛</div>
-          <div>
-            <h3 class="text-base font-black text-rapido-black">2. Fleet Shipments Directory</h3>
-            <p class="text-xs text-zinc-500">Tap Track to focus and view telemetry</p>
-          </div>
-        </div>
-        <button onclick="closeModal('modalShipments')" class="w-8 h-8 rounded-full bg-rapido-surface hover:bg-zinc-200 text-rapido-black flex items-center justify-center font-bold text-sm cursor-pointer">✕</button>
-      </div>
-
-      <div class="overflow-y-auto flex-1 my-3 sm:my-4">
-        <table class="w-full text-left text-xs">
-          <thead>
-            <tr class="text-[10px] sm:text-[11px] font-black text-zinc-400 uppercase border-b border-zinc-200">
-              <th class="py-2.5">Vehicle</th>
-              <th class="py-2.5">Route</th>
-              <th class="py-2.5">Core Temp</th>
-              <th class="py-2.5">Status</th>
-              <th class="py-2.5">ETA</th>
-              <th class="py-2.5 text-right">Action</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-zinc-100" id="shipmentsTableModalBody">
-            <!-- Populated dynamically -->
-          </tbody>
-        </table>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== OPTION 3 MODAL: TEMPERATURE MONITORING ==================== -->
-  <div id="modalTemperature" class="fixed inset-0 z-50 bg-rapido-black/60 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this)closeModal('modalTemperature')">
-    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-rapido-sheet border border-rapido-border max-h-[88vh] overflow-y-auto">
-      <div class="flex items-center justify-between pb-3 sm:pb-4 border-b border-rapido-border">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-teal-100 text-teal-900 flex items-center justify-center text-xl font-bold">🌡️</div>
-          <div>
-            <h3 class="text-base font-black text-rapido-black">3. Temperature Monitoring</h3>
-            <p class="text-xs text-zinc-500">Live 3-detector multi-zone thermal curve</p>
-          </div>
-        </div>
-        <button onclick="closeModal('modalTemperature')" class="w-8 h-8 rounded-full bg-rapido-surface hover:bg-zinc-200 text-rapido-black flex items-center justify-center font-bold text-sm cursor-pointer">✕</button>
-      </div>
-
-      <!-- 3 Detector Live Boxes -->
-      <div class="grid grid-cols-3 gap-2 sm:gap-3 my-3 sm:my-4">
-        <div class="bg-rapido-surface p-3 rounded-2xl border border-zinc-200 text-center">
-          <p class="text-[10px] font-bold text-zinc-400 uppercase">T₁ Front (Chiller)</p>
-          <p class="text-base sm:text-xl font-black text-emerald-600 mt-1" id="tempModalT1">-21.2°C</p>
-        </div>
-        <div class="bg-rapido-surface p-3 rounded-2xl border border-zinc-200 text-center">
-          <p class="text-[10px] font-bold text-zinc-400 uppercase">T₂ Mid (Core)</p>
-          <p class="text-base sm:text-xl font-black text-emerald-600 mt-1" id="tempModalT2">-20.4°C</p>
-        </div>
-        <div class="bg-rapido-surface p-3 rounded-2xl border border-zinc-200 text-center">
-          <p class="text-[10px] font-bold text-zinc-400 uppercase">T₃ Rear (Door)</p>
-          <p class="text-base sm:text-xl font-black text-emerald-600 mt-1" id="tempModalT3">-19.6°C</p>
-        </div>
-      </div>
-
-      <!-- Chart Canvas -->
-      <div class="relative w-full h-52 sm:h-56 bg-rapido-surface p-3 rounded-2xl border border-zinc-200">
-        <canvas id="tempModalChart"></canvas>
-      </div>
-      <p class="text-[11px] text-zinc-400 text-center mt-2 font-medium">Safe Limit compliance threshold: -18.0°C dashed reference line</p>
-    </div>
-  </div>
-
-  <!-- ==================== OPTION 4 MODAL: SPOILAGE ANALYSIS ==================== -->
-  <div id="modalSpoilage" class="fixed inset-0 z-50 bg-rapido-black/60 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this)closeModal('modalSpoilage')">
-    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-rapido-sheet border border-rapido-border">
-      <div class="flex items-center justify-between pb-3 sm:pb-4 border-b border-rapido-border">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-orange-100 text-orange-900 flex items-center justify-center text-xl font-bold">📉</div>
-          <div>
-            <h3 class="text-base font-black text-rapido-black">4. Spoilage Analysis</h3>
-            <p class="text-xs text-zinc-500">Quality degradation & loss prevention calculator</p>
-          </div>
-        </div>
-        <button onclick="closeModal('modalSpoilage')" class="w-8 h-8 rounded-full bg-rapido-surface hover:bg-zinc-200 text-rapido-black flex items-center justify-center font-bold text-sm cursor-pointer">✕</button>
-      </div>
-
-      <div class="grid grid-cols-2 gap-3 my-4 sm:my-5">
-        <div class="bg-amber-50 p-4 rounded-2xl border border-amber-200 text-center">
-          <p class="text-xs font-bold text-amber-800">Estimated Spoilage Rate</p>
-          <p class="text-3xl font-black text-amber-900 mt-1">2.6%</p>
-          <p class="text-[10px] text-zinc-500 mt-0.5">~ 18 kg texture risk</p>
-        </div>
-        <div class="bg-emerald-50 p-4 rounded-2xl border border-emerald-200 text-center">
-          <p class="text-xs font-bold text-emerald-800">Savings Opportunity</p>
-          <p class="text-3xl font-black text-emerald-700 mt-1">₹ 6,300</p>
-          <p class="text-[10px] text-emerald-600 mt-0.5">By preventing breaches</p>
-        </div>
-      </div>
-
-      <div class="p-4 bg-rapido-surface rounded-2xl border border-zinc-200 space-y-1.5 text-xs text-zinc-600">
-        <p class="font-black text-rapido-black mb-1">Cold Chain Operational Rules:</p>
-        <p>✔ Core delivery setpoint must strictly adhere to &le; -18°C.</p>
-        <p>✔ Door ingress events capped at 60s at highway checkpoints.</p>
-        <p>✔ Max thermal gradient (&Delta;T = T₃ - T₁) must remain below 3.0°C.</p>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== OPTION 5 MODAL: ACTIVE ALERTS ==================== -->
-  <div id="modalAlerts" class="fixed inset-0 z-50 bg-rapido-black/60 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this)closeModal('modalAlerts')">
-    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-xl w-full p-5 sm:p-6 shadow-rapido-sheet border border-rapido-border max-h-[88vh] flex flex-col">
-      <div class="flex items-center justify-between pb-3 sm:pb-4 border-b border-rapido-border shrink-0">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-rose-100 text-rose-900 flex items-center justify-center text-xl font-bold">🔔</div>
-          <div>
-            <h3 class="text-base font-black text-rapido-black">5. Active Excursions & Alerts</h3>
-            <p class="text-xs text-zinc-500">Live thermal & compartment breach alarms</p>
-          </div>
-        </div>
-        <button onclick="closeModal('modalAlerts')" class="w-8 h-8 rounded-full bg-rapido-surface hover:bg-zinc-200 text-rapido-black flex items-center justify-center font-bold text-sm cursor-pointer">✕</button>
-      </div>
-
-      <div class="space-y-3 my-4 overflow-y-auto flex-1">
-        <div class="p-3.5 rounded-2xl bg-rose-50 border border-rose-200 flex items-start gap-3">
-          <div class="w-8 h-8 rounded-full bg-rose-200 text-rose-800 flex items-center justify-center font-black text-xs shrink-0">!</div>
-          <div class="flex-1 text-xs">
-            <div class="flex justify-between items-center">
-              <p class="font-black text-rose-900">Door Open Breach Ingress</p>
-              <span class="text-[10px] font-bold text-zinc-400">Live</span>
-            </div>
-            <p class="text-zinc-600 mt-0.5">TN-39-CC-735 (Dharapuram Chill Van 7) rear door status is Open. Heat influx detected.</p>
-          </div>
-        </div>
-
-        <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 flex items-start gap-3">
-          <div class="w-8 h-8 rounded-full bg-amber-200 text-amber-800 flex items-center justify-center font-black text-xs shrink-0">!</div>
-          <div class="flex-1 text-xs">
-            <div class="flex justify-between items-center">
-              <p class="font-black text-amber-900">Thermal Gradient Disparity (&Delta;T &gt; 3.0°C)</p>
-              <span class="text-[10px] font-bold text-zinc-400">Live</span>
-            </div>
-            <p class="text-zinc-600 mt-0.5">TN-41-CC-276 gradient +3.6°C flags uneven airflow distribution.</p>
-          </div>
-        </div>
-      </div>
-
-      <div class="pt-3 border-t border-rapido-border shrink-0">
-        <button onclick="closeModal('modalAlerts'); requestAiAdvisoryForVehicle();" class="w-full h-12 rounded-2xl bg-rapido-yellow hover:bg-rapido-yellowHover text-rapido-black font-black text-xs flex items-center justify-center gap-2 shadow-rapido-btn transition-all cursor-pointer">
-          <span>✨</span> Run AI Excursion Diagnostic
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== OPTION 6 MODAL: REPORTS & CSV EXPORT ==================== -->
-  <div id="modalReports" class="fixed inset-0 z-50 bg-rapido-black/60 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this)closeModal('modalReports')">
-    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-lg w-full p-5 sm:p-6 shadow-rapido-sheet border border-rapido-border">
-      <div class="flex items-center justify-between pb-3 sm:pb-4 border-b border-rapido-border">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-purple-100 text-purple-900 flex items-center justify-center text-xl font-bold">📑</div>
-          <div>
-            <h3 class="text-base font-black text-rapido-black">6. Compliance Reports</h3>
-            <p class="text-xs text-zinc-500">Official audit telemetry dataset export</p>
-          </div>
-        </div>
-        <button onclick="closeModal('modalReports')" class="w-8 h-8 rounded-full bg-rapido-surface hover:bg-zinc-200 text-rapido-black flex items-center justify-center font-bold text-sm cursor-pointer">✕</button>
-      </div>
-
-      <div class="my-4 text-xs space-y-3">
-        <p class="text-zinc-600">
-          Export full real-time and historical telemetry across Tamil Nadu cold chain routes:
-        </p>
-        <ul class="list-disc list-inside text-zinc-500 space-y-1">
-          <li>3-Detector Thermal readings ($T_1, T_2, T_3$)</li>
-          <li>Thermal gradient disparity ($\Delta T = T_3 - T_1$)</li>
-          <li>Door opening events, speed, and GPS coordinates</li>
-        </ul>
-      </div>
-
-      <div class="pt-3 border-t border-rapido-border flex justify-end gap-2">
-        <a href="/api/export/csv" class="h-11 px-5 rounded-2xl bg-rapido-black hover:bg-rapido-charcoal text-rapido-yellow font-black text-xs shadow-sm flex items-center gap-2 transition-all">
-          <span>📥</span> Download Full CSV Dataset
-        </a>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== OPTION 7: RAPIDO FLEET SETTINGS ==================== -->
-  <div id="modalSettings" class="fixed inset-0 z-50 bg-rapido-black/60 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this)closeModal('modalSettings')">
-    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-2xl w-full p-5 sm:p-6 shadow-rapido-sheet border border-rapido-border max-h-[90vh] flex flex-col">
-      
-      <div class="flex items-center justify-between pb-3 sm:pb-4 border-b border-rapido-border shrink-0">
-        <div class="flex items-center gap-3">
-          <div class="w-10 h-10 rounded-xl bg-rapido-yellow text-rapido-black flex items-center justify-center text-xl font-bold">⚙️</div>
-          <div>
-            <h3 class="text-base font-black text-rapido-black">Fleet Settings & PWA</h3>
-            <p class="text-xs text-zinc-500">GIS, compliance parameters & mobile app</p>
-          </div>
-        </div>
-        <button onclick="closeModal('modalSettings')" class="w-8 h-8 rounded-full bg-rapido-surface hover:bg-zinc-200 text-rapido-black flex items-center justify-center font-bold text-sm cursor-pointer">✕</button>
-      </div>
-
-      <!-- Settings Nav Tabs -->
-      <div class="flex items-center gap-2 py-3 border-b border-rapido-border overflow-x-auto no-scrollbar shrink-0 text-xs font-bold">
-        <button onclick="switchSettingsTab('gis')" id="tab-gis" class="settings-tab-btn h-9 px-3.5 rounded-xl bg-rapido-black text-rapido-yellow transition-all shrink-0 cursor-pointer">
-          🌐 GIS & Map
-        </button>
-        <button onclick="switchSettingsTab('compliance')" id="tab-compliance" class="settings-tab-btn h-9 px-3.5 rounded-xl bg-rapido-surface text-rapido-black hover:bg-zinc-200 transition-all shrink-0 cursor-pointer">
-          🌡️ Compliance
-        </button>
-        <button onclick="switchSettingsTab('telemetry')" id="tab-telemetry" class="settings-tab-btn h-9 px-3.5 rounded-xl bg-rapido-surface text-rapido-black hover:bg-zinc-200 transition-all shrink-0 cursor-pointer">
-          📡 Telemetry
-        </button>
-        <button onclick="switchSettingsTab('pwa')" id="tab-pwa" class="settings-tab-btn h-9 px-3.5 rounded-xl bg-rapido-surface text-rapido-black hover:bg-zinc-200 transition-all shrink-0 cursor-pointer">
-          📲 PWA Status
-        </button>
-      </div>
-
-      <!-- Tab Content Area -->
-      <div class="py-4 overflow-y-auto flex-1 text-xs space-y-4">
-        
-        <!-- Tab 1: GIS & Map -->
-        <div id="settings-panel-gis" class="space-y-4">
-          <div>
-            <label class="block font-bold text-rapido-black mb-1">Geoapify Map API Key (Optional)</label>
-            <p class="text-[11px] text-zinc-500 mb-2">Leave blank to use free OpenStreetMap tiles automatically.</p>
-            <div class="flex gap-2">
-              <input type="text" id="geoapifyKeyInput" placeholder="Enter Geoapify Key..." 
-                     class="flex-1 px-3.5 py-2.5 bg-rapido-surface border border-zinc-200 rounded-xl focus:outline-none focus:border-rapido-yellow font-mono text-xs text-rapido-black font-bold">
-              <button onclick="saveGeoapifyKey()" class="h-10 px-4 bg-rapido-black hover:bg-rapido-charcoal text-rapido-yellow font-black rounded-xl shadow-sm transition-colors shrink-0 cursor-pointer">
-                Save
-              </button>
-            </div>
-          </div>
-
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-            <div class="p-3 bg-rapido-surface rounded-2xl border border-zinc-200 flex items-center justify-between">
-              <div>
-                <p class="font-black text-rapido-black">Auto-Fit Bounds</p>
-                <p class="text-[10px] text-zinc-500">Center all 8 vehicles on start</p>
-              </div>
-              <input type="checkbox" id="settingAutoFit" checked class="w-4 h-4 text-rapido-black rounded">
-            </div>
-            <div class="p-3 bg-rapido-surface rounded-2xl border border-zinc-200 flex items-center justify-between">
-              <div>
-                <p class="font-black text-rapido-black">Hub Markers</p>
-                <p class="text-[10px] text-zinc-500">Show Salem, Erode, Ooty depots</p>
-              </div>
-              <input type="checkbox" id="settingShowHubs" checked class="w-4 h-4 text-rapido-black rounded">
-            </div>
-          </div>
-        </div>
-
-        <!-- Tab 2: Compliance Limits -->
-        <div id="settings-panel-compliance" class="space-y-3.5 hidden">
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block font-bold text-rapido-black mb-1">Target Core Setpoint (°C)</label>
-              <input type="number" id="settingSetpoint" value="-18.0" step="0.5" class="w-full px-3.5 py-2.5 bg-rapido-surface border border-zinc-200 rounded-xl text-rapido-black font-black">
-            </div>
-            <div>
-              <label class="block font-bold text-rapido-black mb-1">Critical Breach Limit (°C)</label>
-              <input type="number" id="settingCriticalLimit" value="-10.0" step="0.5" class="w-full px-3.5 py-2.5 bg-rapido-surface border border-zinc-200 rounded-xl text-rose-600 font-black">
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-3">
-            <div>
-              <label class="block font-bold text-rapido-black mb-1">Max Gradient (&Delta;T Limit)</label>
-              <input type="number" id="settingMaxGradient" value="3.0" step="0.1" class="w-full px-3.5 py-2.5 bg-rapido-surface border border-zinc-200 rounded-xl text-rapido-black font-black">
-            </div>
-            <div>
-              <label class="block font-bold text-rapido-black mb-1">Door Ingress Timeout (sec)</label>
-              <input type="number" id="settingDoorTimeout" value="60" step="5" class="w-full px-3.5 py-2.5 bg-rapido-surface border border-zinc-200 rounded-xl text-rapido-black font-black">
-            </div>
-          </div>
-        </div>
-
-        <!-- Tab 3: Telemetry & Audio -->
-        <div id="settings-panel-telemetry" class="space-y-3.5 hidden">
-          <div>
-            <label class="block font-bold text-rapido-black mb-1">Live Polling Rate</label>
-            <div class="grid grid-cols-3 gap-2">
-              <label class="p-3 rounded-2xl border border-rapido-yellow bg-rapido-yellowLight flex flex-col items-center gap-1 cursor-pointer">
-                <input type="radio" name="pollRate" value="1500" checked class="text-rapido-black">
-                <span class="font-black text-[11px] text-rapido-black">1.5s (Real-Time)</span>
-              </label>
-              <label class="p-3 rounded-2xl border border-zinc-200 bg-rapido-surface flex flex-col items-center gap-1 cursor-pointer">
-                <input type="radio" name="pollRate" value="3000" class="text-rapido-black">
-                <span class="font-bold text-[11px] text-zinc-600">3.0s (Normal)</span>
-              </label>
-              <label class="p-3 rounded-2xl border border-zinc-200 bg-rapido-surface flex flex-col items-center gap-1 cursor-pointer">
-                <input type="radio" name="pollRate" value="5000" class="text-rapido-black">
-                <span class="font-bold text-[11px] text-zinc-600">5.0s (Eco)</span>
-              </label>
-            </div>
-          </div>
-
-          <div class="p-3.5 bg-rapido-surface rounded-2xl border border-zinc-200 flex items-center justify-between">
-            <div>
-              <p class="font-black text-rapido-black">Excursion Audio Alarm</p>
-              <p class="text-[10px] text-zinc-500">Audible beep during door or temperature breaches</p>
-            </div>
-            <button onclick="toggleAudioAlarm()" id="btnAudioToggle" class="h-9 px-3.5 rounded-xl bg-zinc-200 text-rapido-black font-bold text-xs cursor-pointer">
-              Muted 🔇
-            </button>
-          </div>
-        </div>
-
-        <!-- Tab 4: PWA Status -->
-        <div id="settings-panel-pwa" class="space-y-3.5 hidden">
-          <div class="p-4 rounded-2xl bg-rapido-yellowLight border border-amber-200">
-            <div class="flex items-center gap-3">
-              <div class="w-12 h-12 rounded-2xl bg-rapido-yellow flex items-center justify-center text-2xl shadow-sm border border-black/10">
-                🚛
-              </div>
-              <div>
-                <h4 class="font-black text-rapido-black text-sm">FrostGuard Mobile PWA</h4>
-                <p class="text-[11px] text-zinc-600">Rapido-Inspired Mobile Fleet Experience</p>
-              </div>
-            </div>
-            <div class="mt-3 pt-3 border-t border-amber-200 flex items-center justify-between text-[11px]">
-              <span class="text-zinc-600 font-medium">Service Worker:</span>
-              <span class="text-emerald-700 font-black" id="swStatusPill">● Active & Caching</span>
-            </div>
-          </div>
-
-          <div class="space-y-2">
-            <button onclick="triggerPwaInstall()" class="w-full h-11 rounded-2xl bg-rapido-yellow hover:bg-rapido-yellowHover text-rapido-black font-black text-xs flex items-center justify-center gap-2 shadow-rapido-sm transition-all cursor-pointer">
-              <span>📲</span> Install FrostGuard App on Device
-            </button>
-            <button onclick="clearAppCache()" class="w-full h-11 rounded-2xl bg-rapido-surface hover:bg-zinc-200 text-rapido-black font-bold text-xs flex items-center justify-center gap-2 transition-all cursor-pointer">
-              <span>🔄</span> Clear Cache & Hard Refresh
-            </button>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- Settings Apply Button -->
-      <div class="pt-3 border-t border-rapido-border flex justify-end gap-2 shrink-0">
-        <button onclick="closeModal('modalSettings')" class="h-11 px-5 bg-rapido-black hover:bg-rapido-charcoal text-rapido-yellow font-black text-xs rounded-2xl shadow-sm transition-colors cursor-pointer">
-          Apply & Close
-        </button>
-      </div>
-
-    </div>
-  </div>
-
-  <!-- ==================== FULL TELEMETRY MODAL (DOUBLE CLICK VIEW) ==================== -->
-  <div id="fullTelemetryModal" class="fixed inset-0 z-50 bg-rapido-black/60 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4" onclick="if(event.target===this)closeFullTelemetryModal()">
-    <div class="bg-white rounded-t-3xl sm:rounded-3xl max-w-2xl w-full shadow-rapido-sheet border border-rapido-border overflow-hidden max-h-[92vh] flex flex-col">
-
-      <!-- Modal Header -->
-      <div class="px-5 sm:px-6 py-4 border-b border-rapido-border flex items-center justify-between bg-rapido-surface shrink-0">
-        <div class="flex items-center gap-3">
-          <div class="w-11 h-11 rounded-2xl bg-rapido-yellow flex items-center justify-center text-rapido-black font-black text-2xl shadow-sm border border-black/10" id="modalVehicleIcon">
-            🚛
-          </div>
-          <div>
-            <div class="flex items-center gap-2">
-              <h3 class="text-base font-black text-rapido-black" id="modalVehicleId">TN-33-CC-204</h3>
-              <span class="text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800" id="modalStatusBadge">On Route</span>
-            </div>
-            <p class="text-[11px] font-bold text-zinc-500 mt-0.5" id="modalVehicleName">Erode Cold Carrier 2</p>
-          </div>
-        </div>
-        <button onclick="closeFullTelemetryModal()" class="w-8 h-8 rounded-full bg-white text-rapido-black flex items-center justify-center font-bold text-sm shadow-sm cursor-pointer">
-          ✕
-        </button>
-      </div>
-
-      <div class="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
-        
-        <!-- 3-Detector Multi-Zone Thermal Display -->
-        <div class="p-4 rounded-2xl bg-rapido-yellowLight border border-amber-200">
-          <div class="flex items-center justify-between mb-3">
-            <span class="font-black text-rapido-black text-xs flex items-center gap-1.5">
-              <span>🌡️</span> 3-Detector Multi-Zone Telemetry
-            </span>
-            <span class="text-[10px] font-black px-2 py-0.5 rounded-md bg-rapido-yellow text-rapido-black">
-              Safe Standard: ≤ -18.0°C
-            </span>
-          </div>
-
-          <div class="grid grid-cols-3 gap-2 text-center">
-            <div class="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm">
-              <p class="text-[10px] font-bold text-zinc-400 uppercase">T₁ Front (Chiller)</p>
-              <p class="text-base sm:text-lg font-black text-emerald-600 mt-0.5" id="modalTempFront">-21.2°C</p>
-              <span class="text-[9px] text-zinc-400 font-medium">Air Inflow</span>
-            </div>
-            <div class="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm">
-              <p class="text-[10px] font-bold text-zinc-400 uppercase">T₂ Mid (Core)</p>
-              <p class="text-base sm:text-lg font-black text-emerald-600 mt-0.5" id="modalTempMid">-20.4°C</p>
-              <span class="text-[9px] text-zinc-400 font-medium">Bulk Cargo</span>
-            </div>
-            <div class="bg-white p-3 rounded-xl border border-zinc-200 shadow-sm">
-              <p class="text-[10px] font-bold text-zinc-400 uppercase">T₃ Rear (Door)</p>
-              <p class="text-base sm:text-lg font-black text-emerald-600 mt-0.5" id="modalTempRear">-19.6°C</p>
-              <span class="text-[9px] text-zinc-400 font-medium">Door Ingress</span>
-            </div>
-          </div>
-        </div>
-
-        <!-- Telemetry Details Grid -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          <div class="bg-rapido-surface p-3 rounded-xl border border-zinc-200">
-            <p class="text-[10px] font-bold text-zinc-400 uppercase">Avg Core Temp</p>
-            <p class="text-sm font-black text-rapido-black mt-0.5" id="modalTempAvg">-20.4°C</p>
-          </div>
-          <div class="bg-rapido-surface p-3 rounded-xl border border-zinc-200">
-            <p class="text-[10px] font-bold text-zinc-400 uppercase">Thermal Gradient</p>
-            <p class="text-sm font-black text-rapido-black mt-0.5" id="modalGradient">+1.6°C (ΔT)</p>
-          </div>
-          <div class="bg-rapido-surface p-3 rounded-xl border border-zinc-200">
-            <p class="text-[10px] font-bold text-zinc-400 uppercase">Chamber Humidity</p>
-            <p class="text-sm font-black text-rapido-black mt-0.5" id="modalHumidity">74%</p>
-          </div>
-          <div class="bg-rapido-surface p-3 rounded-xl border border-zinc-200">
-            <p class="text-[10px] font-bold text-zinc-400 uppercase">IoT Battery</p>
-            <p class="text-sm font-black text-rapido-black mt-0.5" id="modalBattery">95%</p>
-          </div>
-        </div>
-
-        <!-- Door & GPS -->
-        <div class="grid grid-cols-2 gap-2.5">
-          <div class="bg-rapido-surface p-3 rounded-xl border border-zinc-200">
-            <p class="text-[10px] font-bold text-zinc-400 uppercase">Door Status</p>
-            <p class="text-sm font-black mt-0.5" id="modalDoor">Closed</p>
-            <p class="text-[10px] text-zinc-500 mt-0.5">Speed: <span class="font-bold text-rapido-black" id="modalSpeed">48 km/h</span></p>
-          </div>
-          <div class="bg-rapido-surface p-3 rounded-xl border border-zinc-200">
-            <p class="text-[10px] font-bold text-zinc-400 uppercase">GPS Location</p>
-            <p class="text-xs font-mono font-bold text-rapido-black mt-0.5" id="modalGps">11.3410, 77.7172</p>
-            <p class="text-[10px] text-zinc-600 font-bold mt-0.5">ETA: <span id="modalEta">1h 20m</span></p>
-          </div>
-        </div>
-
-        <!-- Driver & Cargo Profile -->
-        <div class="p-3.5 bg-rapido-surface rounded-2xl border border-zinc-200 flex items-center justify-between">
-          <div>
-            <p class="text-[10px] font-bold text-zinc-400 uppercase">Assigned Driver</p>
-            <p class="font-black text-rapido-black text-sm" id="modalDriver">K. Murugan</p>
-            <a id="modalDriverPhone" href="tel:+919842271045" class="text-xs text-rapido-black font-extrabold underline decoration-rapido-yellow">+91 98422 71045</a>
-          </div>
-          <div class="text-right">
-            <p class="text-[10px] font-bold text-zinc-400 uppercase">Payload Valuation</p>
-            <p class="font-black text-rapido-black text-sm" id="modalCargoVal">₹ 4,32,000</p>
-            <p class="text-[10px] text-zinc-500 font-bold" id="modalCargoKg">4,800 kg</p>
-          </div>
-        </div>
-
-        <!-- Route Progress Bar -->
-        <div>
-          <div class="flex justify-between text-[11px] font-bold text-zinc-600 mb-1">
-            <span id="modalRoute">Erode Hub → Salem Depot</span>
-            <span id="modalProgressPct">55% Complete</span>
-          </div>
-          <div class="w-full bg-zinc-200 h-2.5 rounded-full overflow-hidden">
-            <div id="modalProgressBar" class="bg-rapido-yellow h-full rounded-full w-1/2 transition-all duration-300"></div>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- Action Footer -->
-      <div class="p-4 bg-rapido-surface border-t border-rapido-border flex items-center justify-between gap-2 shrink-0">
-        <button onclick="requestAiAdvisoryForVehicle()" class="h-11 px-4 rounded-xl bg-rapido-yellow hover:bg-rapido-yellowHover text-rapido-black font-black text-xs flex items-center gap-1.5 shadow-sm cursor-pointer">
-          <span>✨</span> AI Excursion Diagnostic
-        </button>
-        <div class="flex items-center gap-1.5">
-          <button onclick="centerVehicleOnMap(activeVehicleId); closeFullTelemetryModal();" class="h-11 px-4 rounded-xl bg-white border border-zinc-300 text-rapido-black font-bold text-xs hover:bg-zinc-100 cursor-pointer">
-            📍 Track
-          </button>
-          <button onclick="closeFullTelemetryModal()" class="h-11 px-4 rounded-xl bg-zinc-200 text-rapido-black font-bold text-xs hover:bg-zinc-300 cursor-pointer">
-            Close
-          </button>
-        </div>
-      </div>
-
-    </div>
-  </div>
-
-  <!-- ==================== AI DIAGNOSTIC MODAL ==================== -->
-  <div id="aiModal" class="fixed inset-0 z-50 bg-rapido-black/60 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if(event.target===this)closeAiModal()">
-    <div class="bg-white rounded-3xl max-w-lg w-full p-6 shadow-2xl border border-rapido-border">
-      <div class="flex items-center justify-between pb-3 border-b border-rapido-border">
-        <div class="flex items-center gap-2.5">
-          <div class="w-10 h-10 rounded-xl bg-rapido-yellow text-rapido-black flex items-center justify-center text-lg font-bold">
-            ✨
-          </div>
-          <div>
-            <h3 class="text-sm font-black text-rapido-black">Fleet Excursion AI Diagnostic</h3>
-            <p class="text-[11px] text-zinc-500" id="aiModalSubtitle">Vehicle Analysis</p>
-          </div>
-        </div>
-        <button onclick="closeAiModal()" class="text-zinc-400 hover:text-zinc-700 text-lg font-bold cursor-pointer">✕</button>
-      </div>
-
-      <div class="py-4 text-xs text-zinc-700 space-y-3 max-h-96 overflow-y-auto" id="aiModalBody">
-        <div class="animate-pulse flex space-y-2 flex-col">
-          <div class="h-4 bg-zinc-100 rounded w-3/4"></div>
-          <div class="h-4 bg-zinc-100 rounded"></div>
-        </div>
-      </div>
-
-      <div class="flex justify-between items-center pt-3 border-t border-rapido-border text-xs">
-        <span class="text-zinc-400 text-[11px]">Gemini Cold-Chain Thermodynamic Engine</span>
-        <button onclick="closeAiModal()" class="h-10 px-4 bg-rapido-black hover:bg-rapido-charcoal text-rapido-yellow font-black rounded-xl transition-colors cursor-pointer">
-          Close Advisory
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
-  <script>
-    let activeVehicleId = "TN-33-CC-204";
-    let fleetState = {};
-    let liveMap = null;
-    let vehicleMarkers = {};
-    let activeRouteLine = null;
-    let geoapifyTileLayer = null;
-    let currentFilter = 'all';
-    let clickTimer = null;
-    let initialFitDone = false;
-    let tempChartInstance = null;
-    let deferredInstallPrompt = null;
-    let audioAlarmEnabled = false;
-    let audioContext = null;
-
-    let currentGeoapifyKey = (localStorage.getItem('geoapify_api_key') || '').trim();
-    if (currentGeoapifyKey.length < 10) currentGeoapifyKey = '';
-
-    // -------------------------------------------------------------
-    // PWA & SERVICE WORKER INITIALIZATION
-    // -------------------------------------------------------------
-    window.addEventListener('load', () => {
-      // Dismiss Splash Screen
-      const splashProgress = document.getElementById('splashProgress');
-      if (splashProgress) splashProgress.style.width = '100%';
-      setTimeout(() => {
-        const splash = document.getElementById('pwaSplashScreen');
-        if (splash) {
-          splash.classList.add('fade-out');
-          setTimeout(() => splash.remove(), 400);
-        }
-      }, 700);
-
-      // Register Service Worker
-      if ('serviceWorker' in navigator) {
-        navigator.serviceWorker.register('/sw.js', { scope: '/' })
-          .then((reg) => {
-            console.log('[PWA] Service Worker registered:', reg.scope);
-            const pill = document.getElementById('swStatusPill');
-            if (pill) pill.innerText = '● Active & Caching';
-          })
-          .catch((err) => {
-            console.warn('[PWA] Service Worker registration failed:', err);
-          });
-      }
-
-      // Check User Session
-      initUserSession();
-
-      // Start Map & Fleet Streams
-      initHeroMap();
-      fetchFleetState();
-      setInterval(fetchFleetState, 1500);
-    });
-
-    // PWA Install Prompt Capture
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredInstallPrompt = e;
-      const btn = document.getElementById('pwaInstallBtn');
-      if (btn) btn.classList.remove('hidden');
-    });
-
-    window.addEventListener('appinstalled', () => {
-      deferredInstallPrompt = null;
-      const btn = document.getElementById('pwaInstallBtn');
-      if (btn) btn.innerText = '✅ Installed';
-    });
-
-    function triggerPwaInstall() {
-      if (deferredInstallPrompt) {
-        deferredInstallPrompt.prompt();
-        deferredInstallPrompt.userChoice.then(() => {
-          deferredInstallPrompt = null;
-        });
-      } else {
-        alert('FrostGuard is PWA enabled. On iOS: Tap Share ⎋ -> Add to Home Screen ➕. On Android: Tap Chrome menu ⋮ -> Install App.');
-      }
-    }
-
-    function clearAppCache() {
-      if ('caches' in window) {
-        caches.keys().then((names) => {
-          return Promise.all(names.map(name => caches.delete(name)));
-        }).then(() => {
-          alert('Cache refreshed! Reloading latest version...');
-          window.location.reload(true);
-        });
-      } else {
-        window.location.reload(true);
-      }
-    }
-
-    // -------------------------------------------------------------
-    // USER AUTH & SESSION MANAGEMENT
-    // -------------------------------------------------------------
-    function initUserSession() {
-      // Signed-in operator comes from the server session (see /login in app.py)
-      if (window.FG_USER && window.FG_USER.name) { applyUserSession(window.FG_USER); return; }
-      const stored = localStorage.getItem('frostguard_auth');
-      if (stored) {
-        try {
-          const user = JSON.parse(stored);
-          applyUserSession(user);
-        } catch(e) {
-          applyDefaultUser();
-        }
-      } else {
-        applyDefaultUser();
-      }
-    }
-
-    function applyDefaultUser() {
-      applyUserSession({
-        name: 'S. Murugan',
-        role: 'Chief Logistics Dispatcher',
-        avatar: 'S'
-      });
-    }
-
-    function applyUserSession(user) {
-      document.getElementById('headerUserAvatar').innerText = user.avatar || user.name.charAt(0);
-      document.getElementById('drawerUserAvatar').innerText = user.avatar || user.name.charAt(0);
-      document.getElementById('drawerUserName').innerText = user.name;
-      document.getElementById('drawerUserRole').innerText = user.role;
-    }
-
-    function openLoginModal() {
-      // Real login lives at /login now; the avatar opens the profile drawer (with Logout)
-      toggleSideMenu();
-    }
-
-    function quickLogin(name, role, avatar) {
-      const user = { name, role, avatar };
-      localStorage.setItem('frostguard_auth', JSON.stringify(user));
-      applyUserSession(user);
-      closeModal('loginModal');
-    }
-
-    function handleLoginFormSubmit(e) {
-      e.preventDefault();
-      const email = document.getElementById('loginEmail').value.trim();
-      const name = email.split('@')[0].toUpperCase();
-      const user = {
-        name: name || 'Operator',
-        role: 'Fleet Logistics Operator',
-        avatar: (name || 'O').charAt(0)
-      };
-      if (document.getElementById('loginRemember').checked) {
-        localStorage.setItem('frostguard_auth', JSON.stringify(user));
-      }
-      applyUserSession(user);
-      closeModal('loginModal');
-    }
-
-    function handleLogout() {
-      localStorage.removeItem('frostguard_auth');
-      window.location.href = '/logout';
-    }
-
-    // -------------------------------------------------------------
-    // LEAFLET MAP & RAPIDO STYLING
-    // -------------------------------------------------------------
-    function initHeroMap() {
-      liveMap = L.map('liveMap', {
-        attributionControl: false,
-        zoomControl: false,
-        doubleClickZoom: false
-      }).setView([11.2500, 77.7000], 9);
-
-      L.control.zoom({ position: 'bottomright' }).addTo(liveMap);
-      applyMapTiles();
-
-      const hubs = [
-        { name: "Coimbatore Mega Dairy Hub", lat: 11.0168, lng: 76.9558 },
-        { name: "Tirupur Cold Bay", lat: 11.1085, lng: 77.3411 },
-        { name: "Perundurai SIPCOT Cold Vault", lat: 11.2750, lng: 77.5850 },
-        { name: "Erode Logistics Terminal", lat: 11.3410, lng: 77.7172 },
-        { name: "Salem Central Terminal", lat: 11.6643, lng: 78.1460 },
-        { name: "Namakkal Dairy Base", lat: 11.2189, lng: 78.1674 },
-        { name: "Karur Perishables Bay", lat: 10.9601, lng: 78.0766 },
-        { name: "Nilgiris Vault (Ooty)", lat: 11.4102, lng: 76.6950 },
-        { name: "Pollachi Cold Store", lat: 10.6600, lng: 77.0082 }
-      ];
-
-      hubs.forEach(hub => {
-        const icon = L.divIcon({
-          className: 'rapido-marker',
-          html: `<div class="hub-marker-badge"><span>🏢</span><span>${hub.name}</span></div>`,
-          iconSize: [120, 26],
-          iconAnchor: [60, 13]
-        });
-        L.marker([hub.lat, hub.lng], { icon: icon, interactive: false }).addTo(liveMap);
-      });
-
-      liveMap.on('click', () => {
-        closeBasicDataCard();
-      });
-
-      setTimeout(() => { liveMap.invalidateSize(); }, 300);
-    }
-
-    function applyMapTiles() {
-      if (geoapifyTileLayer) {
-        liveMap.removeLayer(geoapifyTileLayer);
-        geoapifyTileLayer = null;
-      }
-
-      if (currentGeoapifyKey && currentGeoapifyKey.length > 10) {
-        const isRetina = L.Browser.retina;
-        const tileUrl = isRetina 
-          ? `https://maps.geoapify.com/v1/tile/osm-bright-smooth/{z}/{x}/{y}@2x.png?apiKey=${currentGeoapifyKey}`
-          : `https://maps.geoapify.com/v1/tile/osm-bright-smooth/{z}/{x}/{y}.png?apiKey=${currentGeoapifyKey}`;
-
-        geoapifyTileLayer = L.tileLayer(tileUrl, { maxZoom: 20 });
-        geoapifyTileLayer.on('tileerror', function() {
-          liveMap.removeLayer(geoapifyTileLayer);
-          geoapifyTileLayer = createFreeTileLayer();
-          geoapifyTileLayer.addTo(liveMap);
-        });
-      } else {
-        geoapifyTileLayer = createFreeTileLayer();
-      }
-
-      geoapifyTileLayer.addTo(liveMap);
-    }
-
-    function createFreeTileLayer() {
-      return L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap'
-      });
-    }
-
-    function fetchFleetState() {
-      fetch(`/api/fleet/state?vehicle_id=${activeVehicleId}`)
-        .then(res => res.json())
-        .then(data => {
-          fleetState = data;
-          updateFleetOnMap(data);
-          checkExcursionSounds(data);
-        })
-        .catch(err => console.error("Telemetry fetch error:", err));
-    }
-
-    function updateFleetOnMap(data) {
-      if (!data || !data.fleet) return;
-
-      const fleet = data.fleet;
-      const vehicleIds = Object.keys(fleet);
-
-      if (!initialFitDone && vehicleIds.length > 0) {
-        setTimeout(() => {
-          fitMapToAllVehicles();
-        }, 300);
-        initialFitDone = true;
-      }
-
-      vehicleIds.forEach(vid => {
-        const v = fleet[vid];
-        if (!v.gps_lat || !v.gps_lng) return;
-
-        const pos = [v.gps_lat, v.gps_lng];
-        const isSelected = (vid === activeVehicleId);
-
-        let statusClass = 'safe';
-        let tempBg = 'bg-emerald-500 text-white';
-        if (v.alert_level === 'Warning' || v.status_label === 'Delayed') {
-          statusClass = 'warning';
-          tempBg = 'bg-amber-500 text-white';
-        } else if (v.alert_level === 'Critical' || v.door_status === 'Open') {
-          statusClass = 'critical';
-          tempBg = 'bg-rose-500 text-white';
-        }
-
-        const markerHtml = `
-          <div class="truck-pin-container ${isSelected ? 'selected' : ''}" id="pin-${vid}">
-            <div class="truck-plate-badge">
-              <span>${v.vehicle_id}</span>
-              <span class="temp-chip ${tempBg}">${v.temp_avg.toFixed(1)}°C</span>
-            </div>
-            <div class="truck-avatar ${statusClass}">
-              <span>🚛</span>
-              ${isSelected ? '<div class="truck-pulse-ring"></div>' : ''}
-            </div>
-          </div>
-        `;
-
-        if (!vehicleMarkers[vid]) {
-          const customIcon = L.divIcon({
-            className: 'rapido-marker',
-            html: markerHtml,
-            iconSize: [84, 70],
-            iconAnchor: [42, 56]
-          });
-
-          const marker = L.marker(pos, { icon: customIcon, zIndexOffset: isSelected ? 1000 : 100 }).addTo(liveMap);
-
-          marker.on('click', (e) => {
-            L.DomEvent.stopPropagation(e);
-            if (clickTimer) {
-              clearTimeout(clickTimer);
-              clickTimer = null;
-              handleVehicleDoubleClick(vid);
-            } else {
-              clickTimer = setTimeout(() => {
-                clickTimer = null;
-                handleVehicleSingleClick(vid);
-              }, 260);
-            }
-          });
-
-          vehicleMarkers[vid] = marker;
-        } else {
-          const marker = vehicleMarkers[vid];
-          marker.setLatLng(pos);
-          marker.setIcon(L.divIcon({
-            className: 'rapido-marker',
-            html: markerHtml,
-            iconSize: [84, 70],
-            iconAnchor: [42, 56]
-          }));
-          marker.setZIndexOffset(isSelected ? 1000 : 100);
-        }
-      });
-
-      const activeTruck = fleet[activeVehicleId];
-      if (activeTruck && activeTruck.waypoints) {
-        if (!activeRouteLine) {
-          activeRouteLine = L.polyline(activeTruck.waypoints, {
-            color: '#111111',
-            weight: 4.5,
-            dashArray: '8, 8',
-            opacity: 0.85
-          }).addTo(liveMap);
-        } else {
-          activeRouteLine.setLatLngs(activeTruck.waypoints);
-        }
-      }
-
-      if (!document.getElementById('basicDataCard').classList.contains('hidden')) {
-        populateBasicDataCard(activeTruck);
-      }
-
-      updateModalData(data);
-    }
-
-    function handleVehicleSingleClick(vid) {
-      activeVehicleId = vid;
-      const v = fleetState.fleet ? fleetState.fleet[vid] : null;
-      if (!v) return;
-
-      liveMap.panTo([v.gps_lat, v.gps_lng], { animate: true, duration: 0.6 });
-
-      fetch('/api/vehicle/select', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ vehicle_id: vid })
-      });
-
-      populateBasicDataCard(v);
-      document.getElementById('basicDataCard').classList.remove('hidden');
-      updateFleetOnMap(fleetState);
-    }
-
-    function populateBasicDataCard(v) {
-      if (!v) return;
-      document.getElementById('basicVehicleId').innerText = v.vehicle_id;
-      document.getElementById('basicVehicleName').innerText = `${v.name} • ${v.product || 'Ice Cream'}`;
-      document.getElementById('basicCoreTemp').innerText = `${v.temp_avg.toFixed(1)}°C`;
-      document.getElementById('basicSpeedEta').innerText = `${v.speed_kmh.toFixed(0)} km/h`;
-      document.getElementById('basicEtaTime').innerText = `ETA ${v.eta || '1h 20m'}`;
-      document.getElementById('basicRoute').innerText = v.route_name;
-      document.getElementById('basicDriver').innerText = v.driver;
-      document.getElementById('basicBattery').innerText = `${v.battery_percent.toFixed(0)}% IoT`;
-
-      const doorEl = document.getElementById('basicDoorStatus');
-      doorEl.innerText = v.door_status;
-      doorEl.className = `text-sm font-black mt-0.5 ${v.door_status === 'Open' ? 'text-rose-600 animate-pulse' : 'text-emerald-600'}`;
-
-      const badge = document.getElementById('basicStatusBadge');
-      const tempCond = document.getElementById('basicTempCondition');
-
-      if (v.alert_level === 'No Alert') {
-        badge.innerText = v.status_label || 'On Route';
-        badge.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800';
-        tempCond.innerText = 'Safe';
-        tempCond.className = 'text-[9px] font-bold px-1.5 py-0.2 rounded bg-emerald-100 text-emerald-700';
-      } else if (v.alert_level === 'Warning') {
-        badge.innerText = v.status_label || 'Delayed';
-        badge.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-800';
-        tempCond.innerText = 'Warning';
-        tempCond.className = 'text-[9px] font-bold px-1.5 py-0.2 rounded bg-amber-100 text-amber-700';
-      } else {
-        badge.innerText = 'Critical';
-        badge.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-rose-100 text-rose-800 animate-pulse';
-        tempCond.innerText = 'Thaw Risk';
-        tempCond.className = 'text-[9px] font-bold px-1.5 py-0.2 rounded bg-rose-100 text-rose-700 font-extrabold';
-      }
-
-      const phone = v.driver_phone || '+91 94431 00000';
-      document.getElementById('basicCallBtn').href = `tel:${phone.replace(/\s+/g, '')}`;
-    }
-
-    function closeBasicDataCard() {
-      document.getElementById('basicDataCard').classList.add('hidden');
-    }
-
-    function handleVehicleDoubleClick(vid) {
-      activeVehicleId = vid;
-      openFullTelemetryModal(vid);
-    }
-
-    function openFullTelemetryModal(vid) {
-      if (!fleetState || !fleetState.fleet) return;
-      const v = fleetState.fleet[vid] || fleetState.active_vehicle;
-      if (!v) return;
-
-      closeBasicDataCard();
-
-      document.getElementById('modalVehicleId').innerText = v.vehicle_id;
-      document.getElementById('modalVehicleName').innerText = `${v.name} • ${v.route_name}`;
-      
-      const badge = document.getElementById('modalStatusBadge');
-      if (v.alert_level === 'No Alert') {
-        badge.innerText = v.status_label || 'On Route';
-        badge.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-emerald-100 text-emerald-800';
-      } else if (v.alert_level === 'Warning') {
-        badge.innerText = v.status_label || 'Delayed';
-        badge.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-800';
-      } else {
-        badge.innerText = 'Critical Excursion';
-        badge.className = 'text-[10px] font-extrabold px-2.5 py-0.5 rounded-md bg-rose-100 text-rose-800 animate-pulse';
-      }
-
-      document.getElementById('modalTempFront').innerText = `${v.temp_front.toFixed(1)}°C`;
-      document.getElementById('modalTempMid').innerText = `${v.temp_mid.toFixed(1)}°C`;
-      document.getElementById('modalTempRear').innerText = `${v.temp_rear.toFixed(1)}°C`;
-      document.getElementById('modalTempAvg').innerText = `${v.temp_avg.toFixed(1)}°C`;
-      document.getElementById('modalGradient').innerText = `${v.thermal_gradient > 0 ? '+' : ''}${v.thermal_gradient.toFixed(1)}°C (ΔT)`;
-
-      document.getElementById('modalHumidity').innerText = `${v.humidity.toFixed(1)}%`;
-      document.getElementById('modalBattery').innerText = `${v.battery_percent.toFixed(0)}%`;
-      
-      const doorEl = document.getElementById('modalDoor');
-      doorEl.innerText = v.door_status;
-      doorEl.className = `text-sm font-black mt-0.5 ${v.door_status === 'Open' ? 'text-rose-600 animate-pulse' : 'text-emerald-600'}`;
-
-      document.getElementById('modalSpeed').innerText = `${v.speed_kmh.toFixed(1)} km/h`;
-      document.getElementById('modalGps').innerText = `${v.gps_lat.toFixed(4)}, ${v.gps_lng.toFixed(4)}`;
-      document.getElementById('modalEta').innerText = v.eta || '1h 20m';
-
-      document.getElementById('modalDriver').innerText = v.driver;
-      const phone = v.driver_phone || '+91 94431 22891';
-      document.getElementById('modalDriverPhone').innerText = phone;
-      document.getElementById('modalDriverPhone').href = `tel:${phone.replace(/\s+/g, '')}`;
-
-      document.getElementById('modalCargoKg').innerText = `${v.cargo_load_kg.toLocaleString('en-IN')} kg`;
-      document.getElementById('modalCargoVal').innerText = `₹ ${v.cargo_val_inr.toLocaleString('en-IN')}`;
-
-      document.getElementById('modalRoute').innerText = v.route_name;
-      const progPct = Math.round(v.progress * 100);
-      document.getElementById('modalProgressBar').style.width = `${progPct}%`;
-      document.getElementById('modalProgressPct').innerText = `${progPct}% Complete`;
-
-      openModal('fullTelemetryModal');
-    }
-
-    function closeFullTelemetryModal() {
-      closeModal('fullTelemetryModal');
-    }
-
-    function centerVehicleOnMap(vid) {
-      if (fleetState && fleetState.fleet && fleetState.fleet[vid]) {
-        const v = fleetState.fleet[vid];
-        liveMap.setView([v.gps_lat, v.gps_lng], 12, { animate: true });
-      }
-    }
-
-    // -------------------------------------------------------------
-    // 7 OPTIONS DRAWER & DEDICATED MODALS HANDLERS
-    // -------------------------------------------------------------
-    function toggleSideMenu() {
-      const drawer = document.getElementById('sideMenuDrawer');
-      drawer.classList.toggle('hidden');
-    }
-
-    function openOption(optionKey) {
-      const drawer = document.getElementById('sideMenuDrawer');
-      if (drawer && !drawer.classList.contains('hidden')) {
-        drawer.classList.add('hidden');
-      }
-      
-      closeAllModals();
-
-      if (optionKey === 'dashboard') {
-        openModal('modalDashboard');
-      } else if (optionKey === 'shipments') {
-        renderShipmentsModalTable();
-        openModal('modalShipments');
-      } else if (optionKey === 'temperature') {
-        renderTempModalView();
-        openModal('modalTemperature');
-      } else if (optionKey === 'spoilage') {
-        openModal('modalSpoilage');
-      } else if (optionKey === 'alerts') {
-        openModal('modalAlerts');
-      } else if (optionKey === 'reports') {
-        openModal('modalReports');
-      } else if (optionKey === 'settings') {
-        document.getElementById('geoapifyKeyInput').value = currentGeoapifyKey;
-        openModal('modalSettings');
-      }
-    }
-
-    function openModal(id) {
-      const modal = document.getElementById(id);
-      if (modal) {
-        modal.classList.remove('hidden');
-        modal.classList.add('flex');
-      }
-    }
-
-    function closeModal(id) {
-      const modal = document.getElementById(id);
-      if (modal) {
-        modal.classList.add('hidden');
-        modal.classList.remove('flex');
-      }
-    }
-
-    function closeAllModals() {
-      ['modalDashboard', 'modalShipments', 'modalTemperature', 'modalSpoilage', 'modalAlerts', 'modalReports', 'modalSettings', 'fullTelemetryModal', 'aiModal', 'loginModal'].forEach(id => {
-        closeModal(id);
-      });
-    }
-
-    function setActiveBottomNav(tabKey) {
-      ['home', 'fleet', 'temps', 'alerts', 'settings'].forEach(key => {
-        const btn = document.getElementById(`bottomNav-${key}`);
-        if (!btn) return;
-        const iconContainer = btn.querySelector('div');
-        if (key === tabKey) {
-          btn.className = 'flex flex-col items-center gap-1 py-1 px-3 text-rapido-black font-extrabold text-[10px] cursor-pointer';
-          if (iconContainer) iconContainer.className = 'w-7 h-7 rounded-xl bg-rapido-yellow flex items-center justify-center text-sm shadow-sm';
-        } else {
-          btn.className = 'flex flex-col items-center gap-1 py-1 px-3 text-zinc-500 hover:text-rapido-black font-bold text-[10px] cursor-pointer';
-          if (iconContainer) iconContainer.className = 'w-7 h-7 rounded-xl bg-rapido-surface flex items-center justify-center text-sm';
-        }
-      });
-    }
-
-    function switchSettingsTab(tabKey) {
-      ['gis', 'compliance', 'telemetry', 'pwa'].forEach(key => {
-        const panel = document.getElementById(`settings-panel-${key}`);
-        const btn = document.getElementById(`tab-${key}`);
-        if (panel) panel.classList.toggle('hidden', key !== tabKey);
-        if (btn) {
-          if (key === tabKey) {
-            btn.className = 'settings-tab-btn h-9 px-3.5 rounded-xl bg-rapido-black text-rapido-yellow transition-all shrink-0 cursor-pointer';
-          } else {
-            btn.className = 'settings-tab-btn h-9 px-3.5 rounded-xl bg-rapido-surface text-rapido-black hover:bg-zinc-200 transition-all shrink-0 cursor-pointer';
-          }
-        }
-      });
-    }
-
-    function toggleAudioAlarm() {
-      audioAlarmEnabled = !audioAlarmEnabled;
-      const btn = document.getElementById('btnAudioToggle');
-      if (audioAlarmEnabled) {
-        btn.innerText = 'Active 🔔';
-        btn.className = 'h-9 px-3.5 rounded-xl bg-rapido-yellow text-rapido-black font-black text-xs cursor-pointer';
-        playBeep(440, 0.1);
-      } else {
-        btn.innerText = 'Muted 🔇';
-        btn.className = 'h-9 px-3.5 rounded-xl bg-zinc-200 text-rapido-black font-bold text-xs cursor-pointer';
-      }
-    }
-
-    function playBeep(freq, dur) {
-      try {
-        if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
-        if (audioContext.state === 'suspended') audioContext.resume();
-        const osc = audioContext.createOscillator();
-        const gain = audioContext.createGain();
-        osc.connect(gain);
-        gain.connect(audioContext.destination);
-        osc.frequency.value = freq;
-        gain.gain.setValueAtTime(0.2, audioContext.currentTime);
-        osc.start();
-        osc.stop(audioContext.currentTime + dur);
-      } catch(e) {}
-    }
-
-    function checkExcursionSounds(data) {
-      if (!audioAlarmEnabled || !data || !data.fleet) return;
-      const hasCritical = Object.values(data.fleet).some(v => v.alert_level === 'Critical' || v.door_status === 'Open');
-      if (hasCritical) {
-        playBeep(880, 0.25);
-      }
-    }
-
-    function renderShipmentsModalTable() {
-      if (!fleetState || !fleetState.fleet) return;
-      const tbody = document.getElementById('shipmentsTableModalBody');
-      let html = '';
-
-      Object.values(fleetState.fleet).forEach(v => {
-        let statusDot = 'bg-emerald-500';
-        if (v.alert_level === 'Warning' || v.status_label === 'Delayed') statusDot = 'bg-amber-500';
-        else if (v.alert_level === 'Critical' || v.door_status === 'Open') statusDot = 'bg-rose-500';
-
-        html += `
-          <tr class="hover:bg-rapido-surface transition-colors">
-            <td class="py-3 font-black text-rapido-black">${v.vehicle_id}</td>
-            <td class="py-3 font-semibold text-zinc-600 truncate max-w-[140px] sm:max-w-[200px]">${v.route_name}</td>
-            <td class="py-3 font-black text-emerald-600">${v.temp_avg.toFixed(1)}°C</td>
-            <td class="py-3">
-              <span class="inline-flex items-center gap-1.5 font-bold">
-                <span class="w-2 h-2 rounded-full ${statusDot}"></span>
-                ${v.status_label || 'On Route'}
-              </span>
-            </td>
-            <td class="py-3 font-bold text-rapido-black">${v.eta || '1h 20m'}</td>
-            <td class="py-3 text-right">
-              <button onclick="closeModal('modalShipments'); handleVehicleSingleClick('${v.vehicle_id}')" class="h-8 px-3 rounded-lg bg-rapido-yellow hover:bg-rapido-yellowHover text-rapido-black font-black text-[11px] transition-colors cursor-pointer shadow-sm">
-                Track
-              </button>
-            </td>
-          </tr>
-        `;
-      });
-
-      tbody.innerHTML = html;
-    }
-
-    function renderTempModalView() {
-      if (!fleetState || !fleetState.fleet) return;
-      const v = fleetState.fleet[activeVehicleId] || Object.values(fleetState.fleet)[0];
-      
-      document.getElementById('tempModalT1').innerText = `${v.temp_front.toFixed(1)}°C`;
-      document.getElementById('tempModalT2').innerText = `${v.temp_mid.toFixed(1)}°C`;
-      document.getElementById('tempModalT3').innerText = `${v.temp_rear.toFixed(1)}°C`;
-
-      setTimeout(() => {
-        const ctx = document.getElementById('tempModalChart').getContext('2d');
-        if (tempChartInstance) tempChartInstance.destroy();
-
-        const hist = fleetState.active_history || [];
-        const labels = hist.slice(-8).map(pt => pt.timestamp) || ['04 AM', '06 AM', '08 AM', '10 AM'];
-        const data = hist.slice(-8).map(pt => pt.temp_avg) || [-20.0, -19.5, -20.4, -20.2];
-
-        tempChartInstance = new Chart(ctx, {
-          type: 'line',
-          data: {
-            labels: labels,
-            datasets: [
-              {
-                label: 'Safe Limit (-18°C)',
-                data: Array(labels.length).fill(-18.0),
-                borderColor: '#EF4444',
-                borderDash: [5, 5],
-                pointRadius: 0,
-                borderWidth: 1.5
-              },
-              {
-                label: 'Chamber Core Temp',
-                data: data,
-                borderColor: '#111111',
-                backgroundColor: 'rgba(255, 200, 0, 0.25)',
-                fill: true,
-                tension: 0.4,
-                borderWidth: 2.5
-              }
-            ]
-          },
-          options: {
-            responsive: true,
-            maintainAspectRatio: false,
-            plugins: { legend: { display: false } },
-            scales: {
-              y: { min: -24, max: -15, ticks: { callback: v => `${v}°C` } }
-            }
-          }
-        });
-      }, 100);
-    }
-
-    function updateModalData(data) {
-      if (!data || !data.fleet) return;
-      document.getElementById('dashTotalVehicles').innerText = Object.keys(data.fleet).length;
-      const safeCount = data.fleet_summary ? data.fleet_summary.safe_count : 6;
-      const totalCount = Object.keys(data.fleet).length || 8;
-      const health = Math.round((safeCount / totalCount) * 100);
-      document.getElementById('dashHealth').innerText = `${health}%`;
-      document.getElementById('dashSafeCount').innerText = `${safeCount} Safe • ${totalCount - safeCount} Attention`;
-      const alertCount = (data.active_alerts || []).length || 2;
-      document.getElementById('dashAlertCount').innerText = alertCount;
-      document.getElementById('menuAlertsBadge').innerText = `${alertCount} Alerts`;
-    }
-
-    function setFilter(filterType) {
-      currentFilter = filterType;
-      document.querySelectorAll('.filter-chip').forEach(btn => {
-        btn.className = 'filter-chip h-8 px-3 rounded-xl bg-rapido-surface text-rapido-black hover:bg-zinc-200 transition-all shrink-0';
-      });
-      const activeBtn = document.getElementById(`filter-${filterType}`);
-      if (activeBtn) activeBtn.className = 'filter-chip h-8 px-3 rounded-xl bg-rapido-black text-rapido-yellow transition-all shrink-0';
-      
-      if (fleetState && fleetState.fleet) {
-        Object.values(fleetState.fleet).forEach(v => {
-          const marker = vehicleMarkers[v.vehicle_id];
-          if (!marker) return;
-          if (filterType === 'all') {
-            marker.setOpacity(1);
-          } else if (filterType === 'safe') {
-            marker.setOpacity(v.alert_level === 'No Alert' ? 1 : 0.25);
-          } else if (filterType === 'alert') {
-            marker.setOpacity(v.alert_level !== 'No Alert' ? 1 : 0.25);
-          }
-        });
-      }
-    }
-
-    function clearSearchInput() {
-      document.getElementById('mapSearchInput').value = '';
-      filterVehiclesOnMap();
-    }
-
-    function filterVehiclesOnMap() {
-      const q = (document.getElementById('mapSearchInput').value || '').toLowerCase();
-      if (!fleetState || !fleetState.fleet) return;
-
-      Object.values(fleetState.fleet).forEach(v => {
-        const marker = vehicleMarkers[v.vehicle_id];
-        if (!marker) return;
-        const matches = v.vehicle_id.toLowerCase().includes(q) || v.name.toLowerCase().includes(q) || v.driver.toLowerCase().includes(q) || v.route_name.toLowerCase().includes(q);
-        marker.setOpacity(matches ? 1 : 0.2);
-      });
-    }
-
-    function fitMapToAllVehicles() {
-      if (!fleetState || !fleetState.fleet) return;
-      const pts = [];
-      Object.values(fleetState.fleet).forEach(v => {
-        if (v.gps_lat && v.gps_lng) {
-          pts.push([v.gps_lat, v.gps_lng]);
-        }
-      });
-      if (pts.length > 0) {
-        liveMap.fitBounds(L.latLngBounds(pts), { padding: [60, 60], maxZoom: 11 });
-      }
-    }
-
-    function requestAiAdvisoryForVehicle() {
-      closeFullTelemetryModal();
-      document.getElementById('aiModal').classList.remove('hidden');
-      document.getElementById('aiModal').classList.add('flex');
-      document.getElementById('aiModalSubtitle').innerText = `Thermodynamic Analysis: ${activeVehicleId}`;
-      document.getElementById('aiModalBody').innerHTML = `
-        <div class="flex items-center gap-3 text-rapido-black font-bold p-4">
-          <svg class="animate-spin h-5 w-5 text-rapido-yellow" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path></svg>
-          Auditing sensor telemetry & generating Rapido Dispatch Directives...
-        </div>
-      `;
-
-      fetch('/api/ai/diagnose', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ vehicle_id: activeVehicleId })
-      })
-      .then(res => res.json())
-      .then(res => {
-        const raw = res.advisory || "Standard operational parameters maintained.";
-        document.getElementById('aiModalBody').innerHTML = `
-          <div class="p-3 bg-rapido-yellowLight border border-amber-200 rounded-2xl mb-3">
-            <span class="font-black text-rapido-black">Vehicle:</span> ${res.vehicle_id} • <span class="font-black text-rapido-black">Timestamp:</span> ${res.generated_at}
-          </div>
-          <div class="prose prose-sm text-zinc-800 whitespace-pre-line leading-relaxed font-sans">
-            ${raw}
-          </div>
-        `;
-      })
-      .catch(err => {
-        document.getElementById('aiModalBody').innerText = "Advisory engine ready. All telemetry monitored within normal parameters.";
-      });
-    }
-
-    function closeAiModal() {
-      closeModal('aiModal');
-    }
-
-    function saveGeoapifyKey() {
-      const key = document.getElementById('geoapifyKeyInput').value.trim();
-      currentGeoapifyKey = key;
-      if (key.length > 10) {
-        localStorage.setItem('geoapify_api_key', key);
-      } else {
-        localStorage.removeItem('geoapify_api_key');
-      }
-      applyMapTiles();
-      alert('Map settings updated!');
-    }
-  </script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="/static/js/command.js?v=1"></script>
 </body>
 </html>

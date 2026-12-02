@@ -620,7 +620,8 @@ def login():
         time.sleep(0.4)  # slow down guessing a little
 
     return render_template("login.html", error=error, info=info, username=username,
-                           next_url=next_url, configured=configured), (401 if error else 200)
+                           next_url=next_url, configured=configured,
+                           fleet_count=len(FLEET_LORRIES)), (401 if error else 200)
 
 @app.route('/logout')
 def logout():
@@ -657,6 +658,8 @@ def get_fleet_state():
 
         return jsonify({
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "server_time": time.time(),
+            "sensor_timeout_sec": SENSOR_TIMEOUT_SEC,
             "region": "Kongu Region, Tamil Nadu",
             "fleet_summary": {
                 "total_transports": total_lorries,
@@ -675,6 +678,42 @@ def get_fleet_state():
             "active_alerts": ACTIVE_ALERTS[:8],
             "audit_log": AUDIT_LOG[:10]
         })
+
+HISTORY_RANGES_MIN = {15, 60, 360, 1440}
+
+@app.route('/api/telemetry/history', methods=['GET'])
+def get_telemetry_history():
+    """Zone temperatures for one lorry over a time range, read from Supabase telemetry_logs.
+    Falls back to the in-memory live window when Supabase isn't reachable."""
+    vid = request.args.get('vehicle_id', ACTIVE_VEHICLE_ID)
+    if vid not in FLEET_LORRIES:
+        return jsonify({"status": "error", "message": "Unknown vehicle_id"}), 404
+    try:
+        minutes = int(request.args.get('minutes', 60))
+    except ValueError:
+        minutes = 60
+    if minutes not in HISTORY_RANGES_MIN:
+        minutes = 60
+
+    since = datetime.utcnow() - timedelta(minutes=minutes)
+    rows = db.fetch_history(vid, since.isoformat() + "+00:00", limit=1000)
+    if rows is not None:
+        points = [{
+            "t": r.get("recorded_at"),
+            "temp_front": r.get("temp_front"),
+            "temp_mid": r.get("temp_mid"),
+            "temp_rear": r.get("temp_rear"),
+            "source": r.get("source"),
+        } for r in rows]
+        return jsonify({"status": "ok", "source": "supabase", "vehicle_id": vid,
+                        "minutes": minutes, "truncated": len(rows) >= 1000, "points": points})
+
+    with state_lock:
+        hist = list(VEHICLE_HISTORY[vid])
+    return jsonify({"status": "ok", "source": "memory", "vehicle_id": vid, "minutes": minutes,
+                    "truncated": False,
+                    "points": [{"t": p["timestamp"], "temp_front": p["temp_front"],
+                                "temp_mid": p["temp_mid"], "temp_rear": p["temp_rear"]} for p in hist]})
 
 @app.route('/api/db/status', methods=['GET'])
 def get_db_status():

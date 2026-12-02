@@ -1,5 +1,5 @@
-// FrostGuard Cold Chain Service Worker (Rapido Redesign)
-const CACHE_NAME = 'frostguard-pwa-rapido-v3';
+// FrostGuard Cold Chain Service Worker (Command Centre)
+const CACHE_NAME = 'frostguard-command-v4';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/static/manifest.json',
@@ -9,11 +9,10 @@ const STATIC_ASSETS = [
   '/static/icons/icon-maskable-512.png',
   '/static/icons/apple-touch-icon.png',
   '/static/icons/favicon.png',
-  'https://cdn.tailwindcss.com',
-  'https://cdn.jsdelivr.net/npm/chart.js',
+  'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
-  'https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap'
+  'https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap'
 ];
 
 self.addEventListener('install', (event) => {
@@ -63,6 +62,22 @@ self.addEventListener('fetch', (event) => {
             });
           });
         })
+    );
+    return;
+  }
+
+  // The app's own CSS/JS: network-first so a redeploy shows up immediately
+  if (url.origin === self.location.origin && /^\/static\/(css|js)\//.test(url.pathname)) {
+    event.respondWith(
+      fetch(req)
+        .then((response) => {
+          if (response && response.status === 200) {
+            const copy = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(req))
     );
     return;
   }
