@@ -25,9 +25,9 @@ services:
       # password itself. To change it: python scripts/make_password_hash.py, paste the
       # new hash below, push, then "Manual sync" the Blueprint in Render.
       - key: DASHBOARD_USERNAME
-        value: yashwanth
+        value: frostguard-admin
       - key: DASHBOARD_PASSWORD_HASH
-        value: "pbkdf2:sha256:600000$zIlZMkyc6ywm4IBY$4c7402477955e23f9c31b98c25d7450cc24aec46f002c4d49b3e187d54a65955"
+        value: "pbkdf2:sha256:600000$L1qJS5xoHJaxO3Zy$0c1f611ebf366fa6f884e7f71dac5d943bd9ef44ff7cf536c30b8551aee2be14"
       # Signs login cookies; Render generates a random value once (not stored in git)
       - key: FLASK_SECRET_KEY
         generateValue: true
