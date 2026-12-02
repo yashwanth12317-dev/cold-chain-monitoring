@@ -52,8 +52,12 @@ app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=bool(os.environ.get("RENDER")),  # HTTPS on Render
-    PERMANENT_SESSION_LIFETIME=timedelta(days=30),        # "Remember me"
 )
+# Logins end when the browser closes (session cookie, never "permanent").
+# Backstop for browsers that restore cookies on reopen: a login is also only
+# valid for SESSION_MAX_AGE_SEC. Bump SESSION_VERSION to sign everyone out.
+SESSION_MAX_AGE_SEC = 12 * 3600
+SESSION_VERSION = 2
 
 # Paths reachable without logging in. /api/telemetry stays open so ESP32/Arduino
 # sensors can keep posting readings.
@@ -543,6 +547,11 @@ def _client_ip():
     fwd = request.headers.get("X-Forwarded-For", "")
     return fwd.split(",")[0].strip() or request.remote_addr or "?"
 
+def _session_valid():
+    return (bool(session.get("user"))
+            and session.get("v") == SESSION_VERSION
+            and time.time() - session.get("login_at", 0) < SESSION_MAX_AGE_SEC)
+
 def _safe_next(target):
     # Only allow redirects back into this site (blocks //evil.com and https://…)
     if target and target.startswith("/") and not target.startswith("//") and "\\" not in target:
@@ -554,8 +563,9 @@ def require_login():
     path = request.path
     if request.method == "OPTIONS" or path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES):
         return None
-    if session.get("user"):
+    if _session_valid():
         return None
+    session.clear()
     if path.startswith("/api/"):
         return jsonify({"status": "error", "message": "Login required"}), 401
     return redirect(url_for("login", next=request.full_path.rstrip("?")))
@@ -567,7 +577,7 @@ def healthz():
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     next_url = _safe_next(request.values.get("next"))
-    if session.get("user"):
+    if _session_valid():
         return redirect(next_url)
 
     error = None
@@ -597,7 +607,9 @@ def login():
                     _login_fails.pop(ip, None)
                 session.clear()
                 session["user"] = DASHBOARD_USERNAME
-                session.permanent = bool(request.form.get("remember"))
+                session["v"] = SESSION_VERSION
+                session["login_at"] = time.time()
+                session.permanent = False  # cookie is deleted when the browser closes
                 return redirect(next_url)
             fails += 1
             locked_until = now + LOGIN_LOCK_SEC if fails >= LOGIN_MAX_FAILS else 0

@@ -60,6 +60,7 @@
     .row { display: flex; align-items: center; justify-content: space-between; margin: 2px 0 22px; font-size: 13px; font-weight: 600; }
     .row label { margin: 0; text-transform: none; letter-spacing: 0; font-size: 13px; display: flex; gap: 8px; align-items: center; cursor: pointer; }
     .row input { width: 16px; height: 16px; accent-color: var(--black); }
+    .note { font-size: 12px; font-weight: 600; color: var(--muted); margin: 2px 0 20px; }
     button.go { width: 100%; border: none; border-radius: 16px; padding: 15px; background: var(--yellow);
                 font: 900 15px "Plus Jakarta Sans", sans-serif; cursor: pointer; box-shadow: 0 2px 8px rgba(255,200,0,.35);
                 display: flex; justify-content: center; align-items: center; gap: 10px; transition: .15s; }
@@ -122,9 +123,7 @@
         <button type="button" class="eye" id="eye" aria-label="Show password">👁️</button>
       </div>
 
-      <div class="row">
-        <label><input type="checkbox" name="remember" value="1" checked> Keep me signed in</label>
-      </div>
+      <p class="note">🔐 You'll be signed out when you close the browser.</p>
 
       <button class="go" id="go" type="submit" {% if not configured %}disabled{% endif %}>
         <span class="spin"></span><span id="goText">Sign in →</span>
