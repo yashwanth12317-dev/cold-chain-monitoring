@@ -374,6 +374,10 @@ with state_lock:
                 "battery": round(v["battery_percent"], 1)
             })
 
+# Seconds a lorry stays on real sensor data after its last /api/telemetry post;
+# after that it falls back to the simulation (e.g. if the Arduino loses Wi-Fi).
+SENSOR_TIMEOUT_SEC = 30
+
 # Background Real-Time Generator & Streamer
 def live_stream_engine():
     while True:
@@ -382,7 +386,15 @@ def live_stream_engine():
             ts_str = datetime.now().strftime("%H:%M:%S")
             
             for vid, v in FLEET_LORRIES.items():
-                if v["door_status"] == "Closed":
+                # A lorry with a real sensor (Arduino/ESP32) that reported recently is
+                # left alone: no simulated movement or temperature drift. Derived
+                # metrics, history and alerts below still run on its real readings.
+                sensor_live = (time.time() - v.get("sensor_last_seen", 0)) < SENSOR_TIMEOUT_SEC
+                v["data_source"] = "sensor" if sensor_live else "simulated"
+
+                if sensor_live:
+                    pass
+                elif v["door_status"] == "Closed":
                     v["progress"] += 0.004
                     if v["progress"] > 1.0:
                         v["progress"] = 0.02 # Loop along highway
@@ -394,7 +406,9 @@ def live_stream_engine():
                     v["speed_kmh"] = 0.0 # Halted while door open
 
                 # Dynamics of 3 Temperature Detectors per Transport Lorry
-                if vid == "TN-33-CC-204":
+                if sensor_live:
+                    pass
+                elif vid == "TN-33-CC-204":
                     # Lorry 2: Incident near Salem Bypass (Rear Door Open)
                     if v["door_status"] == "Open":
                         v["temp_rear"] = min(-6.8, v["temp_rear"] + round(random.uniform(0.04, 0.15), 2))
@@ -643,44 +657,46 @@ def ingest_telemetry():
     vid = str(payload.get("vehicle_id", "TN-33-CC-204"))
     alias_map = {"TN-38-CC-101": "TN-38-CC-181", "TN-28-CC-415": "TN-41-CC-276"}
     vid = alias_map.get(vid, vid)
-    tf = payload.get("temp_front")
-    tm = payload.get("temp_mid")
-    tr = payload.get("temp_rear")
-    
-    if tf is None and payload.get("temperature") is not None:
-        base_t = float(payload.get("temperature"))
-        tf = base_t - 1.2
-        tm = base_t
-        tr = base_t + 1.4
-    else:
-        tf = float(tf if tf is not None else -20.5)
-        tm = float(tm if tm is not None else -19.0)
-        tr = float(tr if tr is not None else -17.5)
 
-    hum = float(payload.get("humidity", 74.0))
-    door = str(payload.get("door_status", "Closed")).capitalize()
-    batt = float(payload.get("battery_percent", 95.0))
-    lat = float(payload.get("gps_lat", 11.3410))
-    lng = float(payload.get("gps_lng", 77.7172))
-    spd = float(payload.get("speed_kmh", 45.0))
+    def num(key):
+        val = payload.get(key)
+        try:
+            return None if val is None else float(val)
+        except (TypeError, ValueError):
+            return None
+
+    tf, tm, tr = num("temp_front"), num("temp_mid"), num("temp_rear")
+    base_t = num("temperature")
+    if tf is None and tm is None and tr is None and base_t is not None:
+        # Single-probe sensor: spread it across the three zones like the simulator does
+        tf, tm, tr = base_t - 1.2, base_t, base_t + 1.4
 
     with state_lock:
-        if vid in FLEET_LORRIES:
-            v = FLEET_LORRIES[vid]
-            v["temp_front"] = round(tf, 1)
-            v["temp_mid"] = round(tm, 1)
-            v["temp_rear"] = round(tr, 1)
-            v["humidity"] = round(hum, 1)
-            v["door_status"] = door
-            v["battery_percent"] = round(batt, 1)
-            v["gps_lat"] = round(lat, 5)
-            v["gps_lng"] = round(lng, 5)
-            v["speed_kmh"] = round(spd, 1)
-            v["temp_avg"] = round((tf + tm + tr) / 3.0, 2)
-            v["thermal_gradient"] = round(tr - tf, 2)
-            v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
+        if vid not in FLEET_LORRIES:
+            return jsonify({"status": "error", "message": f"Unknown vehicle_id '{vid}'",
+                            "known_vehicle_ids": list(FLEET_LORRIES.keys())}), 404
+        v = FLEET_LORRIES[vid]
+        # Only overwrite what the device actually sent; keep the rest as-is
+        if tf is not None: v["temp_front"] = round(tf, 1)
+        if tm is not None: v["temp_mid"] = round(tm, 1)
+        if tr is not None: v["temp_rear"] = round(tr, 1)
+        if num("humidity") is not None: v["humidity"] = round(num("humidity"), 1)
+        if num("battery_percent") is not None: v["battery_percent"] = round(num("battery_percent"), 1)
+        if num("gps_lat") is not None and num("gps_lng") is not None:
+            v["gps_lat"] = round(num("gps_lat"), 5)
+            v["gps_lng"] = round(num("gps_lng"), 5)
+        if num("speed_kmh") is not None: v["speed_kmh"] = round(num("speed_kmh"), 1)
+        if payload.get("door_status") is not None:
+            v["door_status"] = str(payload["door_status"]).capitalize()
 
-    return jsonify({"status": "success", "vehicle_id": vid}), 201
+        v["temp_avg"] = round((v["temp_front"] + v["temp_mid"] + v["temp_rear"]) / 3.0, 2)
+        v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
+        v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
+        v["sensor_last_seen"] = time.time()
+        v["data_source"] = "sensor"
+
+    return jsonify({"status": "success", "vehicle_id": vid,
+                    "sensor_timeout_sec": SENSOR_TIMEOUT_SEC}), 201
 
 @app.route('/api/alerts/acknowledge', methods=['POST'])
 def ack_alert():
