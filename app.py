@@ -378,6 +378,22 @@ with state_lock:
 # after that it falls back to the simulation (e.g. if the Arduino loses Wi-Fi).
 SENSOR_TIMEOUT_SEC = 30
 
+def classify_alert(v):
+    """Set alert_level / condition from the warmest of the three zone temperatures."""
+    max_t = max(v["temp_front"], v["temp_mid"], v["temp_rear"])
+    if max_t >= -10.0:
+        v["alert_level"] = "Critical"
+        v["condition"] = "Thawing Risk"
+    elif max_t > -15.0:
+        v["alert_level"] = "Critical"
+        v["condition"] = "High Risk"
+    elif max_t > -18.0:
+        v["alert_level"] = "Warning"
+        v["condition"] = "Warning"
+    else:
+        v["alert_level"] = "No Alert"
+        v["condition"] = "Safe"
+
 # Background Real-Time Generator & Streamer
 def live_stream_engine():
     while True:
@@ -432,19 +448,7 @@ def live_stream_engine():
                 v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
                 v["battery_percent"] = max(10.0, round(v["battery_percent"] - 0.002, 2))
 
-                max_t = max(v["temp_front"], v["temp_mid"], v["temp_rear"])
-                if max_t >= -10.0:
-                    v["alert_level"] = "Critical"
-                    v["condition"] = "Thawing Risk"
-                elif max_t > -15.0:
-                    v["alert_level"] = "Critical"
-                    v["condition"] = "High Risk"
-                elif max_t > -18.0:
-                    v["alert_level"] = "Warning"
-                    v["condition"] = "Warning"
-                else:
-                    v["alert_level"] = "No Alert"
-                    v["condition"] = "Safe"
+                classify_alert(v)
 
                 new_point = {
                     "timestamp": ts_str,
@@ -483,6 +487,14 @@ def live_stream_engine():
                         if len(ACTIVE_ALERTS) > 25:
                             ACTIVE_ALERTS.pop()
 
+            snapshots = [dict(v) for v in FLEET_LORRIES.values()]
+
+        # Save every lorry to Supabase (non-blocking; at most once a minute per lorry;
+        # real sensor readings are saved instantly in /api/telemetry instead).
+        # Runs whether or not anyone has the dashboard open.
+        for snap in snapshots:
+            db.sync_vehicle_and_telemetry(snap, min_interval_sec=60)
+
 stream_thread = threading.Thread(target=live_stream_engine, daemon=True)
 stream_thread.start()
 
@@ -514,13 +526,6 @@ def get_fleet_state():
 
         active_v = FLEET_LORRIES[active_vid]
         active_hist = VEHICLE_HISTORY[active_vid][-45:]
-
-        # Sync latest state & telemetry to Supabase (non-blocking, throttled)
-        db.sync_vehicle_and_telemetry(
-            active_v,
-            active_v.get("lat", 0.0),
-            active_v.get("lng", 0.0),
-        )
 
         # Return full history dict for all vehicles so Graph 3 plots real multi-lorry curves!
         all_hist = {vid: hist[-45:] for vid, hist in VEHICLE_HISTORY.items()}
@@ -692,8 +697,13 @@ def ingest_telemetry():
         v["temp_avg"] = round((v["temp_front"] + v["temp_mid"] + v["temp_rear"]) / 3.0, 2)
         v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
         v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
+        classify_alert(v)
         v["sensor_last_seen"] = time.time()
         v["data_source"] = "sensor"
+        snapshot = dict(v)
+
+    # Store every real sensor reading in Supabase right away (no throttle)
+    db.sync_vehicle_and_telemetry(snapshot, force=True)
 
     return jsonify({"status": "success", "vehicle_id": vid,
                     "sensor_timeout_sec": SENSOR_TIMEOUT_SEC}), 201

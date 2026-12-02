@@ -1,7 +1,10 @@
 -- FrostGuard Cold Chain Monitoring - Supabase PostgreSQL Schema
--- Run this in your Supabase SQL Editor (https://supabase.com/dashboard -> SQL Editor)
+-- Run all of this once in Supabase -> SQL Editor -> New query -> Run. Safe to re-run.
+--
+-- The Flask app writes with the publishable key (role "anon"), so Row Level Security
+-- below allows anon to INSERT/UPDATE and anyone to SELECT. Nobody can DELETE through it.
 
--- 1. Vehicles table (stores latest state of each fleet lorry)
+-- 1. Vehicles: latest state of each lorry ----------------------------------------
 CREATE TABLE IF NOT EXISTS vehicles (
     vehicle_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
@@ -23,10 +26,11 @@ CREATE TABLE IF NOT EXISTS vehicles (
     door_status TEXT,
     lat NUMERIC,
     lng NUMERIC,
+    source TEXT DEFAULT 'simulated',          -- 'sensor' = real ESP32/Arduino data
     updated_at TIMESTAMPTZ DEFAULT NOW()
 );
 
--- 2. Telemetry logs table (stores historical temperature & GPS readings)
+-- 2. Telemetry logs: every reading over time -------------------------------------
 CREATE TABLE IF NOT EXISTS telemetry_logs (
     id BIGSERIAL PRIMARY KEY,
     vehicle_id TEXT NOT NULL REFERENCES vehicles(vehicle_id) ON DELETE CASCADE,
@@ -40,13 +44,12 @@ CREATE TABLE IF NOT EXISTS telemetry_logs (
     lat NUMERIC,
     lng NUMERIC,
     condition TEXT,
+    source TEXT DEFAULT 'simulated',
     recorded_at TIMESTAMPTZ DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_telemetry_vehicle_time ON telemetry_logs (vehicle_id, recorded_at DESC);
 
-CREATE INDEX IF NOT EXISTS idx_telemetry_vehicle_time
-    ON telemetry_logs (vehicle_id, recorded_at DESC);
-
--- 3. Alerts table (stores temperature excursions and door/battery alerts)
+-- 3. Alerts: one row each time a lorry enters Warning / Critical -----------------
 CREATE TABLE IF NOT EXISTS alerts (
     id BIGSERIAL PRIMARY KEY,
     vehicle_id TEXT NOT NULL REFERENCES vehicles(vehicle_id) ON DELETE CASCADE,
@@ -56,6 +59,37 @@ CREATE TABLE IF NOT EXISTS alerts (
     resolved BOOLEAN DEFAULT FALSE,
     created_at TIMESTAMPTZ DEFAULT NOW()
 );
+CREATE INDEX IF NOT EXISTS idx_alerts_created_at ON alerts (created_at DESC);
 
-CREATE INDEX IF NOT EXISTS idx_alerts_created_at
-    ON alerts (created_at DESC);
+-- In case the tables already existed from an older version of this file
+ALTER TABLE vehicles       ADD COLUMN IF NOT EXISTS source TEXT DEFAULT 'simulated';
+ALTER TABLE telemetry_logs ADD COLUMN IF NOT EXISTS source TEXT DEFAULT 'simulated';
+
+-- 4. Row Level Security -----------------------------------------------------------
+ALTER TABLE vehicles       ENABLE ROW LEVEL SECURITY;
+ALTER TABLE telemetry_logs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE alerts         ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "public read vehicles"     ON vehicles;
+DROP POLICY IF EXISTS "public read telemetry"    ON telemetry_logs;
+DROP POLICY IF EXISTS "public read alerts"       ON alerts;
+DROP POLICY IF EXISTS "app insert vehicles"      ON vehicles;
+DROP POLICY IF EXISTS "app update vehicles"      ON vehicles;
+DROP POLICY IF EXISTS "app insert telemetry"     ON telemetry_logs;
+DROP POLICY IF EXISTS "app insert alerts"        ON alerts;
+
+CREATE POLICY "public read vehicles"  ON vehicles       FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY "public read telemetry" ON telemetry_logs FOR SELECT TO anon, authenticated USING (true);
+CREATE POLICY "public read alerts"    ON alerts         FOR SELECT TO anon, authenticated USING (true);
+-- upsert on vehicles needs INSERT + UPDATE (and SELECT, covered above)
+CREATE POLICY "app insert vehicles"   ON vehicles       FOR INSERT TO anon WITH CHECK (true);
+CREATE POLICY "app update vehicles"   ON vehicles       FOR UPDATE TO anon USING (true) WITH CHECK (true);
+CREATE POLICY "app insert telemetry"  ON telemetry_logs FOR INSERT TO anon WITH CHECK (true);
+CREATE POLICY "app insert alerts"     ON alerts         FOR INSERT TO anon WITH CHECK (true);
+
+-- 5. Realtime (lets other dashboards, e.g. ChillTrack, receive changes instantly) --
+DO $$ BEGIN
+  BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE vehicles;       EXCEPTION WHEN duplicate_object THEN NULL; END;
+  BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE alerts;         EXCEPTION WHEN duplicate_object THEN NULL; END;
+  BEGIN ALTER PUBLICATION supabase_realtime ADD TABLE telemetry_logs; EXCEPTION WHEN duplicate_object THEN NULL; END;
+END $$;
