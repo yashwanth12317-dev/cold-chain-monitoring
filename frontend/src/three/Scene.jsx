@@ -31,7 +31,7 @@ function Rig({ variant, mode, moveRef, lookRef, controlsRef, autoRotate }) {
     return () => { el.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
   }, [gl, lookRef]);
 
-  useFrame((_, dt) => {
+  useFrame((state, dt) => {
     const inside = mode === 'inside';
     if (inside && prev.current !== 'inside') {
       pos.current.set(-Lb / 2 + 0.9, FLOOR_Y + 1.35, 0);
@@ -39,7 +39,12 @@ function Rig({ variant, mode, moveRef, lookRef, controlsRef, autoRotate }) {
     }
     if (!inside && prev.current === 'inside') camera.position.set(...ORBIT_START);
     prev.current = mode;
-    if (!inside) return;
+    if (!inside) {
+      const a = state.size.width / state.size.height;
+      const f = a < 0.8 ? 66 : a < 1.2 ? 50 : 38;
+      if (Math.abs(camera.fov - f) > 0.01) { camera.fov = THREE.MathUtils.damp(camera.fov, f, 6, dt); camera.updateProjectionMatrix(); }
+      return;
+    }
     const m = moveRef.current, l = lookRef.current, s = 1.9 * Math.min(dt, 0.05);
     const fwd = new THREE.Vector3(-Math.sin(l.yaw), 0, -Math.cos(l.yaw));
     const right = new THREE.Vector3(Math.cos(l.yaw), 0, -Math.sin(l.yaw));
