@@ -61,7 +61,7 @@ SESSION_VERSION = 2
 
 # Paths reachable without logging in. /api/telemetry stays open so ESP32/Arduino
 # sensors can keep posting readings.
-PUBLIC_PATHS = {"/login", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico"}
+PUBLIC_PATHS = {"/login", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico", "/static/js/fx3d.js"}
 PUBLIC_PREFIXES = ("/static/icons/",)
 
 LOGIN_MAX_FAILS = 5
