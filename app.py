@@ -61,8 +61,8 @@ SESSION_VERSION = 2
 
 # Paths reachable without logging in. /api/telemetry stays open so ESP32/Arduino
 # sensors can keep posting readings.
-PUBLIC_PATHS = {"/login", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico", "/static/js/fx3d.js"}
-PUBLIC_PREFIXES = ("/static/icons/",)
+PUBLIC_PATHS = {"/login", "/welcome", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico", "/static/js/fx3d.js"}
+PUBLIC_PREFIXES = ("/static/icons/", "/static/app/")  # built React assets hold no data
 
 LOGIN_MAX_FAILS = 5
 LOGIN_LOCK_SEC = 300
@@ -574,31 +574,53 @@ def require_login():
 def healthz():
     return jsonify({"status": "ok"})
 
+SPA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "app")
+SPA_INDEX = os.path.join(SPA_DIR, "index.html")
+
+def _spa_ready():
+    return os.path.exists(SPA_INDEX)
+
+@app.route('/welcome')
+def welcome():
+    """Public landing page (React build). Falls back to the sign-in page if not built."""
+    if _spa_ready():
+        return send_file(SPA_INDEX)
+    return redirect(url_for("login"))
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     next_url = _safe_next(request.values.get("next"))
+    as_json = request.method == "POST" and request.is_json
+    if request.method == "GET" and _spa_ready() and not request.args.get("classic"):
+        if _session_valid():
+            return redirect(next_url)
+        return send_file(SPA_INDEX)
     if _session_valid():
         return redirect(next_url)
 
     error = None
     username = ""
     configured = bool(DASHBOARD_USERNAME and DASHBOARD_PASSWORD_HASH)
-    if request.args.get("logged_out"):
-        info = "You've been logged out."
-    else:
-        info = None
+    info = "You've been logged out." if request.args.get("logged_out") else None
 
     if request.method == "POST":
         ip = _client_ip()
         now = time.time()
-        username = request.form.get("username", "").strip()
-        password = request.form.get("password", "")
+        if as_json:
+            body = request.get_json(silent=True) or {}
+            username = str(body.get("username", "")).strip()[:200]
+            password = str(body.get("password", ""))[:500]
+        else:
+            username = request.form.get("username", "").strip()[:200]
+            password = request.form.get("password", "")[:500]
         with _login_lock:
             fails, locked_until = _login_fails.get(ip, [0, 0])
         if not configured:
-            error = "Login isn't set up on this server yet."
+            error = "Sign-in is not set up on this server yet."
+            status = 503
         elif locked_until > now:
             error = f"Too many attempts. Try again in {int(locked_until - now) // 60 + 1} min."
+            status = 429
         else:
             user_ok = hmac.compare_digest(username.lower(), DASHBOARD_USERNAME.lower())
             pass_ok = check_password_hash(DASHBOARD_PASSWORD_HASH, password)
@@ -610,14 +632,19 @@ def login():
                 session["v"] = SESSION_VERSION
                 session["login_at"] = time.time()
                 session.permanent = False  # cookie is deleted when the browser closes
+                if as_json:
+                    return jsonify({"ok": True, "next": next_url})
                 return redirect(next_url)
             fails += 1
             locked_until = now + LOGIN_LOCK_SEC if fails >= LOGIN_MAX_FAILS else 0
             with _login_lock:
                 _login_fails[ip] = [0 if locked_until else fails, locked_until]
             error = ("Too many attempts. Try again in 5 min." if locked_until
-                     else "Incorrect ID or password.")
+                     else "Incorrect login ID or password.")
+            status = 429 if locked_until else 401
         time.sleep(0.4)  # slow down guessing a little
+        if as_json:
+            return jsonify({"ok": False, "message": error}), status
 
     return render_template("login.html", error=error, info=info, username=username,
                            next_url=next_url, configured=configured,
