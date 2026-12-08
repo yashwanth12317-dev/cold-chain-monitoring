@@ -24,7 +24,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="/static/css/command.css?v=2">
-  <link rel="stylesheet" href="/static/css/light.css?v=1">
+  <link rel="stylesheet" href="/static/css/light.css?v=2">
+  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 
   <script>
     window.FG_USER = {{ current_user|tojson }};
@@ -229,6 +230,10 @@
       <div class="view-head">
         <div><div class="crumb">OPS / TEMPERATURE INTELLIGENCE</div><h1>Temperature Intelligence</h1><div class="sub" id="tSub">Three-zone reefer telemetry</div></div>
         <div class="actions"><select class="select" id="tVehicleSel" aria-label="Vehicle"></select></div>
+      </div>
+      <div class="panel glow truck-stage-wrap">
+        <div class="ph"><span class="pt"><svg class="i"><use href="#i-target"/></svg>3D fleet · tap a truck, then a zone</span><span class="pm" id="stageSel">—</span></div>
+        <div class="pb"><div class="truck-stage" id="truckStage"></div><div class="zone-chips" id="zoneChips"></div></div>
       </div>
       <div class="panel glow">
         <div class="ph"><span class="pt"><svg class="i"><use href="#i-temp"/></svg>Zone readouts</span><span class="pm" id="tSource"></span></div>
