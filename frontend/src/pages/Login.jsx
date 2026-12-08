@@ -5,6 +5,7 @@ import '../story/story.css';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 
 const TruckScene = lazy(() => import('../three/Scene.jsx'));
+const NO_TAGS = { current: 0 };
 const SHOWCASE = { vid: 'TN-38-CB-4721', entry: { temp_rear: -18.9, temp_mid: -19.6, temp_front: -20.4, route_color: '#0A8FB8' } };
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
@@ -169,7 +170,7 @@ function LoginBody({ final }) {
       <main className="login-grid">
         <section className="login-visual" aria-label="Truck preview">
           {final && <Suspense fallback={<div className="truck-canvas skeleton" aria-hidden="true">Building truck…</div>}>
-            <TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} camera={[-9.5, 3.2, 9]} fov={34} doorsOpen={false} cinematic />
+            <TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} camera={[-9.5, 3.2, 9]} fov={34} doorsOpen={false} cinematic tagVis={NO_TAGS} />
           </Suspense>}
         </section>
         <section className="login-card-wrap">
