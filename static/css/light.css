@@ -30,9 +30,6 @@ body::before {
     linear-gradient(90deg, rgba(14, 116, 144, .05) 1px, transparent 1px);
 }
 
-/* 3D background canvas sits behind the UI */
-.bg3d { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
-.app { position: relative; z-index: 1; }
 
 /* Surfaces: white glass panels with soft depth */
 .panel {
@@ -73,29 +70,8 @@ body::before {
 .btn, .icon-btn, .profile-btn { background: #FFFFFF; }
 .btn:hover, .icon-btn:hover { box-shadow: 0 6px 16px -8px rgba(10, 143, 184, .5); }
 
-/* Boot splash with the truck */
-.boot { background: var(--bg); }
-.boot-truck { width: min(340px, 80vw); height: 180px; margin: 0 auto 10px; }
-.truck3d { position: relative; width: 100%; height: 210px; margin-top: 18px; }
-.truck3d-canvas, .truck3d canvas { width: 100% !important; height: 100% !important; display: block; }
 
 @media (prefers-reduced-motion: reduce) {
   .zone, .zone:hover, .stat:hover { transform: none; }
 }
 
-/* ---------- 3D fleet stage (Temperature Intelligence) ---------- */
-.truck-stage { position: relative; width: 100%; height: 380px; border: 1px solid var(--line); background: radial-gradient(ellipse at 50% 30%, #FFFFFF 0%, #EAF3F8 75%); overflow: hidden; }
-.truck-stage canvas { width: 100% !important; height: 100% !important; display: block; touch-action: pan-y; cursor: pointer; }
-.zone-chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; border-top: 1px solid var(--line); }
-.zone-chip { position: relative; text-align: left; background: #FFFFFF; border: 1px solid var(--line-2); border-top-width: 3px; padding: 10px 12px; cursor: pointer; border-radius: var(--r); transition: transform .25s var(--ease), box-shadow .25s var(--ease), border-color .25s; box-shadow: 0 8px 18px -12px rgba(11,27,43,.35); font: inherit; color: var(--text); }
-.zone-chip:hover { transform: translateY(-2px) rotateX(3deg); box-shadow: 0 16px 26px -14px rgba(10,143,184,.45); }
-.zone-chip:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
-.zone-chip.st-ok { border-top-color: var(--ok); }
-.zone-chip.st-warn { border-top-color: var(--warn); }
-.zone-chip.st-crit { border-top-color: var(--crit); }
-.zone-chip.st-none { border-top-color: var(--dim); }
-.zc-l { display: block; font: 600 10.5px var(--mono); letter-spacing: 1.8px; color: var(--muted); }
-.zc-t { display: block; font: 600 26px/1.1 var(--mono); font-variant-numeric: tabular-nums; margin: 4px 0 2px; text-shadow: 0 1px 0 #DCEAF2, 0 6px 12px rgba(10,143,184,.2); }
-.zc-t small { font-size: 13px; color: var(--muted); margin-left: 3px; }
-.zc-s { display: block; font-size: 11.5px; color: var(--muted); }
-@media (max-width: 767px) { .truck-stage { height: 300px; } .zone-chips { grid-template-columns: 1fr; } }

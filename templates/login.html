@@ -4,7 +4,6 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Sign in · FrostGuard Command</title>
-  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
   <meta name="theme-color" content="#EAF3F8">
   <meta name="color-scheme" content="light">
   <link rel="icon" type="image/png" href="/static/icons/favicon.png">
@@ -144,7 +143,6 @@
       --muted: #5C7184; --dim: #8497A8; --ok: #12A36A; --warn: #C98100; --crit: #D92D3F;
     }
     body::before { background-image: linear-gradient(rgba(14,116,144,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(14,116,144,.05) 1px, transparent 1px) !important; }
-    .truck3d { position: relative; width: 100%; height: 220px; margin: 8px 0 0; }
     .card { background: linear-gradient(180deg, #FFFFFF, #F4F9FC) !important; box-shadow: 0 30px 60px -30px rgba(11,27,43,.35); }
     .card-top span { color: var(--muted); }
     .field input { background: #FFFFFF !important; color: var(--text) !important; border-color: rgba(14,116,144,.25) !important; }
@@ -159,7 +157,6 @@
     .readouts b { color: var(--text); }
     .readouts > div { background: rgba(255,255,255,.7); }
     .brand p.lead, .sub, .note { color: var(--text-2); }
-    .truck3d canvas { width: 100% !important; height: 100% !important; display: block; }
   </style>
 </head>
 <body>
@@ -187,8 +184,6 @@
         <div><b>24/7</b><span>Sensor logging</span></div>
       </div>
     </div>
-
-    <div class="truck3d" data-truck3d="login" title="Drag to rotate"></div>
 
     <svg class="route" viewBox="0 0 420 420" aria-hidden="true">
       <defs><linearGradient id="sweep" x1="0" x2="1"><stop offset="0" stop-color="#00D9FF" stop-opacity="0"/><stop offset="1" stop-color="#00D9FF"/></linearGradient></defs>
@@ -268,6 +263,5 @@
     const tick = () => clock.textContent = new Date().toLocaleTimeString("en-GB", { hour12: false });
     tick(); setInterval(tick, 1000);
   </script>
-<script src="/static/js/fx3d.js?v=2" defer></script>
 </body>
 </html>

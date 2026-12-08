@@ -61,7 +61,7 @@ SESSION_VERSION = 2
 
 # Paths reachable without logging in. /api/telemetry stays open so ESP32/Arduino
 # sensors can keep posting readings.
-PUBLIC_PATHS = {"/login", "/welcome", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico", "/static/js/fx3d.js"}
+PUBLIC_PATHS = {"/login", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico"}
 PUBLIC_PREFIXES = ("/static/icons/", "/static/app/")  # built React assets hold no data
 
 LOGIN_MAX_FAILS = 5
@@ -580,12 +580,12 @@ SPA_INDEX = os.path.join(SPA_DIR, "index.html")
 def _spa_ready():
     return os.path.exists(SPA_INDEX)
 
-@app.route('/welcome')
-def welcome():
-    """Public landing page (React build). Falls back to the sign-in page if not built."""
+@app.route('/explorer')
+def explorer():
+    """3D Truck Explorer (React build). Requires sign-in like the rest of the dashboard."""
     if _spa_ready():
         return send_file(SPA_INDEX)
-    return redirect(url_for("login"))
+    return redirect(url_for("index"))
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():

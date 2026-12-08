@@ -1,0 +1,146 @@
+import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Environment, Lightformer, ContactShadows, OrbitControls } from '@react-three/drei';
+import * as THREE from 'three';
+import ReeferTruck, { palletBoxes } from './ReeferTruck.jsx';
+import { makeHeatUniforms } from './heat.js';
+import { sensorLayout, statusOf, FLOOR_Y, CEIL_Y, tempAt } from './tempField.js';
+import { variantFor } from './variant.js';
+
+const ORBIT_START = [-9.5, 4.6, 8.5];
+
+function Rig({ variant, mode, moveRef, lookRef, controlsRef, autoRotate }) {
+  const { camera, gl } = useThree();
+  const boxes = useMemo(() => palletBoxes(variant), [variant]);
+  const pos = useRef(new THREE.Vector3());
+  const prev = useRef('orbit');
+  const { Lb } = variant;
+
+  useEffect(() => {
+    const el = gl.domElement;
+    let drag = null;
+    const down = (e) => { if (lookRef.current.enabled) drag = { x: e.clientX, y: e.clientY }; };
+    const move = (e) => {
+      if (!drag || !lookRef.current.enabled) return;
+      lookRef.current.yaw -= (e.clientX - drag.x) * 0.0042;
+      lookRef.current.pitch = THREE.MathUtils.clamp(lookRef.current.pitch - (e.clientY - drag.y) * 0.0042, -1.25, 1.25);
+      drag = { x: e.clientX, y: e.clientY };
+    };
+    const up = () => { drag = null; };
+    el.addEventListener('pointerdown', down); window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
+    return () => { el.removeEventListener('pointerdown', down); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
+  }, [gl, lookRef]);
+
+  useFrame((_, dt) => {
+    const inside = mode === 'inside';
+    if (inside && prev.current !== 'inside') {
+      pos.current.set(-Lb / 2 + 0.9, FLOOR_Y + 1.35, 0);
+      lookRef.current.yaw = -Math.PI / 2; lookRef.current.pitch = -0.05;      // face the front wall
+    }
+    if (!inside && prev.current === 'inside') camera.position.set(...ORBIT_START);
+    prev.current = mode;
+    if (!inside) return;
+    const m = moveRef.current, l = lookRef.current, s = 1.9 * Math.min(dt, 0.05);
+    const fwd = new THREE.Vector3(-Math.sin(l.yaw), 0, -Math.cos(l.yaw));
+    const right = new THREE.Vector3(Math.cos(l.yaw), 0, -Math.sin(l.yaw));
+    pos.current.addScaledVector(fwd, m.f * s).addScaledVector(right, m.r * s);
+    pos.current.y += m.u * s;
+    const p = pos.current;
+    p.x = THREE.MathUtils.clamp(p.x, -Lb / 2 + 0.3, Lb / 2 - 0.75);
+    p.z = THREE.MathUtils.clamp(p.z, -0.9, 0.9);
+    let floor = FLOOR_Y + 0.28;
+    for (const b of boxes) if (Math.abs(p.x - b.x) < b.hx + 0.25 && Math.abs(p.z - b.z) < b.hz + 0.25) floor = Math.max(floor, b.top + 0.25);
+    p.y = THREE.MathUtils.clamp(p.y, floor, CEIL_Y - 0.14);
+    camera.position.copy(p);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(l.pitch, l.yaw, 0);
+  });
+  return (
+    <OrbitControls ref={controlsRef} enabled={mode !== 'inside'} enablePan={false} enableDamping dampingFactor={0.08}
+      minDistance={5} maxDistance={20} maxPolarAngle={Math.PI / 2.02} target={[0.6, 1.9, 0]} autoRotate={autoRotate && mode !== 'inside'} autoRotateSpeed={0.9} />
+  );
+}
+
+function Pin({ point, color }) {
+  const ref = useRef();
+  useFrame(({ clock }) => { if (ref.current) ref.current.scale.setScalar(1 + Math.sin(clock.elapsedTime * 4) * 0.18); });
+  if (!point) return null;
+  return (
+    <group position={point}>
+      <mesh><sphereGeometry args={[0.045, 20, 20]} /><meshBasicMaterial color={color} toneMapped={false} /></mesh>
+      <mesh ref={ref}><sphereGeometry args={[0.1, 20, 20]} /><meshBasicMaterial color={color} transparent opacity={0.28} toneMapped={false} depthWrite={false} /></mesh>
+    </group>
+  );
+}
+
+export default function TruckScene({
+  vid, entry, mode = 'orbit', doorsOpen = false, heat = false, cutaway = false, picked, onPick, moveRef, interactive = true,
+  autoRotate = false, camera = ORBIT_START, fov = 38, quality = 'high',
+}) {
+  const variant = useMemo(() => variantFor(vid, entry), [vid, entry?.route_color, entry?.product]);
+  const sensors = useMemo(() => sensorLayout(variant.Lb), [variant.Lb]);
+  const heatU = useMemo(() => makeHeatUniforms(), []);
+  const temps = useMemo(() => ({ rear: Number(entry?.temp_rear), mid: Number(entry?.temp_mid), front: Number(entry?.temp_front) }), [entry?.temp_rear, entry?.temp_mid, entry?.temp_front]);
+  const status = useMemo(() => ({ rear: statusOf(temps.rear), mid: statusOf(temps.mid), front: statusOf(temps.front) }), [temps]);
+  const doorsRef = useRef(0); const cutRef = useRef({ on: false });
+  const lookRef = useRef({ yaw: -Math.PI / 2, pitch: 0, enabled: false });
+  const ownMove = useRef({ f: 0, r: 0, u: 0 });
+  const mv = moveRef || ownMove;
+  const controlsRef = useRef();
+  doorsRef.current = doorsOpen || mode === 'inside' ? 1 : 0;
+  cutRef.current.on = cutaway;
+  lookRef.current.enabled = mode === 'inside';
+
+  useEffect(() => {
+    heatU.uHeat.value = heat ? 1 : 0;
+    heatU.uX.value.set(sensors[0].pos[0], sensors[1].pos[0], sensors[2].pos[0]);
+    heatU.uT.value.set(temps.rear, temps.mid, temps.front);
+  }, [heat, temps, sensors, heatU]);
+
+  const pickedColor = picked ? { ok: '#12A36A', warn: '#C98100', crit: '#D92D3F', none: '#8497A8' }[picked.status] : '#12A36A';
+
+  return (
+    <Canvas shadows dpr={[1, quality === 'low' ? 1.25 : 1.75]} camera={{ position: camera, fov, near: 0.1, far: 80 }}
+      gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+      onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.95; gl.outputColorSpace = THREE.SRGBColorSpace; }}
+      style={{ touchAction: 'none' }}>
+      <hemisphereLight args={['#ffffff', '#c9d6df', 0.5]} />
+      <directionalLight position={[-6, 11, 7]} intensity={2.1} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.04}
+        shadow-camera-left={-9} shadow-camera-right={9} shadow-camera-top={8} shadow-camera-bottom={-8} shadow-camera-near={1} shadow-camera-far={30} />
+      <Suspense fallback={null}>
+        <Environment resolution={256} frames={1}>
+          <Lightformer form="rect" intensity={2.6} position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[16, 16, 1]} color="#ffffff" />
+          <Lightformer form="rect" intensity={1.6} position={[-9, 3, 4]} rotation={[0, Math.PI / 2.4, 0]} scale={[10, 5, 1]} color="#fff6ea" />
+          <Lightformer form="rect" intensity={1.2} position={[9, 3, -4]} rotation={[0, -Math.PI / 2.4, 0]} scale={[10, 5, 1]} color="#dcecff" />
+          <Lightformer form="rect" intensity={0.8} position={[0, 2, -10]} scale={[16, 4, 1]} color="#ffffff" />
+        </Environment>
+      </Suspense>
+      {/* ground */}
+      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.001, 0]}>
+        <circleGeometry args={[40, 64]} />
+        <meshStandardMaterial color="#c5d1da" roughness={0.95} />
+      </mesh>
+      <ContactShadows position={[0.4, 0.003, 0]} scale={18} blur={2.4} opacity={0.5} far={3} resolution={512} frames={1} />
+      {picked && <Pin point={picked.point} color={pickedColor} />}
+      {interactive ? (
+        <group onClick={(e) => {
+          if (e.delta > 6) return;
+          if (!(mode === 'inside' || cutaway)) return;
+          const o = e.object; if (!o.userData?.probe) return;
+          e.stopPropagation();
+          // Ignore back-faces seen from outside the cargo box.
+          const p = e.point.toArray();
+          if (Math.abs(p[0]) > variant.Lb / 2 + 0.01 || Math.abs(p[2]) > 1.25 || p[1] < FLOOR_Y - 0.1 || p[1] > CEIL_Y + 0.15) return;
+          const xs = { rear: sensors[0].pos[0], mid: sensors[1].pos[0], front: sensors[2].pos[0] };
+          onPick?.({ point: p, temp: tempAt(p[0], temps, xs) });
+        }}>
+          <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} />
+        </group>
+      ) : (
+        <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} />
+      )}
+      {interactive && <Rig variant={variant} mode={mode} moveRef={mv} lookRef={lookRef} controlsRef={controlsRef} autoRotate={autoRotate} />}
+      {!interactive && <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={1.1} maxPolarAngle={Math.PI / 2.02} minPolarAngle={Math.PI / 3} target={[0.6, 1.9, 0]} />}
+    </Canvas>
+  );
+}
