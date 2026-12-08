@@ -78,9 +78,34 @@ function Pin({ point, color }) {
   );
 }
 
+function IntroRig({ introRef, Lb, doorsRef }) {
+  const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+  const keys = useMemo(() => [
+    { t: 0.0, p: [3, 2.5, 13], l: [0.6, 1.9, 0], f: 36 },
+    { t: 0.28, p: [-6.8, 3.4, 8.2], l: [0, 1.9, 0], f: 38 },
+    { t: 0.5, p: [-Lb / 2 - 5.4, 2.2, 0.8], l: [-Lb / 2, 2.2, 0], f: 40 },
+    { t: 0.66, p: [-Lb / 2 - 2.2, 2.3, 0], l: [0, 2.4, 0], f: 48 },
+    { t: 0.84, p: [-Lb / 2 + 0.8, 2.55, 0], l: [Lb / 2, 2.5, 0], f: 72 },
+    { t: 1.0, p: [Lb / 2 - 1.1, 2.7, 0], l: [Lb / 2 + 1, 2.8, 0], f: 78 },
+  ], [Lb]);
+  const look = useRef(new THREE.Vector3());
+  useFrame(({ camera }) => {
+    const t = introRef.current;
+    let i = 0; while (i < keys.length - 2 && t > keys[i + 1].t) i++;
+    const a = keys[i], b = keys[i + 1], k = sm(a.t, b.t, t);
+    camera.position.set(a.p[0] + (b.p[0] - a.p[0]) * k, a.p[1] + (b.p[1] - a.p[1]) * k, a.p[2] + (b.p[2] - a.p[2]) * k);
+    look.current.set(a.l[0] + (b.l[0] - a.l[0]) * k, a.l[1] + (b.l[1] - a.l[1]) * k, a.l[2] + (b.l[2] - a.l[2]) * k);
+    camera.lookAt(look.current);
+    const f = a.f + (b.f - a.f) * k;
+    if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
+    doorsRef.current = sm(0.4, 0.6, t);
+  });
+  return null;
+}
+
 export default function TruckScene({
   vid, entry, mode = 'orbit', doorsOpen = false, heat = false, cutaway = false, picked, onPick, moveRef, interactive = true,
-  autoRotate = false, camera = ORBIT_START, fov = 38, quality = 'high',
+  autoRotate = false, intro = null, camera = ORBIT_START, fov = 38, quality = 'high',
 }) {
   const variant = useMemo(() => variantFor(vid, entry), [vid, entry?.route_color, entry?.product]);
   const sensors = useMemo(() => sensorLayout(variant.Lb), [variant.Lb]);
@@ -92,7 +117,7 @@ export default function TruckScene({
   const ownMove = useRef({ f: 0, r: 0, u: 0 });
   const mv = moveRef || ownMove;
   const controlsRef = useRef();
-  doorsRef.current = doorsOpen || mode === 'inside' ? 1 : 0;
+  if (!intro) doorsRef.current = doorsOpen || mode === 'inside' ? 1 : 0;
   cutRef.current.on = cutaway;
   lookRef.current.enabled = mode === 'inside';
 
@@ -145,7 +170,8 @@ export default function TruckScene({
         <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} />
       )}
       {interactive && <Rig variant={variant} mode={mode} moveRef={mv} lookRef={lookRef} controlsRef={controlsRef} autoRotate={autoRotate} />}
-      {!interactive && <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={1.1} maxPolarAngle={Math.PI / 2.02} minPolarAngle={Math.PI / 3} target={[0.6, 1.9, 0]} />}
+      {intro && <IntroRig introRef={intro} Lb={variant.Lb} doorsRef={doorsRef} />}
+      {!interactive && !intro && <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={1.1} maxPolarAngle={Math.PI / 2.02} minPolarAngle={Math.PI / 3} target={[0.6, 1.9, 0]} />}
     </Canvas>
   );
 }

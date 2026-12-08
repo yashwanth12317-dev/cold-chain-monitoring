@@ -1,0 +1,38 @@
+.story { position: relative; height: 700vh; background: #eaf0f5; }
+.story-flat { height: 100vh; }
+.story-stage { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; background: linear-gradient(180deg, #f4f8fb 0%, #dbe6ef 100%); }
+.layer { position: absolute; inset: 0; }
+.map-layer { inset: -30%; opacity: 0; will-change: transform, opacity; }
+.phone-layer { display: grid; place-items: center; perspective: 1500px; pointer-events: none; }
+.phone-wrap { position: absolute; left: 50%; top: 50%; width: 300px; height: 610px; transform-style: preserve-3d; will-change: transform, opacity; }
+.phone { position: absolute; inset: 0; border-radius: 48px; background: linear-gradient(145deg, #1b2733, #0a1219); padding: 12px; box-shadow: 0 60px 90px -30px rgba(11,26,46,.55), inset 0 0 0 2px #3a4a5a, inset 0 0 0 5px #0a1219; transform-style: preserve-3d; }
+.phone-btn { position: absolute; width: 4px; background: #2a3947; border-radius: 3px; } .b1 { left: -4px; top: 110px; height: 40px; } .b2 { left: -4px; top: 165px; height: 62px; } .b3 { right: -4px; top: 150px; height: 84px; }
+.phone-screen { position: relative; width: 100%; height: 100%; border-radius: 37px; overflow: hidden; background: #f6f9fc; }
+.phone-notch { position: absolute; top: 9px; left: 50%; width: 92px; height: 26px; margin-left: -46px; background: #05090d; border-radius: 16px; }
+.phone-app, .phone-map { position: absolute; inset: 0; }
+.phone-app { padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; color: #0B1A2E; font-family: Inter, system-ui, sans-serif; }
+.pa-status { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; padding: 0 6px; }
+.pa-head { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; } .pa-head b { font-size: 17px; } .pa-head span { font-size: 10px; font-weight: 700; color: #0b6b44; background: #e1f6ec; padding: 3px 8px; border-radius: 999px; }
+.pa-big { background: #fff; border-radius: 18px; padding: 14px; box-shadow: 0 10px 24px -16px rgba(11,26,46,.4); display: flex; flex-direction: column; }
+.pa-big small { font-size: 10px; letter-spacing: .12em; color: #4A6078; } .pa-big b { font-size: 30px; line-height: 1.15; } .pa-big em { font-style: normal; font-size: 12px; color: #4A6078; }
+.pa-tiles { display: flex; flex-direction: column; gap: 8px; } .pa-tile { display: flex; align-items: center; gap: 8px; background: #fff; padding: 10px 12px; border-radius: 14px; font-size: 12px; box-shadow: 0 8px 18px -14px rgba(11,26,46,.45); } .pa-tile b { flex: 1; font-family: "JetBrains Mono", monospace; } .pa-tile i { font-style: normal; font-weight: 800; font-size: 14px; }
+.pa-chart { width: 100%; height: 70px; background: #fff; border-radius: 14px; }
+.pa-tabs { margin-top: auto; display: flex; justify-content: space-around; font-size: 12px; font-weight: 600; color: #6b8197; padding: 10px 0 6px; border-top: 1px solid #e0e8ef; } .pa-tabs .on { color: #0A8FB8; } .pa-tabs .tapme { color: #0A8FB8; background: #e8f6fb; padding: 2px 12px; border-radius: 999px; animation: tap 1.6s infinite; }
+@keyframes tap { 50% { box-shadow: 0 0 0 8px rgba(10,143,184,.18); } }
+.phone-map { opacity: 0; } .pm-bar { position: absolute; top: 44px; left: 14px; right: 14px; display: flex; justify-content: space-between; background: rgba(255,255,255,.95); padding: 10px 14px; border-radius: 14px; font-size: 12px; box-shadow: 0 8px 20px -12px rgba(0,0,0,.4); } .pm-bar span { color: #4A6078; }
+.float-chip { position: absolute; background: rgba(255,255,255,.96); border-radius: 16px; padding: 10px 14px; box-shadow: 0 24px 40px -20px rgba(11,26,46,.5); display: flex; flex-direction: column; font-family: Inter, sans-serif; will-change: transform, opacity; }
+.float-chip b { font-size: 18px; color: #0b6b44; } .float-chip span { font-size: 11px; color: #4A6078; } .float-chip.warn b { color: #D92D3F; }
+.fc1 { left: -150px; top: 90px; transform: translateZ(80px); } .fc2 { right: -160px; top: 250px; } .fc3 { left: -130px; bottom: 90px; }
+.truck-layer { opacity: 0; pointer-events: none; } .truck-layer canvas { width: 100% !important; height: 100% !important; display: block; }
+.flare { background: radial-gradient(circle at 50% 50%, #fff 0%, #e8f6fb 55%, #cfe9f5 100%); opacity: 0; pointer-events: none; }
+.caption { position: absolute; left: clamp(20px, 5vw, 72px); bottom: clamp(70px, 12vh, 120px); max-width: min(560px, 86vw); opacity: 0; pointer-events: none; text-shadow: 0 0 18px rgba(255,255,255,.9), 0 0 4px rgba(255,255,255,.9); }
+.caption h2 { margin: 0; font-size: clamp(28px, 4.6vw, 58px); line-height: 1.05; letter-spacing: -.02em; color: #0B1A2E; } .caption p { margin: 10px 0 0; font-size: clamp(14px, 1.5vw, 18px); color: #2c4157; }
+.scroll-hint { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: #2c4157; pointer-events: none; }
+.scroll-hint i { width: 18px; height: 30px; border: 2px solid #2c4157; border-radius: 12px; position: relative; } .scroll-hint i::after { content: ''; position: absolute; left: 50%; top: 5px; width: 3px; height: 6px; margin-left: -1.5px; border-radius: 2px; background: #2c4157; animation: wheel 1.4s infinite; }
+@keyframes wheel { to { transform: translateY(10px); opacity: 0; } }
+.story-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: rgba(10,143,184,.15); z-index: 9; } .story-bar i { display: block; height: 100%; background: #0A8FB8; transform-origin: left; transform: scaleX(0); }
+.story-top { position: absolute; left: 0; right: 0; top: 0; z-index: 8; } .story-actions { display: flex; gap: 10px; align-items: center; }
+.skip { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,.85); color: #0B1A2E; font: 600 13px Inter, sans-serif; cursor: pointer; }
+.login-layer { z-index: 7; padding-top: 64px; background: radial-gradient(1100px 600px at 20% 30%, rgba(79,195,247,.16), transparent 70%); overflow: auto; }
+.login-layer .login-page { background: transparent; min-height: 0; } .login-inner .login-grid { min-height: calc(100vh - 80px); }
+.story-flat .login-layer { position: relative; }
