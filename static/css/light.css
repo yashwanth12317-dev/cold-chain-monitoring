@@ -1,0 +1,84 @@
+/* FrostGuard light theme + 3D presentation. Loaded after command.css, so it overrides it. */
+:root {
+  --bg: #EAF3F8;
+  --bg-2: #F5FAFC;
+  --panel: #FFFFFF;
+  --panel-2: #F3F8FB;
+  --panel-glass: rgba(255, 255, 255, .86);
+  --line: rgba(14, 116, 144, .14);
+  --line-2: rgba(14, 116, 144, .24);
+  --line-strong: rgba(0, 150, 190, .55);
+  --cyan: #0A8FB8;
+  --ice: #3FB8DA;
+  --text: #0B1B2B;
+  --text-2: #33485C;
+  --muted: #5C7184;
+  --dim: #8497A8;
+  --ok: #12A36A;
+  --warn: #C98100;
+  --crit: #D92D3F;
+  --violet: #6B5CD6;
+  --z-front: #0A8FB8;
+  --z-mid: #0B1B2B;
+  --z-rear: #6B5CD6;
+}
+
+html, body { background: var(--bg); color: var(--text); }
+body::before {
+  background-image:
+    linear-gradient(rgba(14, 116, 144, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(14, 116, 144, .05) 1px, transparent 1px);
+}
+
+/* 3D background canvas sits behind the UI */
+.bg3d { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; pointer-events: none; }
+.app { position: relative; z-index: 1; }
+
+/* Surfaces: white glass panels with soft depth */
+.panel {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .96), rgba(246, 250, 253, .92));
+  border-color: var(--line);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .9) inset, 0 14px 30px -20px rgba(11, 27, 43, .28);
+  backdrop-filter: blur(10px);
+}
+.panel:hover { box-shadow: 0 1px 0 #fff inset, 0 18px 36px -20px rgba(10, 143, 184, .35); }
+.stat { box-shadow: 0 12px 26px -18px rgba(11, 27, 43, .35); }
+.stat:hover { transform: translateY(-2px); box-shadow: 0 18px 32px -16px rgba(10, 143, 184, .4); }
+
+/* 3D temperature zones: depth on hover, raised digital readouts */
+.zones { perspective: 900px; }
+.zone {
+  background: linear-gradient(180deg, #FFFFFF, #F1F7FA);
+  border-color: var(--line);
+  transform-style: preserve-3d;
+  transition: transform .35s var(--ease), box-shadow .35s var(--ease), border-color .3s;
+  box-shadow: 0 10px 22px -14px rgba(11, 27, 43, .35), inset 0 1px 0 #fff;
+}
+.zone:hover { transform: rotateX(4deg) rotateY(-5deg) translateZ(6px); box-shadow: 0 24px 40px -18px rgba(10, 143, 184, .45), inset 0 1px 0 #fff; }
+.zone .zt {
+  text-shadow: 0 1px 0 #DCEAF2, 0 2px 0 #C9DCE8, 0 8px 14px rgba(10, 143, 184, .22);
+  color: var(--ok);
+}
+.zone.warn .zt { color: var(--warn); }
+.zone.crit .zt { color: var(--crit); }
+.zone.crit { background: linear-gradient(180deg, rgba(217, 45, 63, .08), #FFFFFF); }
+
+/* Chrome: light top bar, sidebar, dropdowns */
+.topbar { background: rgba(255, 255, 255, .92); box-shadow: 0 6px 18px -14px rgba(11, 27, 43, .35); }
+.sidebar { background: rgba(255, 255, 255, .9); border-right-color: var(--line); }
+.nav a:hover { background: rgba(10, 143, 184, .07); }
+.nav a.active, .nav a[aria-current="page"] { background: rgba(10, 143, 184, .1); border-color: rgba(10, 143, 184, .3); }
+.search input, .input { background: #FFFFFF; }
+.dropdown { background: #FFFFFF; box-shadow: 0 24px 48px -24px rgba(11, 27, 43, .35); }
+.btn, .icon-btn, .profile-btn { background: #FFFFFF; }
+.btn:hover, .icon-btn:hover { box-shadow: 0 6px 16px -8px rgba(10, 143, 184, .5); }
+
+/* Boot splash with the truck */
+.boot { background: var(--bg); }
+.boot-truck { width: min(340px, 80vw); height: 180px; margin: 0 auto 10px; }
+.truck3d { position: relative; width: 100%; height: 210px; margin-top: 18px; }
+.truck3d-canvas, .truck3d canvas { width: 100% !important; height: 100% !important; display: block; }
+
+@media (prefers-reduced-motion: reduce) {
+  .zone, .zone:hover, .stat:hover { transform: none; }
+}
