@@ -36,3 +36,4 @@
 .login-layer { z-index: 7; padding-top: 64px; background: radial-gradient(1100px 600px at 20% 30%, rgba(79,195,247,.16), transparent 70%); overflow: auto; }
 .login-layer .login-page { background: transparent; min-height: 0; } .login-inner .login-grid { min-height: calc(100vh - 80px); }
 .story-flat .login-layer { position: relative; }
+.story-top .brand { color: #0B1A2E; } .story-top .theme-toggle { background: rgba(255,255,255,.9); color: #0B1A2E; }
