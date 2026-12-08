@@ -74,8 +74,8 @@
   .xp-menu-btn { display: block; }
   .xp-fleet { position: absolute; top: 56px; left: 0; bottom: 0; width: 280px; transform: translateX(-102%); transition: transform .25s; box-shadow: 10px 0 40px -20px rgba(0,0,0,.4); }
   .xp-fleet.open { transform: none; }
-  .xp-readout { top: auto; bottom: 12px; right: 12px; left: 12px; width: auto; max-width: none; max-height: 44%; overflow: auto; }
+  .xp-readout { top: auto; bottom: 12px; right: 12px; left: 12px; width: auto; max-width: none; max-height: 38%; overflow: auto; }
   .xp-hint { display: none; }
-  .xp-pad { bottom: calc(44% + 24px); }
+  .xp-pad { bottom: calc(38% + 24px); }
   .rd-temp { font-size: 32px; }
 }
