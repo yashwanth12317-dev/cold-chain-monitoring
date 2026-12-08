@@ -24,8 +24,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Chakra+Petch:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <link rel="stylesheet" href="/static/css/command.css?v=2">
-  <link rel="stylesheet" href="/static/css/light.css?v=2">
-  <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+  <link rel="stylesheet" href="/static/css/light.css?v=3">
 
   <script>
     window.FG_USER = {{ current_user|tojson }};
@@ -40,7 +39,6 @@
   </script>
 </head>
 <body>
-<canvas id="bg3d" class="bg3d" aria-hidden="true"></canvas>
 
 <!-- ============ ICON SPRITE (line icons) ============ -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -87,7 +85,6 @@
 <div class="boot" id="boot">
   <div class="boot-in">
     <div class="brand-mark"><svg class="i"><use href="#i-logo"/></svg></div>
-    <div class="boot-truck" data-truck3d></div>
     <b>FrostGuard</b>
     <div class="boot-line"><i></i></div>
     <div class="boot-msg" id="bootMsg">ESTABLISHING TELEMETRY LINK</div>
@@ -144,6 +141,7 @@
       <div class="nav-label">OPERATIONS</div>
       <a href="#command" data-view="command"><svg class="i"><use href="#i-command"/></svg><span>Command Centre</span></a>
       <a href="#fleet" data-view="fleet"><svg class="i"><use href="#i-fleet"/></svg><span>Live Fleet</span><b class="cnt" id="navFleetCnt">–</b></a>
+      <a href="/explorer" id="navExplorer"><svg class="i"><use href="#i-cube"/></svg><span>Truck Explorer</span></a>
       <a href="#temps" data-view="temps"><svg class="i"><use href="#i-temp"/></svg><span>Temperature Intelligence</span></a>
       <a href="#trips" data-view="trips"><svg class="i"><use href="#i-route"/></svg><span>Trip Monitoring</span></a>
       <a href="#alerts" data-view="alerts"><svg class="i"><use href="#i-bell"/></svg><span>Alerts &amp; Incidents</span><b class="cnt" id="navAlertCnt">0</b></a>
@@ -231,9 +229,12 @@
         <div><div class="crumb">OPS / TEMPERATURE INTELLIGENCE</div><h1>Temperature Intelligence</h1><div class="sub" id="tSub">Three-zone reefer telemetry</div></div>
         <div class="actions"><select class="select" id="tVehicleSel" aria-label="Vehicle"></select></div>
       </div>
-      <div class="panel glow truck-stage-wrap">
-        <div class="ph"><span class="pt"><svg class="i"><use href="#i-target"/></svg>3D fleet · tap a truck, then a zone</span><span class="pm" id="stageSel">—</span></div>
-        <div class="pb"><div class="truck-stage" id="truckStage"></div><div class="zone-chips" id="zoneChips"></div></div>
+      <div class="panel glow explorer-cta">
+        <div class="ph"><span class="pt"><svg class="i"><use href="#i-cube"/></svg>Truck Explorer</span></div>
+        <div class="pb" style="display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap">
+          <span class="muted">Open any truck in 3D, step inside the refrigerated cargo area and tap any point to read its temperature.</span>
+          <a class="btn pri" id="openExplorer" href="/explorer">Open Truck Explorer</a>
+        </div>
       </div>
       <div class="panel glow">
         <div class="ph"><span class="pt"><svg class="i"><use href="#i-temp"/></svg>Zone readouts</span><span class="pm" id="tSource"></span></div>
@@ -394,7 +395,6 @@
 
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-<script src="/static/js/command.js?v=1"></script>
-<script src="/static/js/fx3d.js?v=2" defer></script>
+<script src="/static/js/command.js?v=3"></script>
 </body>
 </html>

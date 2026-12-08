@@ -1,7 +1,8 @@
 import { lazy, Suspense, useState } from 'react';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 
-const Truck3D = lazy(() => import('../components/Truck3D.jsx'));
+const TruckScene = lazy(() => import('../three/Scene.jsx'));
+const SHOWCASE = { vid: 'TN-38-CB-4721', entry: { temp_rear: -18.9, temp_mid: -19.6, temp_front: -20.4, route_color: '#0A8FB8' } };
 
 export default function Login() {
   const [id, setId] = useState('');
@@ -34,13 +35,13 @@ export default function Login() {
   return (
     <div className="login-page">
       <header className="login-top">
-        <a href="/welcome" className="brand"><span aria-hidden="true">❄</span> FrostGuard</a>
+        <a href="/login" className="brand"><span aria-hidden="true">❄</span> FrostGuard</a>
         <ThemeToggle />
       </header>
       <main className="login-grid">
         <section className="login-visual" aria-label="Truck preview">
-          <Suspense fallback={<div className="truck-canvas skeleton" aria-hidden="true" />}>
-            <Truck3D height={420} />
+          <Suspense fallback={<div className="truck-canvas skeleton" aria-hidden="true">Building truck…</div>}>
+            <TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} camera={[-9.5, 4.2, 9]} fov={40} doorsOpen={false} />
           </Suspense>
         </section>
         <section className="login-card-wrap">

@@ -318,7 +318,7 @@
           riseOnHover: true, title: v.name,
         }).addTo(map);
         m.on('click', () => select(v.vehicle_id));
-        m.on('dblclick', () => { select(v.vehicle_id); go('temps'); });
+        m.on('dblclick', () => { window.location.href = '/explorer?v=' + encodeURIComponent(v.vehicle_id); });
         markers[v.vehicle_id] = m;
       } else moveMarker(m, [v.gps_lat, v.gps_lng]);
       const el = m.getElement() && m.getElement().querySelector('.vm');
@@ -619,7 +619,7 @@
         </div>
         <div class="route-line"><div class="rl-top"><span>${esc(v.route_name)}</span><span class="mono" data-f="pct"></span></div><div class="prog"><i data-f="prog"></i></div></div>
         <div class="driver"><span class="avatar">${esc((v.driver || '?').replace(/^[A-Z]\.\s*/, '').charAt(0))}</span><div><div class="dn">${esc(v.driver)}</div><div class="dp">${esc(v.driver_phone)} · ${inr(v.cargo_val_inr)}</div></div><a class="btn sm" href="tel:${esc(String(v.driver_phone || '').replace(/\s+/g, ''))}">${ic('phone')}Call</a></div>
-        <div class="vp-actions"><button class="btn sm" data-act="track">${ic('target')}Track</button><button class="btn sm" data-act="temps">${ic('temp')}Zones</button><button class="btn sm pri" data-act="ai">${ic('ai')}Diagnose</button></div>`;
+        <div class="vp-actions"><button class="btn sm" data-act="track">${ic('target')}Track</button><button class="btn sm" data-act="temps">${ic('temp')}Zones</button><button class="btn sm pri" data-act="truck">${ic('cube')}Open truck</button><button class="btn sm" data-act="ai">${ic('ai')}Diagnose</button></div>`;
     }
     const f = F(body); const st = vStatus(v);
     f.st.className = `chip ${st}`; txt(f.st, vLabel(v));
@@ -1069,6 +1069,7 @@ Content-Type: application/json
         const a = act.dataset.act;
         if (a === 'track') { if (!['command', 'fleet'].includes(view)) go('command'); setTimeout(() => select(vid, { pan: true }), 80); }
         else if (a === 'temps') { select(vid); go('temps'); }
+        else if (a === 'truck') { window.location.href = '/explorer?v=' + encodeURIComponent(vid); }
         else if (a === 'ai') diagnose(vid);
         else if (a === 'ack') { act.disabled = true; ackVehicle(vid); }
         return;

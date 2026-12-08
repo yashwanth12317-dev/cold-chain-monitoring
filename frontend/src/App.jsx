@@ -1,9 +1,11 @@
-import Landing from './pages/Landing.jsx';
+import { lazy, Suspense } from 'react';
 import Login from './pages/Login.jsx';
 
-// Routes served by Flask: /welcome (landing) and /login (sign-in).
+const Explorer = lazy(() => import('./pages/Explorer.jsx'));
+
+// Flask serves this bundle for /login and /explorer.
 export default function App() {
   const path = window.location.pathname.replace(/\/$/, '') || '/';
-  if (path.startsWith('/login')) return <Login />;
-  return <Landing />;
+  if (path.startsWith('/explorer')) return <Suspense fallback={<div className="xp-loading">Loading…</div>}><Explorer /></Suspense>;
+  return <Login />;
 }
