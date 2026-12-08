@@ -43,7 +43,9 @@ function Wheel({ x, z, mats, tyreGeo }) {
   );
 }
 
-function Sensor({ s, temp, status }) {
+function Sensor({ s, temp, status, tagVis }) {
+  const tagRef = useRef();
+  useFrame(() => { if (tagVis && tagRef.current) tagRef.current.style.opacity = String(tagVis.current); });
   const q = useMemo(() => new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(...s.normal)), [s]);
   const n = s.normal;
   const col = STATUS_HEX[status];
@@ -62,7 +64,7 @@ function Sensor({ s, temp, status }) {
         <meshBasicMaterial color={col} transparent opacity={0.55} side={THREE.DoubleSide} toneMapped={false} />
       </mesh>
       <Html position={[n[0] * 0.28, n[1] * 0.28, n[2] * 0.28]} center distanceFactor={4.2} zIndexRange={[20, 0]} style={{ pointerEvents: 'none' }}>
-        <div className="sensor-tag" style={{ borderColor: col }}>
+        <div ref={tagRef} className="sensor-tag" style={{ borderColor: col }}>
           <b>{s.code}</b> {s.label}
           <span style={{ color: col }}>{temp == null ? '—' : `${temp.toFixed(1)}°C`}</span>
         </div>
@@ -99,7 +101,8 @@ function Pallet({ pl, variant, mats }) {
   );
 }
 
-export default function ReeferTruck({ variant, temps, status, sensors, heatU, doorsRef, cutRef, quality = 'high' }) {
+export default function ReeferTruck({ variant, temps, status, sensors, heatU, doorsRef, cutRef, quality = 'high', weathered = false, tagVis = null }) {
+  const LS = weathered ? 0.4 : 1;
   const { Lb, innerLen, accent, cab: cabColor, vid } = variant;
   const x0 = Lb / 2 + 0.25;                                 // back of the cab
   const rearAxle = -Lb / 2 + 1.15, frontAxle = x0 + 0.95;
@@ -111,7 +114,7 @@ export default function ReeferTruck({ variant, temps, status, sensors, heatU, do
     const heat = (opts) => applyHeat(new THREE.MeshStandardMaterial({ envMapIntensity: 0.3, ...opts }), heatU);
     const frp = new THREE.MeshPhysicalMaterial({ color: '#f4f7f9', roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.4 });
     const livery = (frontOnRight) => new THREE.MeshPhysicalMaterial({
-      map: sideTexture({ vid, accent, Lb, frontOnRight }), roughness: 0.4, clearcoat: 0.4, clearcoatRoughness: 0.35,
+      map: sideTexture({ vid, accent, Lb, frontOnRight, weathered }), roughness: 0.4, clearcoat: 0.4, clearcoatRoughness: 0.35,
     });
     const chev = chevronTexture(); chev.repeat.set(4, 1);
     return {
@@ -139,7 +142,7 @@ export default function ReeferTruck({ variant, temps, status, sensors, heatU, do
       plate: new THREE.MeshStandardMaterial({ map: plateTexture(vid), roughness: 0.5 }),
       evap: new THREE.MeshStandardMaterial({ color: '#eaf0f4', roughness: 0.45, envMapIntensity: 0.4 }),
     };
-  }, [vid, accent, cabColor, Lb, innerLen, heatU]);
+  }, [vid, accent, cabColor, Lb, innerLen, heatU, weathered]);
 
   const tyreGeo = useMemo(() => new THREE.LatheGeometry(TYRE_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), quality === 'low' ? 24 : 44), [quality]);
   const cabGeo = useMemo(() => {
@@ -308,13 +311,13 @@ export default function ReeferTruck({ variant, temps, status, sensors, heatU, do
       <Mesh s={[Lb * 0.62, 0.1, 0.7]} p={[Lb / 2 - 0.12 - 0.3 - (Lb * 0.62) / 2, 3.545, 0]} m={[M.evap, M.evap, M.evap, M.perf, M.evap, M.evap]} probe />
       {/* LED light strips */}
       {[-0.82, 0.82].map((z) => <Mesh key={z} s={[ceilLedLen, 0.012, 0.09]} p={[-0.25, 3.592, z]} m={M.led} cast={false} receive={false} />)}
-      <pointLight position={[-Lb * 0.26, 3.35, 0]} intensity={5} distance={7} decay={1.7} color="#f4f8ff" />
-      <pointLight position={[0.1, 3.35, 0]} intensity={5} distance={7} decay={1.7} color="#f4f8ff" />
-      <pointLight position={[Lb * 0.26, 3.35, 0]} intensity={5} distance={7} decay={1.7} color="#f4f8ff" />
+      <pointLight position={[-Lb * 0.26, 3.35, 0]} intensity={5 * LS} distance={7} decay={1.7} color="#f4f8ff" />
+      <pointLight position={[0.1, 3.35, 0]} intensity={5 * LS} distance={7} decay={1.7} color="#f4f8ff" />
+      <pointLight position={[Lb * 0.26, 3.35, 0]} intensity={5 * LS} distance={7} decay={1.7} color="#f4f8ff" />
 
       {variant.pallets.map((pl, i) => <Pallet key={i} pl={pl} variant={variant} mats={M} />)}
 
-      {sensors.map((s) => <Sensor key={s.key} s={s} temp={temps[s.key]} status={status[s.key]} />)}
+      {sensors.map((s) => <Sensor key={s.key} s={s} temp={temps[s.key]} status={status[s.key]} tagVis={tagVis} />)}
     </group>
   );
 }
