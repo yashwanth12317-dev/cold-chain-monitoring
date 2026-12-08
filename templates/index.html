@@ -8,8 +8,8 @@
   <meta name="application-name" content="FrostGuard">
   <meta name="apple-mobile-web-app-title" content="FrostGuard">
   <meta name="description" content="Live cold-chain fleet command centre: GPS, three-zone reefer telemetry from ESP32 sensors, and excursion alerts.">
-  <meta name="theme-color" content="#070B14">
-  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#EAF3F8">
+  <meta name="color-scheme" content="light">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -38,6 +38,7 @@
   </script>
 </head>
 <body>
+<canvas id="bg3d" class="bg3d" aria-hidden="true"></canvas>
 
 <!-- ============ ICON SPRITE (line icons) ============ -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -84,6 +85,7 @@
 <div class="boot" id="boot">
   <div class="boot-in">
     <div class="brand-mark"><svg class="i"><use href="#i-logo"/></svg></div>
+    <div class="boot-truck" data-truck3d></div>
     <b>FrostGuard</b>
     <div class="boot-line"><i></i></div>
     <div class="boot-msg" id="bootMsg">ESTABLISHING TELEMETRY LINK</div>
@@ -387,5 +389,6 @@
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="/static/js/command.js?v=1"></script>
+<script src="/static/js/fx3d.js?v=1" defer></script>
 </body>
 </html>
