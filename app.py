@@ -558,23 +558,79 @@ def _safe_next(target):
         return target
     return url_for("index")
 
+@app.before_request
+def require_login():
+    path = request.path
+    if request.method == "OPTIONS" or path in PUBLIC_PATHS or path.startswith(PUBLIC_PREFIXES):
+        return None
+    if _session_valid():
+        return None
+    session.clear()
+    if path.startswith("/api/"):
+        return jsonify({"status": "error", "message": "Login required"}), 401
+    return redirect(url_for("login", next=request.full_path.rstrip("?")))
+
 @app.route('/healthz')
 def healthz():
     return jsonify({"status": "ok"})
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
-    # Login screen removed: the dashboard opens directly.
-    return redirect(url_for('index'))
+    next_url = _safe_next(request.values.get("next"))
+    if _session_valid():
+        return redirect(next_url)
+
+    error = None
+    username = ""
+    configured = bool(DASHBOARD_USERNAME and DASHBOARD_PASSWORD_HASH)
+    if request.args.get("logged_out"):
+        info = "You've been logged out."
+    else:
+        info = None
+
+    if request.method == "POST":
+        ip = _client_ip()
+        now = time.time()
+        username = request.form.get("username", "").strip()
+        password = request.form.get("password", "")
+        with _login_lock:
+            fails, locked_until = _login_fails.get(ip, [0, 0])
+        if not configured:
+            error = "Login isn't set up on this server yet."
+        elif locked_until > now:
+            error = f"Too many attempts. Try again in {int(locked_until - now) // 60 + 1} min."
+        else:
+            user_ok = hmac.compare_digest(username.lower(), DASHBOARD_USERNAME.lower())
+            pass_ok = check_password_hash(DASHBOARD_PASSWORD_HASH, password)
+            if user_ok and pass_ok:
+                with _login_lock:
+                    _login_fails.pop(ip, None)
+                session.clear()
+                session["user"] = DASHBOARD_USERNAME
+                session["v"] = SESSION_VERSION
+                session["login_at"] = time.time()
+                session.permanent = False  # cookie is deleted when the browser closes
+                return redirect(next_url)
+            fails += 1
+            locked_until = now + LOGIN_LOCK_SEC if fails >= LOGIN_MAX_FAILS else 0
+            with _login_lock:
+                _login_fails[ip] = [0 if locked_until else fails, locked_until]
+            error = ("Too many attempts. Try again in 5 min." if locked_until
+                     else "Incorrect ID or password.")
+        time.sleep(0.4)  # slow down guessing a little
+
+    return render_template("login.html", error=error, info=info, username=username,
+                           next_url=next_url, configured=configured,
+                           fleet_count=len(FLEET_LORRIES)), (401 if error else 200)
 
 @app.route('/logout')
 def logout():
     session.clear()
-    return redirect(url_for('index'))
+    return redirect(url_for("login", logged_out=1))
 
 @app.route('/')
 def index():
-    user = session.get("user") or "operator"
+    user = session.get("user", "")
     return render_template('index.html', current_user={
         "name": user.capitalize(),
         "role": "Fleet Administrator",
