@@ -1,94 +1,119 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useState } from 'react';
+import { motion } from 'framer-motion';
 import ThemeToggle from '../components/ThemeToggle.jsx';
+import Preloader from '../components/Preloader.jsx';
+import Carousel3D from '../components/Carousel3D.jsx';
+import RouteMap from '../components/RouteMap.jsx';
+import Locator from '../components/Locator.jsx';
+import ContactModal from '../components/ContactModal.jsx';
+import CookieBanner from '../components/CookieBanner.jsx';
 
 const Truck3D = lazy(() => import('../components/Truck3D.jsx'));
 
-const LOAD = '−18.0 °C safe band · 3 zones · live';
+const SLIDES = [
+  { tag: 'ZONE 01', title: 'Front zone', body: 'Chiller air outlet. Catches cooling faults first.', bg: 'linear-gradient(135deg,#0F3A57,#4FC3F7)' },
+  { tag: 'ZONE 02', title: 'Middle zone', body: 'Cargo core. Shows the product temperature.', bg: 'linear-gradient(135deg,#12395A,#26C6DA)' },
+  { tag: 'ZONE 03', title: 'Rear zone', body: 'Back door. Flags heat coming in when doors open.', bg: 'linear-gradient(135deg,#173B5C,#9FE9FF)' },
+  { tag: 'ALERTS', title: 'Excursion alerts', body: 'Know the moment cargo rises above −18 °C.', bg: 'linear-gradient(135deg,#0B2A44,#2ECC71)' },
+];
+const WORDS = ['Cold', 'stays', 'cold.'];
+const SUB = ['Every', 'truck.', 'Every', 'zone.'];
 
-function Loader() {
-  const [n, setN] = useState(0);
-  useEffect(() => {
-    const id = setInterval(() => setN((v) => (v + 1) % (LOAD.length + 1)), 60);
-    return () => clearInterval(id);
-  }, []);
-  return <p className="loader mono" aria-live="polite">Loading telemetry ({LOAD.slice(0, n)}<span className="caret">▍</span>)</p>;
+function Words({ items, delay = 0 }) {
+  return items.map((w, i) => (
+    <motion.span key={i} className="word"
+      initial={{ opacity: 0, y: '60%', rotate: 4 }} animate={{ opacity: 1, y: 0, rotate: 0 }}
+      transition={{ duration: 0.7, delay: delay + i * 0.08, ease: [0.2, 0.7, 0.2, 1] }}>{w}{' '}</motion.span>
+  ));
 }
 
-const ZONES = [
-  ['FRONT', '−19.2', 'Chiller air outlet'],
-  ['MIDDLE', '−18.6', 'Cargo core'],
-  ['REAR', '−17.9', 'Back door zone'],
-];
-const STATS = ['Live GPS', 'Three zones per truck', 'Alerts in seconds', 'CSV reports', 'Roles for admin, operator, viewer'];
-const PRICING = [
-  ['Starter', 'Price TBD', 'Small fleets getting started.'],
-  ['Business', 'Price TBD', 'Growing fleets that need alerts and reports.'],
-  ['Enterprise', 'Price TBD', 'Large fleets with custom onboarding.'],
-];
-
 export default function Landing() {
+  const [ready, setReady] = useState(false);
+  const [menu, setMenu] = useState(false);
+  const [modal, setModal] = useState(false);
+  const onDone = useCallback(() => setReady(true), []);
+  const openModal = () => { setMenu(false); setModal(true); };
+
   return (
     <div className="landing">
+      {!ready && <Preloader onDone={onDone} />}
       <header className="site-nav">
         <a href="/welcome" className="brand"><span aria-hidden="true">❄</span> FrostGuard</a>
         <nav aria-label="Primary">
-          <a href="#about">About</a>
-          <a href="#zones">Zones</a>
+          <a href="#collection">Product</a>
+          <a href="#routes">Routes</a>
+          <a href="#hubs">Hubs</a>
           <a href="#pricing">Pricing</a>
-          <a href="#contact">Contact</a>
         </nav>
         <div className="nav-actions">
           <ThemeToggle />
-          <a className="btn btn-ghost" href="/login">Sign in</a>
+          <a className="btn btn-ghost hide-sm" href="/login">Sign in</a>
+          <button type="button" className="btn btn-primary" onClick={openModal}>Contact us</button>
+          <button type="button" className="burger" aria-label="Open menu" aria-expanded={menu} onClick={() => setMenu(true)}>Menu</button>
         </div>
       </header>
 
+      {menu && (
+        <div className="mobile-menu" role="dialog" aria-label="Menu">
+          <button type="button" className="btn btn-ghost" onClick={() => setMenu(false)}>Close</button>
+          <a href="#collection" onClick={() => setMenu(false)}>Product</a>
+          <a href="#routes" onClick={() => setMenu(false)}>Routes</a>
+          <a href="#hubs" onClick={() => setMenu(false)}>Hubs</a>
+          <a href="#pricing" onClick={() => setMenu(false)}>Pricing</a>
+          <a href="/login">Sign in</a>
+          <button type="button" className="btn btn-primary" onClick={openModal}>Contact us</button>
+        </div>
+      )}
+
       <section className="hero-pop">
-        <Loader />
-        <h1 className="display">Cold stays cold.<br /><em>Every truck. Every zone.</em></h1>
-        <p className="lead">Real-time reefer monitoring for logistics teams. Know the moment cargo leaves the −18 °C band.</p>
+        <p className="eyebrow mono">Cold-chain fleet monitoring</p>
+        <h1 className="display">
+          <span className="line"><Words items={WORDS} delay={ready ? 0 : 0.2} /></span>
+          <span className="line sub"><Words items={SUB} delay={0.5} /></span>
+        </h1>
+        <motion.p className="lead" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9, duration: 0.6 }}>
+          Real-time reefer monitoring for logistics teams. Know the moment cargo leaves the −18 °C band.
+        </motion.p>
         <div className="cta-row">
-          <a className="btn btn-primary" href="#contact">Book a demo</a>
-          <a className="btn btn-ghost" href="#zones">See how it works</a>
+          <button type="button" className="btn btn-primary" onClick={openModal}>Book a demo</button>
+          <a className="btn btn-ghost" href="#collection">Explore the product</a>
         </div>
         <Suspense fallback={<div className="truck-canvas skeleton" aria-hidden="true" />}>
-          <Truck3D height={380} />
+          <Truck3D height={360} />
         </Suspense>
         <p className="hint">Drag the truck</p>
       </section>
 
-      <div className="marquee" aria-hidden="true">
-        <div className="marquee-track">
-          {[...STATS, ...STATS].map((s, i) => <span key={i}>{s} <b>✦</b></span>)}
-        </div>
-      </div>
-
-      <section id="zones" className="section">
-        <p className="eyebrow mono">Three zones, one truck</p>
-        <h2 className="display-2">The temperature that matters is in three places.</h2>
-        <div className="zone-row">
-          {ZONES.map(([name, t, sub]) => (
-            <article className="zone-pop card" key={name}>
-              <span className="mono zone-name">{name}</span>
-              <span className="zone-temp mono">{t}<small>°C</small></span>
-              <span className="muted">{sub}</span>
-              <span className="pill ok">Within safe band</span>
-            </article>
-          ))}
-        </div>
-        <p className="muted small">Sample readings for illustration.</p>
+      <section id="collection" className="section">
+        <p className="eyebrow mono">Every truck, every zone</p>
+        <h2 className="display-2">Every story demands a different view.</h2>
+        <p className="lead">Three temperature zones per refrigerated truck, plus alerts that reach your team in seconds.</p>
+        <Carousel3D items={SLIDES} />
       </section>
 
-      <section id="about" className="section split">
+      <section id="routes" className="section route-section">
+        <p className="eyebrow mono">Kongu region · live routes</p>
+        <h2 className="display-2">Found across the routes that matter.</h2>
+        <RouteMap />
+        <p className="muted small">Hub positions and route shapes are illustrative.</p>
+      </section>
+
+      <section id="hubs" className="section">
+        <p className="eyebrow mono">Where we run</p>
+        <h2 className="display-2">Find the hubs on your route.</h2>
+        <Locator />
+      </section>
+
+      <section className="section split">
         <div>
-          <p className="eyebrow mono">Designed for the cold chain</p>
-          <h2 className="display-2">Alerts before the damage, not after.</h2>
-          <p className="lead">FrostGuard reads ESP32 sensors on every truck and flags a rise above −18 °C the moment it happens. Dispatch, drivers and clients all see the same live picture.</p>
+          <p className="eyebrow mono">Built for the cold chain</p>
+          <h2 className="display-2">We create worlds you can take home.</h2>
+          <p className="lead">FrostGuard reads ESP32 sensors on every truck and flags a rise above −18 °C the moment it happens. Dispatch, drivers and clients see the same live picture.</p>
         </div>
         <ul className="bullets">
-          <li><b>Live map</b> of every truck and its route.</li>
+          <li><b>Live map</b> of every truck and route.</li>
           <li><b>Excursion alerts</b> with time, truck, zone and temperature.</li>
-          <li><b>Reports</b> you can export as CSV for audits.</li>
+          <li><b>CSV reports</b> for audits.</li>
           <li><b>Team roles</b> for admin, operator and viewer.</li>
         </ul>
       </section>
@@ -97,32 +122,37 @@ export default function Landing() {
         <p className="eyebrow mono">Pricing</p>
         <h2 className="display-2">Pick a size. Grow when you need to.</h2>
         <div className="price-row">
-          {PRICING.map(([name, price, blurb]) => (
-            <article className="card price-card" key={name}>
-              <h3>{name}</h3>
-              <p className="price mono">{price}</p>
-              <p className="muted">{blurb}</p>
-              <a className="btn btn-ghost" href="#contact">Talk to sales</a>
+          {[['Starter', 'Small fleets getting started.'], ['Business', 'Growing fleets that need alerts and reports.'], ['Enterprise', 'Large fleets with custom onboarding.']].map(([n, b]) => (
+            <article className="card price-card" key={n}>
+              <h3>{n}</h3>
+              <p className="price mono">Price TBD</p>
+              <p className="muted">{b}</p>
+              <button type="button" className="btn btn-ghost" onClick={openModal}>Talk to sales</button>
             </article>
           ))}
         </div>
       </section>
 
-      <section id="contact" className="section contact-pop">
-        <h2 className="display-2">Let’s keep it cold together.</h2>
-        <p className="lead">Email <a href="mailto:support@example.com">support@example.com</a> and we will reply within one business day.</p>
-        <a className="btn btn-primary" href="mailto:support@example.com?subject=FrostGuard%20demo">Email us</a>
+      <section className="section contact-pop">
+        <h2 className="display-2">Let’s build your next cold chain.</h2>
+        <p className="lead">Designed to engage dispatchers. Crafted to be trusted.</p>
+        <button type="button" className="btn btn-primary" onClick={openModal}>Start a project</button>
+        <p className="muted small">Or email <a href="mailto:support@example.com">support@example.com</a></p>
       </section>
 
       <footer className="site-footer">
+        <div><b>FrostGuard</b><p className="muted small">© {new Date().getFullYear()} FrostGuard</p></div>
         <nav aria-label="Legal">
           <a href="/privacy">Privacy</a>
           <a href="/terms">Terms</a>
           <a href="/security">Security</a>
           <a href="/status">Status</a>
+          <a href="/login">Sign in</a>
         </nav>
-        <p className="muted small">© {new Date().getFullYear()} FrostGuard</p>
       </footer>
+
+      <ContactModal open={modal} onClose={() => setModal(false)} />
+      <CookieBanner />
     </div>
   );
 }
