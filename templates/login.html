@@ -145,6 +145,20 @@
     }
     body::before { background-image: linear-gradient(rgba(14,116,144,.05) 1px, transparent 1px), linear-gradient(90deg, rgba(14,116,144,.05) 1px, transparent 1px) !important; }
     .truck3d { position: relative; width: 100%; height: 220px; margin: 8px 0 0; }
+    .card { background: linear-gradient(180deg, #FFFFFF, #F4F9FC) !important; box-shadow: 0 30px 60px -30px rgba(11,27,43,.35); }
+    .card-top span { color: var(--muted); }
+    .field input { background: #FFFFFF !important; color: var(--text) !important; border-color: rgba(14,116,144,.25) !important; }
+    .field input::placeholder { color: #8497A8; }
+    .field svg.ic, .eye { color: var(--muted); }
+    .msg.err { color: #B4232F; background: rgba(217,45,63,.07); }
+    .msg.ok { color: #0B7A4E; background: rgba(18,163,106,.08); }
+    button.go { background: linear-gradient(180deg, #0A8FB8, #0A7BA0) !important; color: #FFFFFF !important; border-color: #0A7BA0 !important; }
+    button.go:hover { box-shadow: 0 0 24px -6px rgba(10,143,184,.6) !important; }
+    .brand h1 { color: var(--text); }
+    .brand h1 em { color: var(--cyan); text-shadow: none; }
+    .readouts b { color: var(--text); }
+    .readouts > div { background: rgba(255,255,255,.7); }
+    .brand p.lead, .sub, .note { color: var(--text-2); }
     .truck3d canvas { width: 100% !important; height: 100% !important; display: block; }
   </style>
 </head>
@@ -254,6 +268,6 @@
     const tick = () => clock.textContent = new Date().toLocaleTimeString("en-GB", { hour12: false });
     tick(); setInterval(tick, 1000);
   </script>
-<script src="/static/js/fx3d.js?v=1" defer></script>
+<script src="/static/js/fx3d.js?v=2" defer></script>
 </body>
 </html>
