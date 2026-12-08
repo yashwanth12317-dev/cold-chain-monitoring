@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import Phone from '../story/Phone.jsx';
-import MapArt, { FOCUS } from '../story/MapArt.jsx';
+import SatMap from '../story/SatMap.jsx';
 import '../story/story.css';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 
@@ -11,6 +11,15 @@ const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const seg = (p, a, b) => clamp((p - a) / (b - a));
 const ease = (t) => t * t * (3 - 2 * t);
 const lerp = (a, b, t) => a + (b - a) * t;
+// Scroll holds: the story pauses at each caption so it can be read.
+const HOLDS = [[0.05, 0.055], [0.27, 0.05], [0.45, 0.05], [0.6, 0.05], [0.76, 0.055], [0.885, 0.03]];
+const HOLD_SUM = HOLDS.reduce((a, h) => a + h[1], 0);
+const WARP = (() => {
+  const pts = [[0, 0]]; let r = 0, sp = 0;
+  for (const [sh, w] of HOLDS) { r += (sh - sp) * (1 - HOLD_SUM); pts.push([r, sh]); r += w; pts.push([r, sh]); sp = sh; }
+  pts.push([1, 1]); return pts;
+})();
+const warp = (x) => { for (let i = 1; i < WARP.length; i++) { const [r1, s1] = WARP[i]; if (x <= r1) { const [r0, s0] = WARP[i - 1]; return r1 === r0 ? s1 : s0 + ((x - r0) / (r1 - r0)) * (s1 - s0); } } return 1; };
 const CAPTIONS = [
   [0.0, 0.17, 'Your cold chain, in your pocket.', 'Scroll to begin'],
   [0.2, 0.35, 'Every truck. One live map.', 'Eight trucks, tracked in real time'],
@@ -25,6 +34,7 @@ export default function Login() {
   const [phase, setPhase] = useState({ intro: !reduced, final: reduced, live: reduced });
   const R = useRef({});
   const introRef = useRef(0);
+  const tagVis = useRef(0);
 
   useEffect(() => {
     if (reduced) return undefined;
@@ -40,15 +50,17 @@ export default function Login() {
         opacity: 1 - ease(seg(p, 0.19, 0.25)),
       });
       set('phoneMap', { opacity: ease(seg(p, 0.08, 0.13)) });
+      set('bg', { opacity: 1 - ease(seg(p, 0.13, 0.24)), transform: `scale(${lerp(1.05, 1.25, p * 3)})` });
+      set('glare', { transform: `translateX(${lerp(-40, 60, seg(p, 0, 0.2))}%)` });
       set('phoneApp', { opacity: 1 - ease(seg(p, 0.08, 0.13)) });
       ['c1', 'c2', 'c3'].forEach((k, i) => set(k, { transform: `translateZ(0) translate(${(i % 2 ? 1 : -1) * lerp(0, 120, pz)}px, ${lerp(0, -80 * (i + 1), pz)}px)`, opacity: (1 - ease(seg(p, 0.1, 0.17))) * ease(seg(p, 0.0, 0.05)) }));
       // map
       const a = ease(seg(p, 0.18, 0.25)), out = 1 - ease(seg(p, 0.5, 0.57)), back = ease(seg(p, 0.85, 0.9));
-      let op, tilt, zoom, origin = `${(FOCUS.x / 16).toFixed(1)}% ${(FOCUS.y / 10).toFixed(1)}%`, blur = 0;
+      let op, tilt, zoom, origin = '50% 50%', blur = 0;
       if (p < 0.7) {
         op = a * out;
         tilt = lerp(0, 58, ease(seg(p, 0.25, 0.42)));
-        zoom = lerp(1, 2.2, ease(seg(p, 0.25, 0.42))) * lerp(1, 3.4, ease(seg(p, 0.42, 0.56)));
+        zoom = lerp(1, 2.0, ease(seg(p, 0.25, 0.42))) * lerp(1, 3.2, ease(seg(p, 0.42, 0.56)));
       } else {
         op = back; origin = '50% 50%';
         const q = ease(seg(p, 0.85, 1));
@@ -70,13 +82,14 @@ export default function Login() {
       const li = ease(seg(p, 0.9, 0.97));
       set('login', { opacity: li, transform: `translateY(${lerp(36, 0, li)}px)`, pointerEvents: p > 0.93 ? 'auto' : 'none', visibility: li > 0.001 ? 'visible' : 'hidden' });
       const ph = { intro: p < 0.9 && p > 0.3, final: p > 0.8, live: p > 0.93 };
+      set('top', { color: p > 0.9 ? '#0B1A2E' : '#fff' });
       const key = `${+ph.intro}${+ph.final}${+ph.live}`;
       if (key !== last) { last = key; setPhase(ph); }
     };
     const loop = () => {
       const max = document.documentElement.scrollHeight - window.innerHeight;
-      const target = max > 0 ? window.scrollY / max : 0;
-      cur += (target - cur) * 0.09;
+      const target = max > 0 ? warp(window.scrollY / max) : 0;
+      cur += (target - cur) * 0.07;
       if (Math.abs(target - cur) < 0.0005) cur = target;
       apply(cur);
       raf = requestAnimationFrame(loop);
@@ -92,23 +105,26 @@ export default function Login() {
       <div className="story-stage">
         {!reduced && (
           <>
-            <div className="layer map-layer" ref={ref('map')}><MapArt /></div>
+            <div className="layer story-bg" ref={ref('bg')} />
+            <div className="layer map-layer" ref={ref('map')}><SatMap /></div>
             <div className="layer phone-layer"><div className="phone-wrap" ref={ref('phone')}>
-              <Phone mapRef={ref('phoneMap')} appRef={ref('phoneApp')} />
+              <Phone mapRef={ref('phoneMap')} appRef={ref('phoneApp')} glareRef={ref('glare')} />
               <div className="float-chip fc1" ref={ref('c1')}><b>−19.6 °C</b><span>TN-38-CB-4721 · Safe</span></div>
               <div className="float-chip fc2" ref={ref('c2')}><b>Door closed</b><span>Erode Cold Carrier 2</span></div>
               <div className="float-chip fc3 warn" ref={ref('c3')}><b>⚠ −14.9 °C</b><span>TN-39-CC-735 · Alert</span></div>
             </div></div>
             <div className="layer truck-layer" ref={ref('truck')}>
-              {phase.intro && <Suspense fallback={null}><TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} interactive={false} intro={introRef} fov={36} camera={[3, 2.5, 13]} /></Suspense>}
+              {phase.intro && <Suspense fallback={null}><TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} interactive={false} intro={introRef} tagVis={tagVis} cinematic fov={30} camera={[5, 1.5, 12.5]} /></Suspense>}
             </div>
             <div className="layer flare" ref={ref('flare')} />
             {CAPTIONS.map(([, , h, s], i) => <div key={i} className="caption" ref={ref('cap' + i)}><h2>{h}</h2>{s && <p>{s}</p>}</div>)}
             <div className="scroll-hint" ref={ref('hint')}><span>Scroll</span><i /></div>
+            <div className="grain" /><div className="cine-vignette" />
+            <div className="attribution">Imagery © Esri, Maxar, Earthstar Geographics</div>
             <div className="story-bar"><i ref={ref('bar')} /></div>
           </>
         )}
-        <header className="login-top story-top">
+        <header className="login-top story-top" ref={ref('top')}>
           <a href="/login" className="brand"><span aria-hidden="true">❄</span> FrostGuard</a>
           <div className="story-actions">{!reduced && <button type="button" className="skip" onClick={skip}>Skip intro</button>}<ThemeToggle /></div>
         </header>
@@ -153,7 +169,7 @@ function LoginBody({ final }) {
       <main className="login-grid">
         <section className="login-visual" aria-label="Truck preview">
           {final && <Suspense fallback={<div className="truck-canvas skeleton" aria-hidden="true">Building truck…</div>}>
-            <TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} camera={[-9.5, 4.2, 9]} fov={40} doorsOpen={false} />
+            <TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} camera={[-9.5, 3.2, 9]} fov={34} doorsOpen={false} cinematic />
           </Suspense>}
         </section>
         <section className="login-card-wrap">

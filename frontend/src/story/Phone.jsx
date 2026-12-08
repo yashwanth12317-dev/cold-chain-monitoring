@@ -1,6 +1,6 @@
-import MapArt from './MapArt.jsx';
+import SatMap from './SatMap.jsx';
 
-export default function Phone({ mapRef, appRef }) {
+export default function Phone({ mapRef, appRef, glareRef }) {
   return (
     <div className="phone">
       <i className="phone-btn b1" /><i className="phone-btn b2" /><i className="phone-btn b3" />
@@ -17,8 +17,8 @@ export default function Phone({ mapRef, appRef }) {
           <svg className="pa-chart" viewBox="0 0 240 70"><path d="M0 48 C30 40 40 52 70 36 S120 20 150 34 S200 50 240 22" fill="none" stroke="#0A8FB8" strokeWidth="3" /><path d="M0 48 C30 40 40 52 70 36 S120 20 150 34 S200 50 240 22 V70 H0Z" fill="#0A8FB8" opacity=".12" /></svg>
           <div className="pa-tabs"><span className="on">Home</span><span className="tapme">Map</span><span>Alerts</span></div>
         </div>
-        <div className="phone-map" ref={mapRef}><MapArt detail={false} /><div className="pm-bar"><b>Live fleet map</b><span>8 vehicles</span></div></div>
-        <i className="phone-notch" />
+        <div className="phone-map" ref={mapRef}><SatMap compact /><div className="pm-bar"><b>Live fleet map</b><span>8 vehicles</span></div></div>
+        <i className="phone-notch" /><div className="phone-glare" ref={glareRef} />
       </div>
     </div>
   );

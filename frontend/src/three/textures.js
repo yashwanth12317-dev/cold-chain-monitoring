@@ -24,7 +24,7 @@ function snowflake(g, cx, cy, r, color, lw) {
 }
 
 // Side of the cargo box: clean white fibreglass panel with livery and the vehicle number.
-export function sideTexture({ vid, accent, Lb, frontOnRight }) {
+export function sideTexture({ vid, accent, Lb, frontOnRight, weathered = false }) {
   const W = 2048, H = Math.round((2048 * 2.35) / Lb);
   return make(W, H, (g, w, h) => {
     g.fillStyle = '#f5f8fa'; g.fillRect(0, 0, w, h);
@@ -47,6 +47,13 @@ export function sideTexture({ vid, accent, Lb, frontOnRight }) {
     g.textAlign = 'center'; g.fillStyle = '#0B1A2E';
     g.font = `700 ${h * 0.15}px ${MONO}`; g.fillText(vid, w * rear, h * 0.60);
     g.fillStyle = accent; g.fillRect(w * rear - w * 0.14, h * 0.69, w * 0.28, h * 0.012);
+    if (weathered) {
+      const rr = (() => { let a = 12345; return () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; }; })();
+      const g2 = g.createLinearGradient(0, h * 0.5, 0, h); g2.addColorStop(0, 'rgba(70,58,44,0)'); g2.addColorStop(1, 'rgba(70,58,44,.42)');
+      g.fillStyle = g2; g.fillRect(0, 0, w, h);
+      for (let i = 0; i < 320; i++) { const x = rr() * w, y = rr() * h * 0.75, l = rr() * h * 0.35; g.strokeStyle = `rgba(95,85,72,${0.025 + rr() * 0.05})`; g.lineWidth = 1 + rr() * 2.5; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (rr() - 0.5) * 5, y + l); g.stroke(); }
+      for (let i = 0; i < 14000; i++) { g.fillStyle = `rgba(20,16,10,${rr() * 0.07})`; g.fillRect(rr() * w, rr() * h, 1 + rr() * 2, 1 + rr() * 2); }
+    }
   });
 }
 
@@ -121,5 +128,20 @@ export function perforatedTexture() {
     g.fillStyle = '#e3eaef'; g.fillRect(0, 0, w, h);
     g.fillStyle = '#566a7a';
     for (let y = 8; y < h; y += 14) for (let x = 6; x < w; x += 14) { g.beginPath(); g.arc(x, y, 3, 0, Math.PI * 2); g.fill(); }
+  }, { repeat: true });
+}
+
+// Asphalt road: aggregate speckle, worn tyre tracks, white edge lines and a dashed centre line.
+export function roadTexture() {
+  return make(1024, 1024, (g, w, h) => {
+    g.fillStyle = '#3b3d40'; g.fillRect(0, 0, w, h);
+    let a = 99; const r = () => { a = (a * 1664525 + 1013904223) >>> 0; return a / 4294967296; };
+    const row = (z) => ((z + 3.6) / 12) * h;
+    g.fillStyle = 'rgba(20,20,22,.35)'; for (const z of [-0.8, 0.8]) g.fillRect(0, row(z) - 55, w, 110);
+    for (let i = 0; i < 160000; i++) { const v = 40 + r() * 70; g.fillStyle = `rgba(${v},${v},${v + 3},${0.25 + r() * 0.4})`; g.fillRect(r() * w, r() * h, 1 + r() * 2, 1 + r() * 2); }
+    for (let i = 0; i < 40; i++) { g.strokeStyle = `rgba(15,15,15,${0.2 + r() * 0.3})`; g.lineWidth = 1 + r() * 2; g.beginPath(); const x = r() * w, y = r() * h; g.moveTo(x, y); g.bezierCurveTo(x + 60, y + 30 * (r() - 0.5), x + 120, y + 60 * (r() - 0.5), x + 200 * r(), y + 80 * (r() - 0.5)); g.stroke(); }
+    g.fillStyle = 'rgba(235,235,230,.9)'; g.fillRect(0, row(-3.0) - 7, w, 14); g.fillRect(0, row(8.0) - 7, w, 14);
+    for (let x = 0; x < w; x += 512) g.fillRect(x, row(3.4) - 6, 330, 12);
+    for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(60,60,60,${r() * 0.5})`; g.fillRect(r() * w, row(-3.0) - 8 + r() * 16, 2, 2); }
   }, { repeat: true });
 }

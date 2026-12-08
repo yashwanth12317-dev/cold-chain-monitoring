@@ -1,6 +1,9 @@
 import { Suspense, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Environment, Lightformer, ContactShadows, OrbitControls } from '@react-three/drei';
+import { EffectComposer, N8AO, Bloom, Vignette, Noise, SMAA, ToneMapping } from '@react-three/postprocessing';
+import { ToneMappingMode } from 'postprocessing';
+import { roadTexture } from './textures.js';
 import * as THREE from 'three';
 import ReeferTruck, { palletBoxes } from './ReeferTruck.jsx';
 import { makeHeatUniforms } from './heat.js';
@@ -78,11 +81,29 @@ function Pin({ point, color }) {
   );
 }
 
-function IntroRig({ introRef, Lb, doorsRef }) {
+function Road() {
+  const tex = useMemo(() => { const t = roadTexture(); t.repeat.set(300 / 8, 1); t.anisotropy = 16; return t; }, []);
+  return (
+    <group>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.002, 2.4]} receiveShadow>
+        <planeGeometry args={[300, 12]} />
+        <meshStandardMaterial map={tex} bumpMap={tex} bumpScale={1.4} roughness={0.92} metalness={0} />
+      </mesh>
+      {[-1, 1].map((k) => (
+        <mesh key={k} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.001, 2.4 + k * 7.6]} receiveShadow>
+          <planeGeometry args={[300, 3.2]} />
+          <meshStandardMaterial color="#8a7d68" roughness={1} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function IntroRig({ introRef, Lb, doorsRef, tagVis }) {
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const keys = useMemo(() => [
-    { t: 0.0, p: [3, 2.5, 13], l: [0.6, 1.9, 0], f: 36 },
-    { t: 0.28, p: [-6.8, 3.4, 8.2], l: [0, 1.9, 0], f: 38 },
+    { t: 0.0, p: [5, 1.5, 12.5], l: [0.4, 2.0, 0], f: 30 },
+    { t: 0.28, p: [-7.5, 2.4, 8.4], l: [0, 2.0, 0], f: 32 },
     { t: 0.5, p: [-Lb / 2 - 5.4, 2.2, 0.8], l: [-Lb / 2, 2.2, 0], f: 40 },
     { t: 0.66, p: [-Lb / 2 - 2.2, 2.3, 0], l: [0, 2.4, 0], f: 48 },
     { t: 0.84, p: [-Lb / 2 + 0.8, 2.55, 0], l: [Lb / 2, 2.5, 0], f: 72 },
@@ -99,13 +120,14 @@ function IntroRig({ introRef, Lb, doorsRef }) {
     const f = a.f + (b.f - a.f) * k;
     if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
     doorsRef.current = sm(0.4, 0.6, t);
+    if (tagVis) tagVis.current = sm(0.66, 0.74, t);
   });
   return null;
 }
 
 export default function TruckScene({
   vid, entry, mode = 'orbit', doorsOpen = false, heat = false, cutaway = false, picked, onPick, moveRef, interactive = true,
-  autoRotate = false, intro = null, camera = ORBIT_START, fov = 38, quality = 'high',
+  autoRotate = false, intro = null, cinematic = false, tagVis = null, camera = ORBIT_START, fov = 38, quality = 'high',
 }) {
   const variant = useMemo(() => variantFor(vid, entry), [vid, entry?.route_color, entry?.product]);
   const sensors = useMemo(() => sensorLayout(variant.Lb), [variant.Lb]);
@@ -130,10 +152,22 @@ export default function TruckScene({
   const pickedColor = picked ? { ok: '#12A36A', warn: '#C98100', crit: '#D92D3F', none: '#8497A8' }[picked.status] : '#12A36A';
 
   return (
-    <Canvas shadows dpr={[1, quality === 'low' ? 1.25 : 1.75]} camera={{ position: camera, fov, near: 0.1, far: 80 }}
+    <Canvas shadows flat={cinematic} dpr={[1, quality === 'low' ? 1.25 : 1.75]} camera={{ position: camera, fov, near: 0.1, far: 80 }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-      onCreated={({ gl }) => { gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.95; gl.outputColorSpace = THREE.SRGBColorSpace; }}
+      onCreated={({ gl }) => { if (cinematic) { gl.outputColorSpace = THREE.SRGBColorSpace; return; } gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.95; gl.outputColorSpace = THREE.SRGBColorSpace; }}
       style={{ touchAction: 'none' }}>
+      {cinematic ? (
+        <>
+          <directionalLight position={[15, 6.5, 11]} color="#fff0dc" intensity={1.35} castShadow shadow-mapSize={[4096, 4096]} shadow-bias={-0.0003} shadow-normalBias={0.05}
+            shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={10} shadow-camera-bottom={-10} shadow-camera-near={1} shadow-camera-far={60} />
+          <Suspense fallback={null}>
+            <Environment files="/static/app/hdr/park.hdr" background backgroundBlurriness={0.03} environmentIntensity={0.55} ground={{ height: 10, radius: 90, scale: 100 }} />
+          </Suspense>
+          <Road />
+          <ContactShadows position={[0.4, 0.01, 0]} scale={16} blur={2.2} opacity={0.35} far={2.5} resolution={1024} frames={1} />
+        </>
+      ) : (
+        <>
       <hemisphereLight args={['#ffffff', '#c9d6df', 0.5]} />
       <directionalLight position={[-6, 11, 7]} intensity={2.1} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.04}
         shadow-camera-left={-9} shadow-camera-right={9} shadow-camera-top={8} shadow-camera-bottom={-8} shadow-camera-near={1} shadow-camera-far={30} />
@@ -151,6 +185,9 @@ export default function TruckScene({
         <meshStandardMaterial color="#c5d1da" roughness={0.95} />
       </mesh>
       <ContactShadows position={[0.4, 0.003, 0]} scale={18} blur={2.4} opacity={0.5} far={3} resolution={512} frames={1} />
+
+        </>
+      )}
       {picked && <Pin point={picked.point} color={pickedColor} />}
       {interactive ? (
         <group onClick={(e) => {
@@ -167,10 +204,20 @@ export default function TruckScene({
           <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} />
         </group>
       ) : (
-        <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} />
+        <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} weathered={cinematic} tagVis={tagVis} />
       )}
       {interactive && <Rig variant={variant} mode={mode} moveRef={mv} lookRef={lookRef} controlsRef={controlsRef} autoRotate={autoRotate} />}
-      {intro && <IntroRig introRef={intro} Lb={variant.Lb} doorsRef={doorsRef} />}
+      {intro && <IntroRig introRef={intro} Lb={variant.Lb} doorsRef={doorsRef} tagVis={tagVis} />}
+      {cinematic && (
+        <EffectComposer multisampling={0}>
+          <N8AO aoRadius={0.55} distanceFalloff={0.7} intensity={2.4} quality="medium" />
+          <Bloom mipmapBlur intensity={0.35} luminanceThreshold={1.3} luminanceSmoothing={0.25} />
+          <SMAA />
+          <Noise opacity={0.045} premultiply />
+          <Vignette offset={0.25} darkness={0.55} />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        </EffectComposer>
+      )}
       {!interactive && !intro && <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={1.1} maxPolarAngle={Math.PI / 2.02} minPolarAngle={Math.PI / 3} target={[0.6, 1.9, 0]} />}
     </Canvas>
   );
