@@ -1,24 +1,29 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import ThemeToggle from '../components/ThemeToggle.jsx';
 
 const Truck3D = lazy(() => import('../components/Truck3D.jsx'));
 
-const FEATURES = [
-  ['Live GPS', 'See every refrigerated truck on a map, updated as it moves.'],
-  ['Three-zone temperature', 'Front, middle and rear readings from ESP32 sensors, per vehicle.'],
-  ['Instant excursion alerts', 'Know the moment cargo rises above the −18 °C safe band.'],
-  ['Exportable reports', 'Download temperature and alert history as CSV for audits.'],
+const LOAD = '−18.0 °C safe band · 3 zones · live';
+
+function Loader() {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    const id = setInterval(() => setN((v) => (v + 1) % (LOAD.length + 1)), 60);
+    return () => clearInterval(id);
+  }, []);
+  return <p className="loader mono" aria-live="polite">Loading telemetry ({LOAD.slice(0, n)}<span className="caret">▍</span>)</p>;
+}
+
+const ZONES = [
+  ['FRONT', '−19.2', 'Chiller air outlet'],
+  ['MIDDLE', '−18.6', 'Cargo core'],
+  ['REAR', '−17.9', 'Back door zone'],
 ];
-const USE_CASES = ['Dairy and ice-cream distributors', 'Cold-storage operators', 'Food and pharma logistics'];
-const TIERS = [
-  { name: 'Starter', price: 'Price TBD', blurb: 'For small fleets getting started.' },
-  { name: 'Business', price: 'Price TBD', blurb: 'For growing fleets that need alerts and reports.' },
-  { name: 'Enterprise', price: 'Price TBD', blurb: 'For large fleets with custom onboarding and SLAs.' },
-];
-const FAQ = [
-  ['Which sensors do you support?', 'FrostGuard reads readings from ESP32-based sensors that post JSON to our telemetry API.'],
-  ['Is my data secure?', 'All traffic runs over HTTPS. Stored data is encrypted at rest by our database provider.'],
-  ['Can I try it before buying?', 'Contact us and we will set up a demo with sample trucks.'],
+const STATS = ['Live GPS', 'Three zones per truck', 'Alerts in seconds', 'CSV reports', 'Roles for admin, operator, viewer'];
+const PRICING = [
+  ['Starter', 'Price TBD', 'Small fleets getting started.'],
+  ['Business', 'Price TBD', 'Growing fleets that need alerts and reports.'],
+  ['Enterprise', 'Price TBD', 'Large fleets with custom onboarding.'],
 ];
 
 export default function Landing() {
@@ -27,9 +32,10 @@ export default function Landing() {
       <header className="site-nav">
         <a href="/welcome" className="brand"><span aria-hidden="true">❄</span> FrostGuard</a>
         <nav aria-label="Primary">
-          <a href="#features">Features</a>
+          <a href="#about">About</a>
+          <a href="#zones">Zones</a>
           <a href="#pricing">Pricing</a>
-          <a href="#faq">FAQ</a>
+          <a href="#contact">Contact</a>
         </nav>
         <div className="nav-actions">
           <ThemeToggle />
@@ -37,65 +43,75 @@ export default function Landing() {
         </div>
       </header>
 
-      <section className="hero">
-        <div className="hero-copy">
-          <p className="eyebrow mono">Cold-chain fleet monitoring</p>
-          <h1>Every refrigerated truck. Every zone. Every degree.</h1>
-          <p className="lead">
-            FrostGuard tracks your reefer fleet in real time and alerts you the moment cargo rises above the −18 °C safe band.
-          </p>
-          <div className="cta-row">
-            <a className="btn btn-primary" href="#contact">Book a demo</a>
-            <a className="btn btn-ghost" href="/login">Sign in</a>
-          </div>
+      <section className="hero-pop">
+        <Loader />
+        <h1 className="display">Cold stays cold.<br /><em>Every truck. Every zone.</em></h1>
+        <p className="lead">Real-time reefer monitoring for logistics teams. Know the moment cargo leaves the −18 °C band.</p>
+        <div className="cta-row">
+          <a className="btn btn-primary" href="#contact">Book a demo</a>
+          <a className="btn btn-ghost" href="#zones">See how it works</a>
         </div>
-        <div className="hero-3d">
-          <Suspense fallback={<div className="truck-canvas skeleton" aria-hidden="true" />}>
-            <Truck3D />
-          </Suspense>
-          <p className="hint">Drag to rotate</p>
-        </div>
+        <Suspense fallback={<div className="truck-canvas skeleton" aria-hidden="true" />}>
+          <Truck3D height={380} />
+        </Suspense>
+        <p className="hint">Drag the truck</p>
       </section>
 
-      <section id="features" className="section">
-        <h2>Built for cold-chain operators</h2>
-        <div className="grid4">
-          {FEATURES.map(([t, d]) => (
-            <article className="card feature" key={t}><h3>{t}</h3><p>{d}</p></article>
+      <div className="marquee" aria-hidden="true">
+        <div className="marquee-track">
+          {[...STATS, ...STATS].map((s, i) => <span key={i}>{s} <b>✦</b></span>)}
+        </div>
+      </div>
+
+      <section id="zones" className="section">
+        <p className="eyebrow mono">Three zones, one truck</p>
+        <h2 className="display-2">The temperature that matters is in three places.</h2>
+        <div className="zone-row">
+          {ZONES.map(([name, t, sub]) => (
+            <article className="zone-pop card" key={name}>
+              <span className="mono zone-name">{name}</span>
+              <span className="zone-temp mono">{t}<small>°C</small></span>
+              <span className="muted">{sub}</span>
+              <span className="pill ok">Within safe band</span>
+            </article>
           ))}
         </div>
+        <p className="muted small">Sample readings for illustration.</p>
       </section>
 
-      <section className="section">
-        <h2>Who it is for</h2>
-        <ul className="use-cases">{USE_CASES.map((u) => <li key={u} className="card">{u}</li>)}</ul>
-        <p className="muted small">Customer logos appear here once customers approve them.</p>
+      <section id="about" className="section split">
+        <div>
+          <p className="eyebrow mono">Designed for the cold chain</p>
+          <h2 className="display-2">Alerts before the damage, not after.</h2>
+          <p className="lead">FrostGuard reads ESP32 sensors on every truck and flags a rise above −18 °C the moment it happens. Dispatch, drivers and clients all see the same live picture.</p>
+        </div>
+        <ul className="bullets">
+          <li><b>Live map</b> of every truck and its route.</li>
+          <li><b>Excursion alerts</b> with time, truck, zone and temperature.</li>
+          <li><b>Reports</b> you can export as CSV for audits.</li>
+          <li><b>Team roles</b> for admin, operator and viewer.</li>
+        </ul>
       </section>
 
       <section id="pricing" className="section">
-        <h2>Pricing</h2>
-        <div className="grid3">
-          {TIERS.map((t) => (
-            <article className="card tier" key={t.name}>
-              <h3>{t.name}</h3>
-              <p className="price mono">{t.price}</p>
-              <p className="muted">{t.blurb}</p>
-              <a className="btn btn-ghost" href="#contact">Contact sales</a>
+        <p className="eyebrow mono">Pricing</p>
+        <h2 className="display-2">Pick a size. Grow when you need to.</h2>
+        <div className="price-row">
+          {PRICING.map(([name, price, blurb]) => (
+            <article className="card price-card" key={name}>
+              <h3>{name}</h3>
+              <p className="price mono">{price}</p>
+              <p className="muted">{blurb}</p>
+              <a className="btn btn-ghost" href="#contact">Talk to sales</a>
             </article>
           ))}
         </div>
       </section>
 
-      <section id="faq" className="section">
-        <h2>Frequently asked questions</h2>
-        {FAQ.map(([q, a]) => (
-          <details className="card faq" key={q}><summary>{q}</summary><p>{a}</p></details>
-        ))}
-      </section>
-
-      <section id="contact" className="section">
-        <h2>Contact us</h2>
-        <p className="muted">Email <a href="mailto:support@example.com">support@example.com</a> and we will reply within one business day.</p>
+      <section id="contact" className="section contact-pop">
+        <h2 className="display-2">Let’s keep it cold together.</h2>
+        <p className="lead">Email <a href="mailto:support@example.com">support@example.com</a> and we will reply within one business day.</p>
+        <a className="btn btn-primary" href="mailto:support@example.com?subject=FrostGuard%20demo">Email us</a>
       </section>
 
       <footer className="site-footer">
