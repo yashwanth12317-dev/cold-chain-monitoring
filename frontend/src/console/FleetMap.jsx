@@ -8,7 +8,7 @@ import { levelOf, fmtT } from '../lib/fleet.js';
 const TILES = {
   light: (key) => key
     ? { url: `https://maps.geoapify.com/v1/tile/positron/{z}/{x}/{y}{r}.png?apiKey=${encodeURIComponent(key)}`, attr: '© OpenStreetMap contributors · © Geoapify' }
-    : { url: 'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', attr: '© OpenStreetMap contributors · © CARTO' },
+    : { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', attr: 'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors', max: 16 },
   satellite: () => ({ url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', attr: 'Imagery © Esri, Maxar, Earthstar Geographics' }),
 };
 
@@ -39,7 +39,7 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, geoKey, laye
     const m = map.current; if (!m) return;
     if (tiles.current) m.removeLayer(tiles.current);
     const t = TILES[layer](geoKey);
-    tiles.current = L.tileLayer(t.url, { maxZoom: 19, detectRetina: true, attribution: t.attr, subdomains: 'abcd' }).addTo(m);
+    tiles.current = L.tileLayer(t.url, { maxZoom: 19, maxNativeZoom: t.max || 19, detectRetina: true, attribution: t.attr, subdomains: 'abcd' }).addTo(m);
     el.current.dataset.layer = layer;
   }, [layer, geoKey]);
 
