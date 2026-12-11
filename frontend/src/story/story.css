@@ -68,3 +68,20 @@
 .story-stage::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 48%; z-index: 4; pointer-events: none; background: linear-gradient(to top, rgba(2,6,10,.72), rgba(2,6,10,0)); }
 .caption { z-index: 6; }
 .login-layer { background: rgba(238,244,249,.74); }
+
+/* ---------- premium pass: Apple captions, Tesla buttons ---------- */
+.caption { left: 0; right: 0; margin: 0 auto; bottom: clamp(56px, 11vh, 120px); width: min(900px, 90vw); max-width: none; text-align: center; }
+.caption h2 { font-family: var(--display); font-weight: 700; font-size: clamp(34px, 6vw, 84px); letter-spacing: -.045em; line-height: .98; }
+.caption p { font-family: var(--monof); font-size: clamp(11px, 1.1vw, 13px); letter-spacing: .18em; text-transform: uppercase; margin-top: 16px; color: rgba(255,255,255,.8); }
+.cap-k { display: inline-block; font: 500 11px var(--monof); letter-spacing: .2em; color: rgba(255,255,255,.7); margin-bottom: 14px; padding: 5px 10px; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; backdrop-filter: blur(8px); }
+.story-top .brand { font-family: var(--display); letter-spacing: -.02em; }
+.skip { border-radius: 999px !important; font-family: var(--monof) !important; font-size: 11px !important; letter-spacing: .14em; text-transform: uppercase; }
+.scroll-hint span { font-family: var(--monof); }
+.login-layer { background: rgba(245,245,247,.8); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
+.login-layer .login-card { border: 0; border-radius: 28px; padding: 40px 36px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.04), 0 40px 80px -30px rgba(0,0,0,.3); }
+.login-layer .login-card h1 { font-size: 40px; letter-spacing: -.04em; font-weight: 700; }
+.login-layer .login-card label { font: 500 10.5px var(--monof); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.login-layer .field { border-radius: 14px; background: #F5F5F7; border: 1px solid transparent; min-height: 52px; }
+.login-layer .field:focus { background: #fff; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(10,132,255,.15); }
+.login-layer .btn-primary { min-height: 52px; border-radius: 999px; font-size: 16px; }
+.login-layer .login-visual { border: 0; border-radius: 28px; box-shadow: 0 40px 80px -30px rgba(0,0,0,.4); }

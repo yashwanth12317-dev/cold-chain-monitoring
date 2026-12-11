@@ -1,0 +1,115 @@
+import { useEffect, useMemo, useState } from 'react';
+import { levelOf, LEVEL_TEXT, fmtT, truckImg } from '../lib/fleet.js';
+
+export function TruckImage({ vid, className = '' }) {
+  const [ok, setOk] = useState(true);
+  return ok
+    ? <img className={`truck-img ${className}`} src={truckImg(vid)} alt={`Refrigerated truck ${vid}`} loading="lazy" decoding="async" onError={() => setOk(false)} />
+    : <div className={`truck-img ph ${className}`} aria-hidden="true" />;
+}
+
+export function Status({ v }) {
+  const lv = levelOf(v);
+  return <span className={`st ${lv}`}><i />{LEVEL_TEXT[lv]}</span>;
+}
+
+// Three-zone bar: rear → middle → front, scaled −26…−10 °C, with the −18 limit marked.
+export function Zones({ v, labels = false }) {
+  const zs = [['Rear', v.temp_rear], ['Mid', v.temp_mid], ['Front', v.temp_front]];
+  const pct = (t) => Math.max(0, Math.min(100, ((+t + 26) / 16) * 100));
+  return (
+    <div className={`zones ${labels ? 'lab' : ''}`}>
+      {zs.map(([n, t]) => {
+        const lv = +t <= -18 ? 'ok' : +t <= -15 ? 'warn' : 'crit';
+        return (
+          <div key={n} className="zone">
+            {labels && <span className="kicker">{n}</span>}
+            <div className="zbar"><i className={lv} style={{ width: `${pct(t)}%` }} /><b style={{ left: `${pct(-18)}%` }} /></div>
+            <span className={`zt ${lv}`}>{fmtT(t)}</span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+export function TruckCard({ v, selected, onClick, big = false }) {
+  const lv = levelOf(v);
+  return (
+    <button type="button" className={`tcard ${lv} ${selected ? 'sel' : ''} ${big ? 'big' : ''}`} onClick={onClick} aria-pressed={selected}>
+      <div className="tc-top"><span className="plate">{v.vehicle_id}</span><Status v={v} /></div>
+      <TruckImage vid={v.vehicle_id} />
+      <div className="tc-name">{v.name}</div>
+      <div className="tc-row">
+        <div className="tc-temp"><b>{fmtT(v.temp_avg)}</b><span>C avg</span></div>
+        <div className="tc-specs">
+          <span><em>Door</em>{v.door_status}</span>
+          <span><em>Speed</em>{Math.round(v.speed_kmh)} km/h</span>
+          <span><em>ETA</em>{v.eta}</span>
+        </div>
+      </div>
+      <Zones v={v} />
+      <div className="tc-prog" aria-label={`${Math.round((v.progress || 0) * 100)}% of route`}><i style={{ width: `${(v.progress || 0) * 100}%` }} /></div>
+      {big && <div className="tc-foot"><span>{v.product}</span><span>{v.route_name}</span></div>}
+    </button>
+  );
+}
+
+export function AlertCard({ a, onAck, onOpen, busy, more = 0 }) {
+  const lv = a.alert_level === 'Critical' ? 'crit' : 'warn';
+  return (
+    <article className={`acard ${lv}`}>
+      <header><span className={`st ${lv}`}><i />{a.alert_level}</span><time>{a.timestamp}</time></header>
+      <h3>{a.condition}</h3>
+      <p>{a.event_class}</p>
+      {more > 0 && <div className="more">+{more} earlier alert{more > 1 ? 's' : ''} on this truck</div>}
+      <dl>
+        <div><dt>Vehicle</dt><dd className="mono">{a.vehicle_id}</dd></div>
+        <div><dt>Rear / Mid / Front</dt><dd className="mono">{fmtT(a.temp_rear)} · {fmtT(a.temp_mid)} · {fmtT(a.temp_front)}</dd></div>
+        <div><dt>Door</dt><dd>{a.door_status}</dd></div>
+      </dl>
+      <div className="acts">
+        <button type="button" className="pill" onClick={() => onOpen(a.vehicle_id)}>Locate</button>
+        <button type="button" className="pill dark" onClick={() => onAck(a)} disabled={busy}>{busy ? 'Saving…' : 'Acknowledge'}</button>
+      </div>
+    </article>
+  );
+}
+
+// Temperature history: three zone lines with the −18 °C limit.
+export function HistoryChart({ vid }) {
+  const [mins, setMins] = useState(60);
+  const [pts, setPts] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => fetch(`/api/telemetry/history?vehicle_id=${encodeURIComponent(vid)}&minutes=${mins}`, { credentials: 'same-origin' })
+      .then((r) => r.json()).then((j) => { if (alive) setPts(j.points || []); }).catch(() => alive && setPts([]));
+    load(); const t = setInterval(load, 10000);
+    return () => { alive = false; clearInterval(t); };
+  }, [vid, mins]);
+  const W = 360, H = 150, P = 6;
+  const geo = useMemo(() => {
+    if (!pts || pts.length < 2) return null;
+    const all = pts.flatMap((p) => [p.temp_front, p.temp_mid, p.temp_rear]).filter((x) => x != null);
+    const lo = Math.min(-24, ...all) - 0.5, hi = Math.max(-14, ...all) + 0.5;
+    const x = (i) => P + (i / (pts.length - 1)) * (W - 2 * P), y = (t) => P + ((hi - t) / (hi - lo)) * (H - 2 * P);
+    const line = (k) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`).join(' ');
+    return { front: line('temp_front'), mid: line('temp_mid'), rear: line('temp_rear'), lim: y(-18), lo, hi, first: pts[0].t, last: pts[pts.length - 1].t };
+  }, [pts]);
+  return (
+    <div className="hist">
+      <div className="hist-head">
+        <span className="kicker">Temperature · last {mins >= 60 ? `${mins / 60} h` : `${mins} min`}</span>
+        <div className="seg sm" role="tablist">{[15, 60, 360].map((m) => <button key={m} role="tab" aria-selected={mins === m} className={mins === m ? 'on' : ''} onClick={() => setMins(m)}>{m >= 60 ? `${m / 60}H` : `${m}M`}</button>)}</div>
+      </div>
+      {geo ? (
+        <svg viewBox={`0 0 ${W} ${H}`} className="hist-svg" role="img" aria-label="Zone temperature history">
+          <line x1={P} x2={W - P} y1={geo.lim} y2={geo.lim} className="lim" />
+          <text x={W - P} y={geo.lim - 4} textAnchor="end" className="limt">−18° LIMIT</text>
+          <path d={geo.rear} className="l rear" /><path d={geo.mid} className="l mid" /><path d={geo.front} className="l front" />
+        </svg>
+      ) : <div className="hist-empty">{pts ? 'Not enough data yet' : 'Loading…'}</div>}
+      <div className="hist-leg"><span><i className="rear" />Rear</span><span><i className="mid" />Middle</span><span><i className="front" />Front</span>{geo && <span className="mono t">{geo.first} → {geo.last}</span>}</div>
+    </div>
+  );
+}
