@@ -73,8 +73,8 @@ export default function Login() {
       set('flare', { opacity: ease(seg(p, 0.79, 0.86)) * (1 - ease(seg(p, 0.86, 0.93))) });
       // captions
       CAPTIONS.forEach(([s, e], i) => {
-        const o = ease(seg(p, s, s + 0.03)) * (1 - ease(seg(p, e - 0.03, e)));
-        set('cap' + i, { opacity: o, transform: `translateY(${lerp(18, 0, ease(seg(p, s, s + 0.04))) - lerp(0, 14, seg(p, e - 0.03, e))}px)` });
+        const o = (s === 0 ? 1 : ease(seg(p, s, s + 0.03))) * (1 - ease(seg(p, e - 0.03, e)));
+        set('cap' + i, { opacity: o, transform: `translateY(${(s === 0 ? 0 : lerp(18, 0, ease(seg(p, s, s + 0.04)))) - lerp(0, 14, seg(p, e - 0.03, e))}px)` });
       });
       set('hint', { opacity: 1 - seg(p, 0.01, 0.05) });
       set('bar', { transform: `scaleX(${p})` });
