@@ -156,7 +156,8 @@ export default function ReeferTruck({ variant, temps, status, sensors, heatU, do
   const windshield = useMemo(() => {
     const a = new THREE.Vector2(1.15, 3.0), b = new THREE.Vector2(1.56, 2.38);
     const d = b.clone().sub(a); const len = d.length();
-    return { pos: [(a.x + b.x) / 2 + 0.01, (a.y + b.y) / 2 + 0.006, 0], rot: Math.atan2(d.y, d.x), len };
+    const n = new THREE.Vector2(-d.y, d.x).normalize(); if (n.x < 0) n.negate();
+    return { pos: [(a.x + b.x) / 2 + n.x * 0.075, (a.y + b.y) / 2 + n.y * 0.075, 0], rot: Math.atan2(d.y, d.x), len };
   }, []);
 
   const roofRef = useRef(); const nearL = useRef(); const nearR = useRef();
@@ -261,11 +262,11 @@ export default function ReeferTruck({ variant, temps, status, sensors, heatU, do
         </mesh>
         {[1, -1].map((sg) => (
           <group key={sg}>
-            <mesh geometry={sideGlass} position={[0, 0, sg * 1.002]} scale={[1, 1, sg]} material={M.glass} userData={{ truck: true }} />
-            <Mesh s={[0.012, 1.7, 0.01]} p={[0.17, 2.05, sg * 1.003]} m={M.black} cast={false} />
-            <Mesh s={[0.012, 1.7, 0.01]} p={[1.2, 2.0, sg * 1.003]} m={M.black} cast={false} />
-            <Mesh s={[1.05, 0.012, 0.01]} p={[0.69, 1.2, sg * 1.003]} m={M.black} cast={false} />
-            <Mesh s={[0.16, 0.035, 0.03]} p={[1.02, 2.1, sg * 1.015]} m={M.chrome} cast={false} />
+            <mesh geometry={sideGlass} position={[0, 0, sg * 1.056]} scale={[1, 1, sg]} material={M.glass} userData={{ truck: true }} />
+            <Mesh s={[0.012, 1.7, 0.01]} p={[0.17, 2.05, sg * 1.06]} m={M.black} cast={false} />
+            <Mesh s={[0.012, 1.7, 0.01]} p={[1.2, 2.0, sg * 1.06]} m={M.black} cast={false} />
+            <Mesh s={[1.05, 0.012, 0.01]} p={[0.69, 1.2, sg * 1.06]} m={M.black} cast={false} />
+            <Mesh s={[0.16, 0.035, 0.03]} p={[1.02, 2.1, sg * 1.065]} m={M.chrome} cast={false} />
             <Mesh s={[0.55, 0.05, 0.2]} p={[0.62, 0.72, sg * 1.0]} m={M.dark} />
             {/* mirror */}
             <Mesh s={[0.04, 0.04, 0.26]} p={[1.0, 2.55, sg * 1.13]} m={M.black} />

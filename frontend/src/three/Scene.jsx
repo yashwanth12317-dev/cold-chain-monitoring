@@ -99,6 +99,12 @@ function Road() {
   );
 }
 
+function Aim({ target }) {
+  const { camera } = useThree();
+  useEffect(() => { camera.lookAt(...target); }, [camera, target]);
+  return null;
+}
+
 function IntroRig({ introRef, Lb, doorsRef, tagVis }) {
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
   const keys = useMemo(() => [
@@ -127,7 +133,7 @@ function IntroRig({ introRef, Lb, doorsRef, tagVis }) {
 
 export default function TruckScene({
   vid, entry, mode = 'orbit', doorsOpen = false, heat = false, cutaway = false, picked, onPick, moveRef, interactive = true,
-  autoRotate = false, intro = null, cinematic = false, tagVis = null, camera = ORBIT_START, fov = 38, quality = 'high',
+  autoRotate = false, intro = null, cinematic = false, tagVis = null, still = null, bare = false, studio = false, camera = ORBIT_START, fov = 38, quality = 'high',
 }) {
   const variant = useMemo(() => variantFor(vid, entry), [vid, entry?.route_color, entry?.product]);
   const sensors = useMemo(() => sensorLayout(variant.Lb), [variant.Lb]);
@@ -153,7 +159,7 @@ export default function TruckScene({
 
   return (
     <Canvas shadows flat={cinematic} dpr={[1, quality === 'low' ? 1.25 : 1.75]} camera={{ position: camera, fov, near: 0.1, far: 80 }}
-      gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+      gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!still }}
       onCreated={({ gl }) => { if (cinematic) { gl.outputColorSpace = THREE.SRGBColorSpace; return; } gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.95; gl.outputColorSpace = THREE.SRGBColorSpace; }}
       style={{ touchAction: 'none' }}>
       {cinematic ? (
@@ -168,19 +174,19 @@ export default function TruckScene({
         </>
       ) : (
         <>
-      <hemisphereLight args={['#ffffff', '#c9d6df', 0.5]} />
+      <hemisphereLight args={['#ffffff', '#c9d6df', studio ? 0.2 : 0.5]} />
       <directionalLight position={[-6, 11, 7]} intensity={2.1} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.04}
         shadow-camera-left={-9} shadow-camera-right={9} shadow-camera-top={8} shadow-camera-bottom={-8} shadow-camera-near={1} shadow-camera-far={30} />
       <Suspense fallback={null}>
-        <Environment resolution={256} frames={1}>
+        {studio ? <Environment files="/static/app/hdr/park.hdr" environmentIntensity={0.5} /> : <Environment resolution={256} frames={1}>
           <Lightformer form="rect" intensity={2.6} position={[0, 8, 0]} rotation={[Math.PI / 2, 0, 0]} scale={[16, 16, 1]} color="#ffffff" />
           <Lightformer form="rect" intensity={1.6} position={[-9, 3, 4]} rotation={[0, Math.PI / 2.4, 0]} scale={[10, 5, 1]} color="#fff6ea" />
           <Lightformer form="rect" intensity={1.2} position={[9, 3, -4]} rotation={[0, -Math.PI / 2.4, 0]} scale={[10, 5, 1]} color="#dcecff" />
           <Lightformer form="rect" intensity={0.8} position={[0, 2, -10]} scale={[16, 4, 1]} color="#ffffff" />
-        </Environment>
+        </Environment>}
       </Suspense>
       {/* ground */}
-      <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.001, 0]}>
+      <mesh visible={!bare} rotation={[-Math.PI / 2, 0, 0]} receiveShadow position={[0, -0.001, 0]}>
         <circleGeometry args={[40, 64]} />
         <meshStandardMaterial color="#c5d1da" roughness={0.95} />
       </mesh>
@@ -218,7 +224,8 @@ export default function TruckScene({
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         </EffectComposer>
       )}
-      {!interactive && !intro && <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={1.1} maxPolarAngle={Math.PI / 2.02} minPolarAngle={Math.PI / 3} target={[0.6, 1.9, 0]} />}
+      {still && <Aim target={still} />}
+      {!interactive && !intro && !still && <OrbitControls enablePan={false} enableZoom={false} autoRotate autoRotateSpeed={1.1} maxPolarAngle={Math.PI / 2.02} minPolarAngle={Math.PI / 3} target={[0.6, 1.9, 0]} />}
     </Canvas>
   );
 }

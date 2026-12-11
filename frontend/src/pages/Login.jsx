@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import Phone from '../story/Phone.jsx';
 import SatMap from '../story/SatMap.jsx';
 import '../story/story.css';
-import ThemeToggle from '../components/ThemeToggle.jsx';
 
 const TruckScene = lazy(() => import('../three/Scene.jsx'));
 const NO_TAGS = { current: 0 };
@@ -118,7 +117,7 @@ export default function Login() {
               {phase.intro && <Suspense fallback={null}><TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} interactive={false} intro={introRef} tagVis={tagVis} cinematic fov={30} camera={[5, 1.5, 12.5]} /></Suspense>}
             </div>
             <div className="layer flare" ref={ref('flare')} />
-            {CAPTIONS.map(([, , h, s], i) => <div key={i} className="caption" ref={ref('cap' + i)}><h2>{h}</h2>{s && <p>{s}</p>}</div>)}
+            {CAPTIONS.map(([, , h, s], i) => <div key={i} className="caption" ref={ref('cap' + i)}><span className="cap-k">{String(i + 1).padStart(2, '0')} / {String(CAPTIONS.length).padStart(2, '0')}</span><h2>{h}</h2>{s && <p>{s}</p>}</div>)}
             <div className="scroll-hint" ref={ref('hint')}><span>Scroll</span><i /></div>
             <div className="grain" /><div className="cine-vignette" />
             <div className="attribution">Imagery © Esri, Maxar, Earthstar Geographics</div>
@@ -127,7 +126,7 @@ export default function Login() {
         )}
         <header className="login-top story-top" ref={ref('top')}>
           <a href="/login" className="brand"><span aria-hidden="true">❄</span> FrostGuard</a>
-          <div className="story-actions">{!reduced && <button type="button" className="skip" onClick={skip}>Skip intro</button>}<ThemeToggle /></div>
+          <div className="story-actions">{!reduced && <button type="button" className="skip" onClick={skip}>Skip intro</button>}</div>
         </header>
         <div className="layer login-layer" ref={ref('login')} style={reduced ? { opacity: 1 } : { opacity: 0, visibility: 'hidden' }}>
           <LoginBody final={phase.final} />

@@ -655,8 +655,20 @@ def logout():
     session.clear()
     return redirect(url_for("login", logged_out=1))
 
+@app.route('/api/me')
+def api_me():
+    user = session.get("user", "")
+    return jsonify({"name": user.capitalize(), "role": "Fleet Administrator"})
+
 @app.route('/')
 def index():
+    """Premium console (React build); the classic dashboard stays at /classic."""
+    if _spa_ready():
+        return send_file(SPA_INDEX)
+    return classic()
+
+@app.route('/classic')
+def classic():
     user = session.get("user", "")
     return render_template('index.html', current_user={
         "name": user.capitalize(),

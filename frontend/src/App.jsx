@@ -1,11 +1,16 @@
 import { lazy, Suspense } from 'react';
-import Login from './pages/Login.jsx';
 
+const Login = lazy(() => import('./pages/Login.jsx'));
 const Explorer = lazy(() => import('./pages/Explorer.jsx'));
+const Console = lazy(() => import('./console/Console.jsx'));
+const Snap = lazy(() => import('./pages/Snap.jsx'));
 
-// Flask serves this bundle for /login and /explorer.
+// Flask serves this bundle for /, /login and /explorer.
 export default function App() {
   const path = window.location.pathname.replace(/\/$/, '') || '/';
-  if (path.startsWith('/explorer')) return <Suspense fallback={<div className="xp-loading">Loading…</div>}><Explorer /></Suspense>;
-  return <Login />;
+  let page;
+  if (path.startsWith('/explorer')) page = new URLSearchParams(location.search).has('snap') ? <Snap /> : <Explorer />;
+  else if (path.startsWith('/login')) page = <Login />;
+  else page = <Console />;
+  return <Suspense fallback={<div className="boot" aria-label="Loading"><span>❄</span></div>}>{page}</Suspense>;
 }
