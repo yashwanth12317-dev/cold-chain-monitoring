@@ -11,6 +11,7 @@ export function useFleet(ms = 3000) {
       try {
         const r = await fetch('/api/fleet/state', { credentials: 'same-origin', headers: { Accept: 'application/json' } });
         if (r.status === 401) { window.location.assign('/login?next=' + encodeURIComponent(location.pathname + location.search)); return; }
+        if (!r.ok) throw new Error(`HTTP ${r.status}`); // 502/503 while the server wakes up
         const j = await r.json();
         if (alive) { setData(j); setError(''); }
       } catch (e) { if (alive) setError('Connection lost — retrying'); }

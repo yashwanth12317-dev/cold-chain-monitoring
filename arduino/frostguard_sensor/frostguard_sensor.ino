@@ -22,6 +22,8 @@ const char* WIFI_SSID     = "YOUR_WIFI_NAME";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 const char* SERVER_URL    = "https://frostguard.onrender.com/api/telemetry";
 const char* VEHICLE_ID    = "TN-33-CC-204";   // which truck on the map this sensor belongs to
+// Must match DEVICE_TOKEN in Render -> frostguard -> Environment. Leave "" if not set there.
+const char* DEVICE_TOKEN  = "";
 // ----------------------------------
 
 #define DHT_PIN   4
@@ -30,6 +32,7 @@ const char* VEHICLE_ID    = "TN-33-CC-204";   // which truck on the map this sen
 const unsigned long SEND_EVERY_MS = 5000;
 
 DHT dht(DHT_PIN, DHT_TYPE);
+int postReading(const String& body);
 unsigned long lastSend = 0;
 
 void connectWiFi() {
@@ -70,13 +73,30 @@ void loop() {
   String body;
   serializeJson(doc, body);
 
+  // Try twice: the first post after the free Render site sleeps can fail while it wakes.
+  for (int attempt = 1; attempt <= 2; attempt++) {
+    int code = postReading(body);
+    if (code >= 200 && code < 300) break;
+    if (code == 401) { Serial.println("Server rejected DEVICE_TOKEN — check it matches Render"); break; }
+    if (code == 404) { Serial.println("Unknown VEHICLE_ID or wrong SERVER_URL"); break; }
+    if (code == 422) break;          // bad reading; the next one will be sent normally
+    delay(3000);
+  }
+}
+
+int postReading(const String& body) {
   WiFiClientSecure client;
   client.setInsecure();              // skip certificate check (fine for a prototype)
   HTTPClient http;
+  http.setConnectTimeout(15000);
   http.setTimeout(60000);            // free Render site can take ~50 s to wake up
-  http.begin(client, SERVER_URL);
+  if (!http.begin(client, SERVER_URL)) { Serial.println("Bad SERVER_URL"); return -1; }
   http.addHeader("Content-Type", "application/json");
+  if (DEVICE_TOKEN[0]) http.addHeader("X-Device-Token", DEVICE_TOKEN);
   int code = http.POST(body);
-  Serial.printf("Sent %s -> HTTP %d %s\n", body.c_str(), code, http.getString().c_str());
+  // Negative codes are connection errors (no internet, DNS, TLS, timeout)
+  Serial.printf("Sent %s -> HTTP %d %s\n", body.c_str(), code,
+                code > 0 ? http.getString().c_str() : http.errorToString(code).c_str());
   http.end();
+  return code;
 }

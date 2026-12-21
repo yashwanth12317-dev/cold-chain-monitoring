@@ -17,7 +17,8 @@ export default function Detail({ v, onClose }) {
     setBusy(true);
     try {
       const r = await fetch('/api/ai/diagnose', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vehicle_id: v.vehicle_id }) });
-      const j = await r.json(); setAi(j.advisory || 'No advisory returned.');
+      const j = await r.json().catch(() => ({}));
+      setAi(j.advisory || (r.status === 401 ? 'Session ended. Sign in again.' : `Advisory failed (HTTP ${r.status}).`));
     } catch (e) { setAi('Could not reach the advisory service.'); }
     setBusy(false);
   };

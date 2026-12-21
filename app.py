@@ -16,7 +16,9 @@ from werkzeug.security import check_password_hash
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 app.config['TEMPLATES_AUTO_RELOAD'] = True
-CORS(app)
+# The dashboard is served from this same server, so only the sensor endpoint needs
+# cross-origin access. (Was CORS on every route for every site.)
+CORS(app, resources={r"/api/telemetry": {"origins": "*"}})
 
 os.makedirs('templates', exist_ok=True)
 os.makedirs('static', exist_ok=True)
@@ -36,6 +38,11 @@ if os.path.exists(env_file):
 
 GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
 GEOAPIFY_API_KEY = os.environ.get("GEOAPIFY_API_KEY", "")
+# Shared secret the ESP32 sends in the X-Device-Token header. When set, /api/telemetry
+# rejects posts without it. Left empty, the endpoint stays open (old behaviour).
+DEVICE_TOKEN = os.environ.get("DEVICE_TOKEN", "").strip()
+GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-flash-latest").strip()
+GEMINI_TIMEOUT_SEC = float(os.environ.get("GEMINI_TIMEOUT_SEC", "20"))
 
 # ---------------------------------------------------------------------------
 # DASHBOARD LOGIN
@@ -430,9 +437,19 @@ def classify_alert(v):
         v["condition"] = "Safe"
 
 # Background Real-Time Generator & Streamer
+LAST_TICK = {"t": 0.0, "error": None}
+
 def live_stream_engine():
     while True:
         time.sleep(1.5) # Live tick every 1.5 seconds
+        try:
+            _stream_tick()
+            LAST_TICK["t"] = time.time()
+        except Exception as exc:  # one bad tick must not kill the simulator thread for good
+            LAST_TICK["error"] = f"{type(exc).__name__}: {exc}"
+            print(f"[stream] tick failed: {LAST_TICK['error']}", flush=True)
+
+def _stream_tick():
         with state_lock:
             ts_str = datetime.now().strftime("%H:%M:%S")
             
@@ -572,7 +589,17 @@ def require_login():
 
 @app.route('/healthz')
 def healthz():
-    return jsonify({"status": "ok"})
+    # Always 200 so Render's health check passes; the fields say what is actually working.
+    dbs = db.status()
+    return jsonify({
+        "status": "ok",
+        "simulator_alive": stream_thread.is_alive() and (time.time() - LAST_TICK["t"]) < 10,
+        "db_connected": dbs["connected"],
+        "db_writer_ok": dbs["error"] is None,
+        "gemini_configured": bool(GEMINI_API_KEY),
+        "geoapify_configured": bool(GEOAPIFY_API_KEY),
+        "device_token_required": bool(DEVICE_TOKEN),
+    })
 
 SPA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "app")
 SPA_INDEX = os.path.join(SPA_DIR, "index.html")
@@ -806,7 +833,9 @@ def ai_diagnose():
     data = request.get_json() or {}
     vid = data.get("vehicle_id", ACTIVE_VEHICLE_ID)
     with state_lock:
-        v = FLEET_LORRIES.get(vid, list(FLEET_LORRIES.values())[0])
+        if vid not in FLEET_LORRIES:
+            return jsonify({"status": "error", "message": f"Unknown vehicle_id '{vid}'"}), 404
+        v = dict(FLEET_LORRIES[vid])
 
     prompt = f"""You are the Boomerang Cold Chain Fleet Intelligence Officer.
 Analyze live telemetry for Refrigerated Transport Lorry {v['vehicle_id']} on route {v['route_name']} in the Kongu region, Tamil Nadu:
@@ -828,14 +857,26 @@ Provide a 4-point executive advisory for the fleet owner:
 4. FINANCIAL EXPOSURE (Rs.)"""
 
     ai_text = None
+    ai_source = "rules"
+    ai_error = None if GEMINI_API_KEY else "GEMINI_API_KEY not set"
     if GEMINI_API_KEY:
         try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key={GEMINI_API_KEY}"
-            resp = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, headers={"Content-Type": "application/json"}, timeout=3)
+            # Key goes in a header, not the URL, so it never lands in proxy/request logs.
+            url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent"
+            resp = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]},
+                                 headers={"Content-Type": "application/json", "x-goog-api-key": GEMINI_API_KEY},
+                                 timeout=GEMINI_TIMEOUT_SEC)
             if resp.status_code == 200:
                 ai_text = resp.json()['candidates'][0]['content']['parts'][0]['text']
-        except Exception:
-            ai_text = None
+                ai_source = "gemini"
+            else:
+                ai_error = f"Gemini HTTP {resp.status_code}"
+        except requests.Timeout:
+            ai_error = f"Gemini timed out after {GEMINI_TIMEOUT_SEC:.0f}s"
+        except Exception as exc:
+            ai_error = f"Gemini error: {type(exc).__name__}"
+        if ai_error:
+            print(f"[ai] {ai_error}; using rule-based advisory", flush=True)
 
     if not ai_text:
         if v['temp_rear'] >= -10.0 or v['door_status'] == 'Open':
@@ -853,13 +894,17 @@ Provide a 4-point executive advisory for the fleet owner:
         "status": "success",
         "vehicle_id": vid,
         "advisory": ai_text,
+        "source": ai_source,          # "gemini" or "rules" (built-in fallback text)
+        "ai_error": ai_error,
         "generated_at": datetime.now().strftime("%H:%M:%S")
     })
 
 @app.route('/api/telemetry', methods=['POST'])
 def ingest_telemetry():
+    if DEVICE_TOKEN and not hmac.compare_digest(request.headers.get("X-Device-Token", ""), DEVICE_TOKEN):
+        return jsonify({"status": "error", "message": "Missing or wrong X-Device-Token"}), 401
     payload = request.get_json(force=True, silent=True)
-    if not payload:
+    if not isinstance(payload, dict) or not payload:
         return jsonify({"status": "error", "message": "Invalid JSON"}), 400
 
     vid = str(payload.get("vehicle_id", "TN-33-CC-204"))
@@ -875,6 +920,10 @@ def ingest_telemetry():
 
     tf, tm, tr = num("temp_front"), num("temp_mid"), num("temp_rear")
     base_t = num("temperature")
+    # Reject impossible readings (broken probe, wiring fault, NaN sent as a number)
+    for t in (tf, tm, tr, base_t):
+        if t is not None and not (-60.0 <= t <= 80.0):
+            return jsonify({"status": "error", "message": f"Temperature {t} out of range (-60..80 C)"}), 422
     if tf is None and tm is None and tr is None and base_t is not None:
         # Single-probe sensor: spread it across the three zones like the simulator does
         tf, tm, tr = base_t - 1.2, base_t, base_t + 1.4
