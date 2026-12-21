@@ -114,3 +114,4 @@
 @keyframes warp { to { transform: scale(90); } }
 @keyframes warpLogo { 40% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: scale(1); } }
 @media (max-width: 900px) { .story { height: 560vh; } }
+.story-top .brand > span:not(.brand-mark) { color: #fff; }
