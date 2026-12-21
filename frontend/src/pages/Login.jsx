@@ -7,18 +7,9 @@ const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const seg = (p, a, b) => clamp((p - a) / (b - a));
 const ease = (t) => t * t * (3 - 2 * t);
 const lerp = (a, b, t) => a + (b - a) * t;
-// Scroll holds: the story pauses on each caption so it can be read.
-const HOLDS = [[0.06, 0.05], [0.25, 0.05], [0.43, 0.05], [0.72, 0.06], [0.9, 0.03]];
-const HOLD_SUM = HOLDS.reduce((a, h) => a + h[1], 0);
-const WARP = (() => {
-  const pts = [[0, 0]]; let r = 0, sp = 0;
-  for (const [sh, w] of HOLDS) { r += (sh - sp) * (1 - HOLD_SUM); pts.push([r, sh]); r += w; pts.push([r, sh]); sp = sh; }
-  pts.push([1, 1]); return pts;
-})();
-const warp = (x) => { for (let i = 1; i < WARP.length; i++) { const [r1, s1] = WARP[i]; if (x <= r1) { const [r0, s0] = WARP[i - 1]; return r1 === r0 ? s1 : s0 + ((x - r0) / (r1 - r0)) * (s1 - s0); } } return 1; };
 // Timeline: night drive film (0–0.6) → camera rises into the map (0.5–0.64) → live map (0.64–0.84) → sign in.
 const DRIVE_END = 0.6;
-const TOTAL = 17; // seconds for the whole autoplay intro
+const TOTAL = 19; // seconds for the whole autoplay intro (the film video fills 0 to DRIVE_END of it)
 const CAPTIONS = [
   [0.0, 0.15, 'Your cold chain, on the move.', 'FrostGuard cold chain monitoring'],
   [0.18, 0.32, 'Every degree. Every kilometre.', 'Front, middle and rear sensors, live'],
@@ -30,9 +21,11 @@ export default function Login() {
   const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const [phase, setPhase] = useState({ intro: !reduced, final: reduced, live: reduced });
   const R = useRef({});
-  const introRef = useRef(0);
+  const videoRef = useRef(null);
   const readyRef = useRef(false);
+  const vidOk = useRef(false);
   const onReady = useRef(() => { readyRef.current = true; }).current;
+  const onPlaying = useRef((ok) => { vidOk.current = ok; }).current;
 
   useEffect(() => {
     if (reduced) return undefined;
@@ -40,7 +33,6 @@ export default function Login() {
     const set = (k, st) => { const el = R.current[k]; if (el) Object.assign(el.style, st); };
     const apply = (p) => {
       // night drive: the film follows the scroll; as its camera reaches the sky it dissolves into the map
-      introRef.current = seg(p, 0, DRIVE_END);
       const up = ease(seg(p, 0.52, 0.62));
       set('truck', { opacity: 1 - up, transform: `scale(${lerp(1, 1.18, up)})` });
       // map: starts zoomed in under the rising camera, settles flat, then tilts like a navigation view
@@ -48,7 +40,7 @@ export default function Login() {
       set('map', {
         opacity: m,
         transform: `perspective(1300px) rotateX(${lerp(0, 42, tilt) - lerp(0, 30, dive)}deg) scale(${lerp(3.4, 1.25, m) * lerp(1, 1.5, tilt) * lerp(1, 0.86, dive)})`,
-        filter: dive > 0.01 ? `blur(${lerp(0, 7, dive)}px) brightness(${lerp(1, 0.7, dive)})` : 'none',
+        filter: dive > 0.01 ? `brightness(${lerp(1, 0.6, dive)})` : 'none',
       });
       // a yellow sweep marks the hand-over to sign-in
       const sw = seg(p, 0.84, 0.92);
@@ -65,14 +57,18 @@ export default function Login() {
       if (key !== last) { last = key; setPhase(ph); }
     };
     // Autoplay: no page scrolling. A clock drives the same timeline the scroll used to drive.
-    let elapsed = 0, prev = performance.now();
+    let elapsed = 0, prev = performance.now(), skipped = false;
     const failsafe = setTimeout(() => { readyRef.current = true; }, 7000); // never wait forever on a slow connection
-    window.__fgSkip = () => { elapsed = TOTAL; };
+    window.__fgSkip = () => { skipped = true; elapsed = TOTAL; videoRef.current?.pause(); };
     const loop = (now) => {
-      if (readyRef.current) elapsed = Math.min(TOTAL, elapsed + Math.min(0.05, (now - prev) / 1000));
+      const v = videoRef.current;
+      if (readyRef.current && !skipped) {
+        if (v && vidOk.current && !v.ended && v.duration) elapsed = Math.max(elapsed, (v.currentTime / v.duration) * TOTAL * DRIVE_END); // the video is the clock while it plays
+        else elapsed = Math.min(TOTAL, elapsed + Math.min(0.05, (now - prev) / 1000));
+      }
       prev = now;
-      const target = warp(elapsed / TOTAL);
-      cur += (target - cur) * 0.075;
+      const target = elapsed / TOTAL;
+      cur += (target - cur) * 0.12;
       if (Math.abs(target - cur) < 0.0004) cur = target;
       apply(cur);
       raf = requestAnimationFrame(loop);
@@ -90,7 +86,7 @@ export default function Login() {
           <>
             <div className="layer map-layer" ref={ref('map')}><SatMap /></div>
             <div className="layer truck-layer film-layer" ref={ref('truck')}>
-              {phase.intro && <Film progressRef={introRef} onReady={onReady} />}
+              {phase.intro && <Film videoRef={videoRef} onReady={onReady} onPlaying={onPlaying} />}
             </div>
             <div className="layer sweep" ref={ref('sweep')} />
             {CAPTIONS.map(([, , h, s], i) => <div key={i} className="caption" ref={ref('cap' + i)}><span className="cap-k">{String(i + 1).padStart(2, '0')} / {String(CAPTIONS.length).padStart(2, '0')}</span><h2>{h}</h2>{s && <p>{s}</p>}</div>)}
