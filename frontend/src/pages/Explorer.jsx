@@ -34,6 +34,7 @@ export default function Explorer() {
       try {
         const r = await fetch('/api/fleet/state', { headers: { Accept: 'application/json' }, credentials: 'same-origin' });
         if (r.status === 401 || r.redirected) { window.location.assign('/login'); return; }
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
         const j = await r.json();
         if (!alive) return;
         setFleet(j.fleet || {}); setErr('');

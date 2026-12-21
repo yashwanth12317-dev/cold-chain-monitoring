@@ -5,10 +5,21 @@ import time
 from datetime import datetime, timezone
 
 try:
-    from supabase import create_client, Client
+    from supabase import create_client, Client, ClientOptions
 except ImportError:
     create_client = None
     Client = None
+    ClientOptions = None
+
+# Seconds to wait for Supabase before giving up. The SDK default is 120 s, which can
+# hold a web thread (or the single writer thread) for two minutes when Supabase is slow.
+DB_TIMEOUT_SEC = float(os.environ.get("SUPABASE_TIMEOUT_SEC", "10"))
+
+
+def _make_client(url, key):
+    if ClientOptions is not None:
+        return create_client(url, key, options=ClientOptions(postgrest_client_timeout=DB_TIMEOUT_SEC))
+    return create_client(url, key)
 
 
 class SupabaseManager:
@@ -38,7 +49,7 @@ class SupabaseManager:
         if not self.url or not self.key or create_client is None:
             return
         try:
-            self.client = create_client(self.url, self.key)
+            self.client = _make_client(self.url, self.key)
             self.last_error = None
         except Exception as exc:
             self.client = None
@@ -56,6 +67,7 @@ class SupabaseManager:
             "saved_rows": self.saved_rows,
             "failed_rows": self.failed_rows,
             "queued": self._queue.qsize(),
+            "writer_alive": bool(self._writer and self._writer.is_alive()),
         }
 
     # ---------------------------------------------------------------- writer thread
@@ -69,6 +81,8 @@ class SupabaseManager:
             table, op, row = self._queue.get()
             for attempt in range(3):
                 try:
+                    if self.client is None:
+                        raise RuntimeError("no Supabase client")
                     if op == "upsert":
                         self.client.table(table).upsert(row, on_conflict="vehicle_id").execute()
                     else:
@@ -102,7 +116,7 @@ class SupabaseManager:
         try:
             with self._lock:
                 if self._read_client is None:
-                    self._read_client = create_client(self.url, self.key)
+                    self._read_client = _make_client(self.url, self.key)
                 client = self._read_client
             res = (client.table("telemetry_logs")
                    .select("temp_front,temp_mid,temp_rear,humidity,door_status,source,recorded_at")

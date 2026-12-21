@@ -33,4 +33,7 @@ services:
         generateValue: true
       # Optional - add in Render -> frostguard -> Environment if you want them:
       #   GEOAPIFY_API_KEY             (Geoapify map tiles)
-      #   GEMINI_API_KEY               (AI excursion diagnosis)
+      #   GEMINI_API_KEY               (AI excursion diagnosis; without it the advisory is
+      #                                 built-in rule text, shown as "source": "rules")
+      #   DEVICE_TOKEN                 (any long random text; ESP32 must send the same value
+      #                                 as X-Device-Token. Blocks fake sensor posts.)
