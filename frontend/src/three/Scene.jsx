@@ -9,6 +9,7 @@ import ReeferTruck, { palletBoxes } from './ReeferTruck.jsx';
 import { makeHeatUniforms } from './heat.js';
 import { sensorLayout, statusOf, FLOOR_Y, CEIL_Y, tempAt } from './tempField.js';
 import { variantFor } from './variant.js';
+import NightHighway, { DriveFX } from './NightHighway.jsx';
 
 const ORBIT_START = [-9.5, 4.6, 8.5];
 
@@ -105,16 +106,23 @@ function Aim({ target }) {
   return null;
 }
 
-function IntroRig({ introRef, Lb, doorsRef, tagVis }) {
+function IntroRig({ introRef, Lb, doorsRef, tagVis, night = false }) {
   const sm = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-  const keys = useMemo(() => [
+  const keys = useMemo(() => night ? [
+    // Night drive: headlights toward you, sweep along the side, then rise until the map takes over.
+    { t: 0.0, p: [Lb / 2 + 11, 1.0, 5.2], l: [Lb / 2 - 0.5, 1.7, 0], f: 30 },
+    { t: 0.3, p: [2.2, 1.5, 9.8], l: [0.6, 1.9, 0], f: 34 },
+    { t: 0.55, p: [-Lb / 2 - 7.5, 4.2, 6.5], l: [0.4, 1.6, 0], f: 38 },
+    { t: 0.8, p: [-2, 20, 7], l: [0.6, 0, 0.6], f: 40 },
+    { t: 1.0, p: [0.6, 52, 0.8], l: [0.6, 0, 0.6], f: 40 },
+  ] : [
     { t: 0.0, p: [5, 1.5, 12.5], l: [0.4, 2.0, 0], f: 30 },
     { t: 0.28, p: [-7.5, 2.4, 8.4], l: [0, 2.0, 0], f: 32 },
     { t: 0.5, p: [-Lb / 2 - 5.4, 2.2, 0.8], l: [-Lb / 2, 2.2, 0], f: 40 },
     { t: 0.66, p: [-Lb / 2 - 2.2, 2.3, 0], l: [0, 2.4, 0], f: 48 },
     { t: 0.84, p: [-Lb / 2 + 0.8, 2.55, 0], l: [Lb / 2, 2.5, 0], f: 72 },
     { t: 1.0, p: [Lb / 2 - 1.1, 2.7, 0], l: [Lb / 2 + 1, 2.8, 0], f: 78 },
-  ], [Lb]);
+  ], [Lb, night]);
   const look = useRef(new THREE.Vector3());
   useFrame(({ camera }) => {
     const t = introRef.current;
@@ -125,7 +133,7 @@ function IntroRig({ introRef, Lb, doorsRef, tagVis }) {
     camera.lookAt(look.current);
     const f = a.f + (b.f - a.f) * k;
     if (Math.abs(camera.fov - f) > 0.01) { camera.fov = f; camera.updateProjectionMatrix(); }
-    doorsRef.current = sm(0.4, 0.6, t);
+    doorsRef.current = night ? 0 : sm(0.4, 0.6, t);
     if (tagVis) tagVis.current = sm(0.66, 0.74, t);
   });
   return null;
@@ -133,7 +141,7 @@ function IntroRig({ introRef, Lb, doorsRef, tagVis }) {
 
 export default function TruckScene({
   vid, entry, mode = 'orbit', doorsOpen = false, heat = false, cutaway = false, picked, onPick, moveRef, interactive = true,
-  autoRotate = false, intro = null, cinematic = false, tagVis = null, still = null, bare = false, studio = false, camera = ORBIT_START, fov = 38, quality = 'high',
+  autoRotate = false, intro = null, cinematic = false, night = false, tagVis = null, still = null, bare = false, studio = false, camera = ORBIT_START, fov = 38, quality = 'high',
 }) {
   const variant = useMemo(() => variantFor(vid, entry), [vid, entry?.route_color, entry?.product]);
   const sensors = useMemo(() => sensorLayout(variant.Lb), [variant.Lb]);
@@ -158,11 +166,17 @@ export default function TruckScene({
   const pickedColor = picked ? { ok: '#12A36A', warn: '#C98100', crit: '#D92D3F', none: '#8497A8' }[picked.status] : '#12A36A';
 
   return (
-    <Canvas shadows flat={cinematic} dpr={[1, quality === 'low' ? 1.25 : 1.75]} camera={{ position: camera, fov, near: 0.1, far: 80 }}
+    <Canvas shadows flat={cinematic || night} dpr={[1, quality === 'low' ? 1.25 : 2]} camera={{ position: camera, fov, near: 0.1, far: 80 }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!still }}
-      onCreated={({ gl }) => { if (cinematic) { gl.outputColorSpace = THREE.SRGBColorSpace; return; } gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.95; gl.outputColorSpace = THREE.SRGBColorSpace; }}
+      onCreated={({ gl }) => { if (cinematic || night) { gl.outputColorSpace = THREE.SRGBColorSpace; return; } gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.95; gl.outputColorSpace = THREE.SRGBColorSpace; }}
       style={{ touchAction: 'none' }}>
-      {cinematic ? (
+      {night ? (
+        <>
+          <NightHighway />
+          <Suspense fallback={null}><Environment files="/static/app/hdr/park.hdr" environmentIntensity={0.12} /></Suspense>
+          <ContactShadows position={[0.4, 0.01, 0]} scale={16} blur={2.4} opacity={0.6} far={2.5} resolution={1024} frames={1} />
+        </>
+      ) : cinematic ? (
         <>
           <directionalLight position={[15, 6.5, 11]} color="#fff0dc" intensity={1.35} castShadow shadow-mapSize={[4096, 4096]} shadow-bias={-0.0003} shadow-normalBias={0.05}
             shadow-camera-left={-14} shadow-camera-right={14} shadow-camera-top={10} shadow-camera-bottom={-10} shadow-camera-near={1} shadow-camera-far={60} />
@@ -210,10 +224,23 @@ export default function TruckScene({
           <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} />
         </group>
       ) : (
-        <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} weathered={cinematic} tagVis={tagVis} />
+        night ? (
+          <DriveFX Lb={variant.Lb}>
+            <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} weathered tagVis={tagVis} />
+          </DriveFX>
+        ) : <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} weathered={cinematic} tagVis={tagVis} />
       )}
       {interactive && <Rig variant={variant} mode={mode} moveRef={mv} lookRef={lookRef} controlsRef={controlsRef} autoRotate={autoRotate} />}
-      {intro && <IntroRig introRef={intro} Lb={variant.Lb} doorsRef={doorsRef} tagVis={tagVis} />}
+      {intro && <IntroRig introRef={intro} Lb={variant.Lb} doorsRef={doorsRef} tagVis={tagVis} night={night} />}
+      {night && (
+        <EffectComposer multisampling={0}>
+          <Bloom mipmapBlur intensity={0.9} luminanceThreshold={0.95} luminanceSmoothing={0.3} />
+          <SMAA />
+          <Noise opacity={0.03} premultiply />
+          <Vignette offset={0.2} darkness={0.7} />
+          <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+        </EffectComposer>
+      )}
       {cinematic && (
         <EffectComposer multisampling={0}>
           <N8AO aoRadius={0.55} distanceFalloff={0.7} intensity={2.4} quality="medium" />

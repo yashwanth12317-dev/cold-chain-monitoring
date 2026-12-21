@@ -1,18 +1,17 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import Phone from '../story/Phone.jsx';
 import SatMap from '../story/SatMap.jsx';
 import '../story/story.css';
 
 const TruckScene = lazy(() => import('../three/Scene.jsx'));
 const NO_TAGS = { current: 0 };
-const SHOWCASE = { vid: 'TN-38-CB-4721', entry: { temp_rear: -18.9, temp_mid: -19.6, temp_front: -20.4, route_color: '#0A8FB8' } };
+const SHOWCASE = { vid: 'TN-38-CB-4721', entry: { temp_rear: -18.9, temp_mid: -19.6, temp_front: -20.4, route_color: '#FFD21F' } };
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const seg = (p, a, b) => clamp((p - a) / (b - a));
 const ease = (t) => t * t * (3 - 2 * t);
 const lerp = (a, b, t) => a + (b - a) * t;
-// Scroll holds: the story pauses at each caption so it can be read.
-const HOLDS = [[0.05, 0.055], [0.27, 0.05], [0.45, 0.05], [0.6, 0.05], [0.76, 0.055], [0.885, 0.03]];
+// Scroll holds: the story pauses on each caption so it can be read.
+const HOLDS = [[0.06, 0.05], [0.25, 0.05], [0.43, 0.05], [0.72, 0.06], [0.9, 0.03]];
 const HOLD_SUM = HOLDS.reduce((a, h) => a + h[1], 0);
 const WARP = (() => {
   const pts = [[0, 0]]; let r = 0, sp = 0;
@@ -20,13 +19,13 @@ const WARP = (() => {
   pts.push([1, 1]); return pts;
 })();
 const warp = (x) => { for (let i = 1; i < WARP.length; i++) { const [r1, s1] = WARP[i]; if (x <= r1) { const [r0, s0] = WARP[i - 1]; return r1 === r0 ? s1 : s0 + ((x - r0) / (r1 - r0)) * (s1 - s0); } } return 1; };
+// Timeline: night drive (0–0.56) → camera rises into the map (0.5–0.64) → live map (0.64–0.84) → sign in.
+const DRIVE_END = 0.6;
 const CAPTIONS = [
-  [0.0, 0.17, 'Your cold chain, in your pocket.', 'Scroll to begin'],
-  [0.2, 0.35, 'Every truck. One live map.', 'Eight trucks, tracked in real time'],
-  [0.37, 0.5, 'Pick a truck. Go closer.', ''],
-  [0.52, 0.67, 'Meet the cold chain.', 'Refrigerated, monitored, accountable'],
-  [0.68, 0.83, 'Step inside. Feel every degree.', 'Front, middle and rear sensors'],
-  [0.85, 0.93, 'Back to the big picture.', ''],
+  [0.0, 0.15, 'Your cold chain, on the move.', 'Scroll to begin'],
+  [0.18, 0.32, 'Every degree. Every kilometre.', 'Front, middle and rear sensors, live'],
+  [0.36, 0.5, 'Doors shut. −18 °C. All night.', 'Instant alerts the moment it warms up'],
+  [0.64, 0.82, 'Every truck. One live map.', 'Eight refrigerated trucks across Tamil Nadu'],
 ];
 
 export default function Login() {
@@ -34,63 +33,43 @@ export default function Login() {
   const [phase, setPhase] = useState({ intro: !reduced, final: reduced, live: reduced });
   const R = useRef({});
   const introRef = useRef(0);
-  const tagVis = useRef(0);
 
   useEffect(() => {
     if (reduced) return undefined;
     let raf, cur = 0, last = '';
     const set = (k, st) => { const el = R.current[k]; if (el) Object.assign(el.style, st); };
     const apply = (p) => {
-      const vw = window.innerWidth, vh = window.innerHeight;
-      const fit = Math.max(vw / 276, vh / 586) * 1.02;
-      // phone
-      const pz = ease(seg(p, 0.03, 0.22)), t = performance.now() / 1000;
-      set('phone', {
-        transform: `translate(-50%,-50%) perspective(1500px) rotateY(${lerp(-24, 0, ease(seg(p, 0, 0.18))) + Math.sin(t * 0.7) * 2.5 * (1 - pz)}deg) rotateX(${lerp(9, 0, ease(seg(p, 0, 0.18)))}deg) rotateZ(${lerp(-5, 0, pz)}deg) scale(${lerp(Math.min(1, vh / 760), fit, pz)})`,
-        opacity: 1 - ease(seg(p, 0.19, 0.25)),
+      // night drive: the 3D camera follows the scroll, then fades as it rises into the map
+      introRef.current = seg(p, 0, DRIVE_END);
+      const up = ease(seg(p, 0.5, 0.6));
+      set('truck', { opacity: 1 - up, filter: up > 0.01 ? `blur(${lerp(0, 8, up)}px)` : 'none' });
+      // map: starts zoomed in under the rising camera, settles flat, then tilts like a navigation view
+      const m = ease(seg(p, 0.52, 0.64)), tilt = ease(seg(p, 0.64, 0.84)), dive = ease(seg(p, 0.84, 0.93));
+      set('map', {
+        opacity: m,
+        transform: `perspective(1300px) rotateX(${lerp(0, 42, tilt) - lerp(0, 30, dive)}deg) scale(${lerp(3.4, 1.25, m) * lerp(1, 1.5, tilt) * lerp(1, 0.86, dive)})`,
+        filter: dive > 0.01 ? `blur(${lerp(0, 7, dive)}px) brightness(${lerp(1, 0.7, dive)})` : 'none',
       });
-      set('phoneMap', { opacity: ease(seg(p, 0.08, 0.13)) });
-      set('bg', { opacity: 1 - ease(seg(p, 0.13, 0.24)), transform: `scale(${lerp(1.05, 1.25, p * 3)})` });
-      set('glare', { transform: `translateX(${lerp(-40, 60, seg(p, 0, 0.2))}%)` });
-      set('phoneApp', { opacity: 1 - ease(seg(p, 0.08, 0.13)) });
-      ['c1', 'c2', 'c3'].forEach((k, i) => set(k, { transform: `translateZ(0) translate(${(i % 2 ? 1 : -1) * lerp(0, 120, pz)}px, ${lerp(0, -80 * (i + 1), pz)}px)`, opacity: (1 - ease(seg(p, 0.1, 0.17))) * ease(seg(p, 0.0, 0.05)) }));
-      // map
-      const a = ease(seg(p, 0.18, 0.25)), out = 1 - ease(seg(p, 0.5, 0.57)), back = ease(seg(p, 0.85, 0.9));
-      let op, tilt, zoom, origin = '50% 50%', blur = 0;
-      if (p < 0.7) {
-        op = a * out;
-        tilt = lerp(0, 58, ease(seg(p, 0.25, 0.42)));
-        zoom = lerp(1, 2.0, ease(seg(p, 0.25, 0.42))) * lerp(1, 3.2, ease(seg(p, 0.42, 0.56)));
-      } else {
-        op = back; origin = '50% 50%';
-        const q = ease(seg(p, 0.85, 1));
-        tilt = lerp(42, 14, q); zoom = lerp(2.2, 1.12, q); blur = lerp(0, 6, seg(p, 0.92, 1));
-      }
-      set('map', { opacity: op, transform: `perspective(1300px) rotateX(${tilt}deg) scale(${zoom})`, transformOrigin: origin, filter: blur ? `blur(${blur}px)` : 'none' });
-      // truck
-      introRef.current = seg(p, 0.5, 0.86);
-      set('truck', { opacity: ease(seg(p, 0.46, 0.54)) * (1 - ease(seg(p, 0.84, 0.88))) });
-      set('flare', { opacity: ease(seg(p, 0.79, 0.86)) * (1 - ease(seg(p, 0.86, 0.93))) });
-      // captions
+      // a yellow sweep marks the hand-over to sign-in
+      const sw = seg(p, 0.84, 0.92);
+      set('sweep', { transform: `translateX(${lerp(-110, 110, ease(sw))}%) skewX(-14deg)`, opacity: sw > 0 && sw < 1 ? 1 : 0 });
       CAPTIONS.forEach(([s, e], i) => {
         const o = (s === 0 ? 1 : ease(seg(p, s, s + 0.03))) * (1 - ease(seg(p, e - 0.03, e)));
-        set('cap' + i, { opacity: o, transform: `translateY(${(s === 0 ? 0 : lerp(18, 0, ease(seg(p, s, s + 0.04)))) - lerp(0, 14, seg(p, e - 0.03, e))}px)` });
+        set('cap' + i, { opacity: o, transform: `translateY(${(s === 0 ? 0 : lerp(22, 0, ease(seg(p, s, s + 0.04)))) - lerp(0, 16, seg(p, e - 0.03, e))}px)` });
       });
       set('hint', { opacity: 1 - seg(p, 0.01, 0.05) });
       set('bar', { transform: `scaleX(${p})` });
-      // login
-      const li = ease(seg(p, 0.9, 0.97));
-      set('login', { opacity: li, transform: `translateY(${lerp(36, 0, li)}px)`, pointerEvents: p > 0.93 ? 'auto' : 'none', visibility: li > 0.001 ? 'visible' : 'hidden' });
-      const ph = { intro: p < 0.9 && p > 0.3, final: p > 0.8, live: p > 0.93 };
-      set('top', { color: p > 0.9 ? '#0B1A2E' : '#fff' });
+      const li = ease(seg(p, 0.88, 0.96));
+      set('login', { opacity: li, transform: `translateY(${lerp(40, 0, li)}px) scale(${lerp(0.98, 1, li)})`, pointerEvents: p > 0.92 ? 'auto' : 'none', visibility: li > 0.001 ? 'visible' : 'hidden' });
+      const ph = { intro: p < 0.62, final: p > 0.82, live: p > 0.92 };
       const key = `${+ph.intro}${+ph.final}${+ph.live}`;
       if (key !== last) { last = key; setPhase(ph); }
     };
     const loop = () => {
       const max = document.documentElement.scrollHeight - window.innerHeight;
       const target = max > 0 ? warp(window.scrollY / max) : 0;
-      cur += (target - cur) * 0.07;
-      if (Math.abs(target - cur) < 0.0005) cur = target;
+      cur += (target - cur) * 0.075;
+      if (Math.abs(target - cur) < 0.0004) cur = target;
       apply(cur);
       raf = requestAnimationFrame(loop);
     };
@@ -105,18 +84,11 @@ export default function Login() {
       <div className="story-stage">
         {!reduced && (
           <>
-            <div className="layer story-bg" ref={ref('bg')} />
             <div className="layer map-layer" ref={ref('map')}><SatMap /></div>
-            <div className="layer phone-layer"><div className="phone-wrap" ref={ref('phone')}>
-              <Phone mapRef={ref('phoneMap')} appRef={ref('phoneApp')} glareRef={ref('glare')} />
-              <div className="float-chip fc1" ref={ref('c1')}><b>−19.6 °C</b><span>TN-38-CB-4721 · Safe</span></div>
-              <div className="float-chip fc2" ref={ref('c2')}><b>Door closed</b><span>Erode Cold Carrier 2</span></div>
-              <div className="float-chip fc3 warn" ref={ref('c3')}><b>⚠ −14.9 °C</b><span>TN-39-CC-735 · Alert</span></div>
-            </div></div>
-            <div className="layer truck-layer" ref={ref('truck')}>
-              {phase.intro && <Suspense fallback={null}><TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} interactive={false} intro={introRef} tagVis={tagVis} cinematic fov={30} camera={[5, 1.5, 12.5]} /></Suspense>}
+            <div className="layer truck-layer night" ref={ref('truck')}>
+              {phase.intro && <Suspense fallback={<div className="night-boot" aria-hidden="true" />}><TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} interactive={false} intro={introRef} tagVis={NO_TAGS} night fov={30} camera={[8, 1, 5]} /></Suspense>}
             </div>
-            <div className="layer flare" ref={ref('flare')} />
+            <div className="layer sweep" ref={ref('sweep')} />
             {CAPTIONS.map(([, , h, s], i) => <div key={i} className="caption" ref={ref('cap' + i)}><span className="cap-k">{String(i + 1).padStart(2, '0')} / {String(CAPTIONS.length).padStart(2, '0')}</span><h2>{h}</h2>{s && <p>{s}</p>}</div>)}
             <div className="scroll-hint" ref={ref('hint')}><span>Scroll</span><i /></div>
             <div className="grain" /><div className="cine-vignette" />
@@ -125,7 +97,7 @@ export default function Login() {
           </>
         )}
         <header className="login-top story-top" ref={ref('top')}>
-          <a href="/login" className="brand"><span aria-hidden="true">❄</span> FrostGuard</a>
+          <a href="/login" className="brand"><span className="brand-mark" aria-hidden="true">❄</span> Frost<b>Guard</b></a>
           <div className="story-actions">{!reduced && <button type="button" className="skip" onClick={skip}>Skip intro</button>}</div>
         </header>
         <div className="layer login-layer" ref={ref('login')} style={reduced ? { opacity: 1 } : { opacity: 0, visibility: 'hidden' }}>
@@ -142,6 +114,7 @@ function LoginBody({ final }) {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [leaving, setLeaving] = useState(false);
 
   async function submit(e) {
     e.preventDefault();
@@ -155,7 +128,11 @@ function LoginBody({ final }) {
         body: JSON.stringify({ username: id.trim(), password: pw }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok) { window.location.assign(data.next || '/'); return; }
+      if (res.ok && data.ok) {
+        const go = () => window.location.assign(data.next || '/');
+        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { go(); return; }
+        setLeaving(true); setTimeout(go, 700); return;
+      }
       setError(data.message || 'Sign-in failed. Try again.');
     } catch (err) {
       setError('Cannot reach FrostGuard. Check your connection and try again.');
@@ -166,10 +143,11 @@ function LoginBody({ final }) {
 
   return (
     <div className="login-page login-inner">
+      {leaving && <div className="warp-out" aria-hidden="true"><span>❄</span></div>}
       <main className="login-grid">
         <section className="login-visual" aria-label="Truck preview">
           {final && <Suspense fallback={<div className="truck-canvas skeleton" aria-hidden="true">Building truck…</div>}>
-            <TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} camera={[-9.5, 3.2, 9]} fov={34} doorsOpen={false} cinematic tagVis={NO_TAGS} />
+            <TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} camera={[9.5, 2.6, 8.5]} fov={34} doorsOpen={false} interactive={false} night tagVis={NO_TAGS} />
           </Suspense>}
         </section>
         <section className="login-card-wrap">

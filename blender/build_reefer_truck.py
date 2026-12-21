@@ -219,7 +219,7 @@ def build_cab():
         (1.40, 3.09), (1.52, 3.07), WS_TOP, WS_BOT, NOSE_BOT,
         (1.96, 0.98), (1.96, 0.66),
     ]
-    body = prism(R, "CabPaint", profile, -W, W, bevel=0.07, segs=4, name="body")
+    body = prism(R, "CabPaint", profile, -W, W, bevel=0.13, segs=8, name="body")
     cut(body, cutter_cyl(ARCH_R, 2.6, (AXLE_X, 0, AXLE_Z)))
     # flat floor pan under the cab
     box(R, "Trim", (1.9, 2.0, 0.08), (0.96, 0, 0.66))
