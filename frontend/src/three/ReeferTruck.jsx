@@ -1,13 +1,12 @@
 import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { Html } from '@react-three/drei';
+import { Html, useGLTF } from '@react-three/drei';
 import { applyHeat } from './heat.js';
 import { sideTexture, plateTexture, chevronTexture, panelTexture, floorTextures, cartonTexture, perforatedTexture } from './textures.js';
 import { STATUS_HEX, FLOOR_Y } from './tempField.js';
 
 // Real-world scale: 1 unit = 1 metre. x runs rear (-) to front (+), y is up, z is across the truck.
-const TYRE_PROFILE = [[0.30, -0.15], [0.36, -0.155], [0.46, -0.16], [0.52, -0.14], [0.535, -0.1], [0.54, -0.05], [0.54, 0.05], [0.535, 0.1], [0.52, 0.14], [0.46, 0.16], [0.36, 0.155], [0.30, 0.15]];
 
 export const palletBoxes = (variant) =>
   variant.pallets.map((p) => ({ x: p.x, z: p.z, hx: 0.6, hz: 0.4, top: FLOOR_Y + 0.15 + p.layers * 0.24 }));
@@ -20,27 +19,29 @@ function Mesh({ s, p = [0, 0, 0], r, m, probe = false, cast = true, receive = tr
   );
 }
 
-function Wheel({ x, z, mats, tyreGeo }) {
-  const out = Math.sign(z) || 1;
-  return (
-    <group position={[x, 0.52, z]}>
-      <mesh geometry={tyreGeo} rotation={[Math.PI / 2, 0, 0]} castShadow material={mats.rubber} userData={{ truck: true }} />
-      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, out * 0.03]} material={mats.alu} userData={{ truck: true }}>
-        <cylinderGeometry args={[0.31, 0.31, 0.26, 28]} />
-      </mesh>
-      <mesh rotation={[Math.PI / 2, 0, 0]} position={[0, 0, out * 0.165]} material={mats.black} userData={{ truck: true }}>
-        <cylinderGeometry args={[0.2, 0.2, 0.02, 24]} />
-      </mesh>
-      {Array.from({ length: 8 }, (_, i) => {
-        const a = (i / 8) * Math.PI * 2;
-        return (
-          <mesh key={i} position={[Math.cos(a) * 0.14, Math.sin(a) * 0.14, out * 0.17]} rotation={[Math.PI / 2, 0, 0]} material={mats.chrome} userData={{ truck: true }}>
-            <cylinderGeometry args={[0.022, 0.022, 0.025, 8]} />
-          </mesh>
-        );
-      })}
-    </group>
-  );
+// Parts modelled in Blender. CabPaint, Accent and Glass are swapped for this truck's own materials.
+export const TRUCK_MODEL = '/static/app/models/reefer_truck.glb';
+useGLTF.preload(TRUCK_MODEL);
+
+function GltfPart({ name, mats, ...props }) {
+  const { scene } = useGLTF(TRUCK_MODEL);
+  const obj = useMemo(() => {
+    const swap = { CabPaint: mats.cabPaint, Accent: mats.accent, Glass: mats.glass };
+    const c = scene.getObjectByName(name).clone(true);
+    c.position.set(0, 0, 0);
+    c.traverse((o) => {
+      if (!o.isMesh) return;
+      o.castShadow = true; o.receiveShadow = true; o.userData = { truck: true };
+      if (swap[o.material.name]) o.material = swap[o.material.name];
+    });
+    return c;
+  }, [scene, name, mats]);
+  return <primitive object={obj} {...props} />;
+}
+
+function Wheel({ x, z, mats }) {
+  // The model's outer face points to +z; turn it round for the left-hand side.
+  return <GltfPart name="Wheel" mats={mats} position={[x, 0.52, z]} rotation={[0, z < 0 ? Math.PI : 0, 0]} />;
 }
 
 function Sensor({ s, temp, status, tagVis }) {
@@ -144,22 +145,6 @@ export default function ReeferTruck({ variant, temps, status, sensors, heatU, do
     };
   }, [vid, accent, cabColor, Lb, innerLen, heatU, weathered]);
 
-  const tyreGeo = useMemo(() => new THREE.LatheGeometry(TYRE_PROFILE.map(([r, y]) => new THREE.Vector2(r, y)), quality === 'low' ? 24 : 44), [quality]);
-  const cabGeo = useMemo(() => {
-    const pts = [[0, 1.15], [0, 2.95], [0.1, 3.08], [1.15, 3.08], [1.55, 2.35], [1.95, 2.2], [1.98, 0.75], [1.55, 0.75], [1.55, 1.15]];
-    const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
-    const g = new THREE.ExtrudeGeometry(shape, { depth: 1.9, bevelEnabled: true, bevelThickness: 0.1, bevelSize: 0.05, bevelSegments: 4, curveSegments: 6 });
-    g.translate(0, 0, -0.95);
-    return g;
-  }, []);
-  const sideGlass = useMemo(() => new THREE.ShapeGeometry(new THREE.Shape([[0.2, 2.92], [1.08, 2.92], [1.42, 2.4], [0.2, 2.4]].map(([x, y]) => new THREE.Vector2(x, y)))), []);
-  const windshield = useMemo(() => {
-    const a = new THREE.Vector2(1.15, 3.0), b = new THREE.Vector2(1.56, 2.38);
-    const d = b.clone().sub(a); const len = d.length();
-    const n = new THREE.Vector2(-d.y, d.x).normalize(); if (n.x < 0) n.negate();
-    return { pos: [(a.x + b.x) / 2 + n.x * 0.075, (a.y + b.y) / 2 + n.y * 0.075, 0], rot: Math.atan2(d.y, d.x), len };
-  }, []);
-
   const roofRef = useRef(); const nearL = useRef(); const nearR = useRef();
   const doorL = useRef(); const doorR = useRef(); const angle = useRef(0);
   useFrame((state, dt) => {
@@ -190,8 +175,8 @@ export default function ReeferTruck({ variant, temps, status, sensors, heatU, do
       ))}
       <Mesh s={[0, 0, 0]} p={[Lb / 2 - 0.55, 0.78, 0.82]} m={M.alu} geo={<cylinderGeometry args={[0.28, 0.28, 0.95, 20]} />} r={[0, 0, Math.PI / 2]} />
       <Mesh s={[0.5, 0.3, 0.35]} p={[-0.8, 0.8, -0.78]} m={M.dark} />
-      {[1.02, 0.68, -0.68, -1.02].map((z) => <Wheel key={z} x={rearAxle} z={z} mats={M} tyreGeo={tyreGeo} />)}
-      {[0.97, -0.97].map((z) => <Wheel key={z} x={frontAxle} z={z} mats={M} tyreGeo={tyreGeo} />)}
+      {[1.02, 0.68, -0.68, -1.02].map((z) => <Wheel key={z} x={rearAxle} z={z} mats={M} />)}
+      {[0.97, -0.97].map((z) => <Wheel key={z} x={frontAxle} z={z} mats={M} />)}
       {[1, -1].map((s) => <Mesh key={s} s={[0.03, 0.4, 0.6]} p={[rearAxle - 0.75, 0.62, s * 0.88]} m={M.rubber} />)}
 
       {/* ------------------------------------------------ insulated cargo box */}
@@ -245,49 +230,11 @@ export default function ReeferTruck({ variant, temps, status, sensors, heatU, do
       <Mesh s={[0.08, 0.12, 2.1]} p={[-Lb / 2 - 0.22, 0.65, 0]} m={M.alu} />
       {[-0.9, 0.9].map((z) => <Mesh key={z} s={[0.2, 0.06, 0.06]} p={[-Lb / 2 - 0.12, 0.65, z]} m={M.dark} />)}
 
-      {/* ------------------------------------------------ refrigeration unit on the front wall */}
-      <group position={[Lb / 2 + 0.19, 3.4, 0]}>
-        <Mesh s={[0.38, 0.56, 1.45]} p={[0, 0, 0]} m={M.evap} />
-        <Mesh s={[0.04, 0.34, 1.1]} p={[0.2, -0.02, 0]} m={M.black} />
-        {[-0.12, -0.04, 0.04, 0.12].map((y) => <Mesh key={y} s={[0.05, 0.012, 1.1]} p={[0.205, y, 0]} m={M.alu} />)}
-        <Mesh s={[0.3, 0.025, 1.3]} p={[0, 0.292, 0]} m={M.accent} />
-      </group>
-
-      {/* ------------------------------------------------ cab */}
+      {/* ------------------------------------------------ refrigeration unit + cab (Blender model, see blender/build_reefer_truck.py) */}
+      <GltfPart name="ReeferUnit" mats={M} position={[Lb / 2, 3.4, 0]} />
       <group position={[x0, 0, 0]}>
-        <mesh geometry={cabGeo} castShadow receiveShadow material={M.cabPaint} userData={{ truck: true }} />
-        {/* windshield + side glass */}
-        <mesh position={windshield.pos} rotation={[0, 0, windshield.rot]} userData={{ truck: true }} material={M.glass}>
-          <boxGeometry args={[windshield.len - 0.02, 0.012, 1.8]} />
-        </mesh>
-        {[1, -1].map((sg) => (
-          <group key={sg}>
-            <mesh geometry={sideGlass} position={[0, 0, sg * 1.056]} scale={[1, 1, sg]} material={M.glass} userData={{ truck: true }} />
-            <Mesh s={[0.012, 1.7, 0.01]} p={[0.17, 2.05, sg * 1.06]} m={M.black} cast={false} />
-            <Mesh s={[0.012, 1.7, 0.01]} p={[1.2, 2.0, sg * 1.06]} m={M.black} cast={false} />
-            <Mesh s={[1.05, 0.012, 0.01]} p={[0.69, 1.2, sg * 1.06]} m={M.black} cast={false} />
-            <Mesh s={[0.16, 0.035, 0.03]} p={[1.02, 2.1, sg * 1.065]} m={M.chrome} cast={false} />
-            <Mesh s={[0.55, 0.05, 0.2]} p={[0.62, 0.72, sg * 1.0]} m={M.dark} />
-            {/* mirror */}
-            <Mesh s={[0.04, 0.04, 0.26]} p={[1.0, 2.55, sg * 1.13]} m={M.black} />
-            <Mesh s={[0.1, 0.34, 0.1]} p={[1.0, 2.55, sg * 1.26]} m={M.black} />
-            {/* head and indicator lamps, fog lamp */}
-            <Mesh s={[0.05, 0.2, 0.4]} p={[1.99, 2.0, sg * 0.78]} m={M.lamp} cast={false} />
-            <Mesh s={[0.05, 0.08, 0.2]} p={[1.99, 1.72, sg * 0.82]} m={M.amber} cast={false} />
-            <Mesh s={[0.05, 0.1, 0.14]} p={[2.0, 1.0, sg * 0.82]} m={M.lamp} cast={false} />
-          </group>
-        ))}
-        {/* grille, bumper, front plate */}
-        <Mesh s={[0.03, 0.56, 1.1]} p={[1.99, 1.62, 0]} m={M.black} />
-        {[1.4, 1.52, 1.64, 1.76, 1.88].map((y) => <Mesh key={y} s={[0.04, 0.018, 1.06]} p={[2.005, y, 0]} m={M.chrome} cast={false} />)}
-        <Mesh s={[0.2, 0.3, 2.1]} p={[1.95, 0.88, 0]} m={M.dark} />
-        <Mesh s={[0.01, 0.2, 0.5]} p={[2.056, 0.9, 0]} m={M.plate} cast={false} />
-        <Mesh s={[0.04, 0.05, 0.5]} p={[1.99, 2.14, 0]} m={M.accent} cast={false} />
-        {/* roof lamps and visor */}
-        {[-0.5, 0, 0.5].map((z) => <Mesh key={z} s={[0.1, 0.05, 0.12]} p={[1.05, 3.12, z]} m={M.amber} cast={false} />)}
-        <Mesh s={[0.3, 0.04, 1.95]} p={[1.28, 3.0, 0]} m={M.black} r={[0, 0, -0.5]} />
-        {/* wipers */}
-        {[-0.45, 0.35].map((z) => <Mesh key={z} s={[0.012, 0.012, 0.55]} p={[1.42, 2.55, z]} m={M.black} r={[0.0, 0, -0.5]} cast={false} />)}
+        <GltfPart name="Cab" mats={M} />
+        <Mesh s={[0.01, 0.2, 0.5]} p={[2.036, 0.87, 0]} m={M.plate} cast={false} />
       </group>
       {/* cab-to-box gap fairing */}
       <Mesh s={[0.3, 0.12, 2.0]} p={[Lb / 2 + 0.12, 1.12, 0]} m={M.dark} />

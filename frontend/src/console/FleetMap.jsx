@@ -63,8 +63,8 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, geoKey, laye
           r = { halo: L.polyline(v.waypoints, { color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(m), line: L.polyline(v.waypoints, { color: '#1D1D1F', weight: 3, opacity: 0.35, interactive: false }).addTo(m) };
           routes.current[id] = r;
         }
-        r.line.setStyle(isSel ? { color: '#0A84FF', opacity: 1, weight: 4, dashArray: null } : { color: '#1D1D1F', opacity: selected ? 0.14 : 0.3, weight: 3, dashArray: '2 7' });
-        r.halo.setStyle({ opacity: isSel ? 1 : selected ? 0.3 : 0.8 });
+        r.line.setStyle(isSel ? { color: '#111111', opacity: 1, weight: 4, dashArray: null } : { color: '#111111', opacity: selected ? 0.14 : 0.32, weight: 3, dashArray: '2 7' });
+        r.halo.setStyle(isSel ? { color: '#FFD21F', opacity: 1, weight: 11 } : { color: '#fff', opacity: selected ? 0.3 : 0.8, weight: 7 });
         if (isSel) { r.halo.bringToFront(); r.line.bringToFront(); }
       }
       const ll = [v.gps_lat, v.gps_lng];
@@ -83,7 +83,7 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, geoKey, laye
       fitted.current = true;
       const b = L.latLngBounds(ids.map((id) => [fleet[id].gps_lat, fleet[id].gps_lng]));
       Object.values(hubs || {}).forEach((h) => b.extend([h.lat, h.lng]));
-      const pad = window.innerWidth < 900 ? [120, 20, 30, 20] : padding;
+      const pad = window.innerWidth < 900 ? [150, 20, Math.round(window.innerHeight * 0.46) + 20, 20] : padding;
       m.fitBounds(b, { paddingTopLeft: [pad[3], pad[0]], paddingBottomRight: [pad[1], pad[2]], maxZoom: 9 });
     }
   }, [fleet, selected, hubs]); // eslint-disable-line react-hooks/exhaustive-deps

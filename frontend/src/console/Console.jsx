@@ -43,11 +43,17 @@ export default function Console() {
   const [layer, setLayer] = useState('light');
   const [acking, setAcking] = useState(null);
   const [me, setMe] = useState('');
+  const [sheet, setSheet] = useState(false);     // phone bottom sheet: peek or expanded
+  const [q, setQ] = useState('');
   useEffect(() => { fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((j) => setMe(j.name || '')).catch(() => {}); }, []);
   useEffect(() => { history.replaceState(null, '', view === 'live' ? location.pathname : `#${view}`); }, [view]);
 
   const fleet = data?.fleet;
   const list = useMemo(() => Object.values(fleet || {}).sort((a, b) => ORDER[levelOf(a)] - ORDER[levelOf(b)] || a.vehicle_id.localeCompare(b.vehicle_id)), [fleet]);
+  const shown = useMemo(() => {
+    const t = q.trim().toLowerCase();
+    return t ? list.filter((v) => [v.vehicle_id, v.name, v.driver, v.route_name].some((x) => String(x || '').toLowerCase().includes(t))) : list;
+  }, [list, q]);
   const alerts = data?.active_alerts || [];
   const sum = data?.fleet_summary;
   // Side panel: newest alert per truck, critical first.
@@ -68,7 +74,7 @@ export default function Console() {
   return (
     <div className={`console v-${view} ${sel ? 'has-sel' : ''}`}>
       <header className="bar">
-        <a className="logo" href="/" aria-label="FrostGuard home"><span className="flake" aria-hidden="true">❄</span>FrostGuard</a>
+        <a className="logo" href="/" aria-label="FrostGuard home"><span className="flake" aria-hidden="true">❄</span><span>Frost<b>Guard</b></span></a>
         <nav className="seg" aria-label="Views">
           {VIEWS.map(([k, n]) => (
             <button key={k} className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => setView(k)}>
@@ -86,31 +92,38 @@ export default function Console() {
       {view === 'live' && (
         <>
           <div className="map-wrap">
-            {fleet && <FleetMap fleet={fleet} hubs={data.hubs} selected={sel} onSelect={setSel} geoKey={data.geoapify_api_key} layer={layer} padding={[90, sel ? 440 : 40, 300, 400]} />}
+            {fleet && <FleetMap fleet={fleet} hubs={data.hubs} selected={sel} onSelect={setSel} geoKey={data.geoapify_api_key} layer={layer} padding={[90, sel ? 440 : 40, 360, 400]} />}
             <div className="layer-tog seg sm" role="tablist" aria-label="Map style">
               {[['light', 'Map'], ['satellite', 'Satellite']].map(([k, n]) => <button key={k} role="tab" aria-selected={layer === k} className={layer === k ? 'on' : ''} onClick={() => setLayer(k)}>{n}</button>)}
             </div>
           </div>
-          <section className="side" aria-label="Fleet status and alerts">
-            <div className="panel status">
-              <span className="kicker">{data?.region || 'Fleet'} · {data?.timestamp?.slice(11) || '—'}</span>
-              <div className="nums">
-                <div><b>{sum?.total_transports ?? '–'}</b><span>Trucks</span></div>
-                <div className="ok"><b>{sum?.safe_count ?? '–'}</b><span>Nominal</span></div>
-                <div className="warn"><b>{sum?.warning_count ?? '–'}</b><span>Warning</span></div>
-                <div className="crit"><b>{sum?.critical_count ?? '–'}</b><span>Critical</span></div>
+          <div className={`sheet ${sheet ? 'open' : ''}`}>
+            <button type="button" className="grab" onClick={() => setSheet((o) => !o)} aria-expanded={sheet} aria-label={sheet ? 'Show less' : 'Show more'}><i /></button>
+            <section className="side" aria-label="Fleet status and alerts">
+              <div className="panel status">
+                <span className="kicker">{data?.region || 'Fleet'} · {data?.timestamp?.slice(11) || '—'}</span>
+                <div className="nums">
+                  <div><b>{sum?.total_transports ?? '–'}</b><span>Trucks</span></div>
+                  <div className="ok"><b>{sum?.safe_count ?? '–'}</b><span>Nominal</span></div>
+                  <div className="warn"><b>{sum?.warning_count ?? '–'}</b><span>Warning</span></div>
+                  <div className="crit"><b>{sum?.critical_count ?? '–'}</b><span>Critical</span></div>
+                </div>
+                {sum && <div className="mix" aria-hidden="true"><i className="ok" style={{ flex: sum.safe_count }} /><i className="warn" style={{ flex: sum.warning_count }} /><i className="crit" style={{ flex: sum.critical_count }} /></div>}
               </div>
-              {sum && <div className="mix" aria-hidden="true"><i className="ok" style={{ flex: sum.safe_count }} /><i className="warn" style={{ flex: sum.warning_count }} /><i className="crit" style={{ flex: sum.critical_count }} /></div>}
-            </div>
-            <div className="panel alerts">
-              <div className="p-head"><h2>Alerts</h2><span className="kicker">{alerts.length ? `${latest.length} truck${latest.length > 1 ? 's' : ''} · ${alerts.length} open` : 'All clear'}</span></div>
-              {alerts.length === 0 && <p className="calm">No open alerts. Every truck is holding temperature.</p>}
-              <div className="alist">{latest.map(({ a, more }) => <AlertCard key={a.id} a={a} more={more} onAck={ack} onOpen={open} busy={acking === a.id} />)}</div>
-            </div>
-          </section>
-          <section className="rail" aria-label="Trucks">
-            <div className="rail-in">{list.map((v) => <TruckCard key={v.vehicle_id} v={v} selected={sel === v.vehicle_id} onClick={() => setSel(sel === v.vehicle_id ? null : v.vehicle_id)} />)}</div>
-          </section>
+              <div className="panel alerts">
+                <div className="p-head"><h2>Alerts</h2><span className="kicker">{alerts.length ? `${latest.length} truck${latest.length > 1 ? 's' : ''} · ${alerts.length} open` : 'All clear'}</span></div>
+                {alerts.length === 0 && <p className="calm">No open alerts. Every truck is holding temperature.</p>}
+                <div className="alist">{latest.map(({ a, more }) => <AlertCard key={a.id} a={a} more={more} onAck={ack} onOpen={open} busy={acking === a.id} />)}</div>
+              </div>
+            </section>
+            <section className="rail" aria-label="Trucks">
+              <div className="rail-head">
+                <label className="find"><span aria-hidden="true">⌕</span><input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Find a truck, driver or route" aria-label="Find a truck" /></label>
+              </div>
+              {shown.length === 0 && <p className="calm">No truck matches “{q}”.</p>}
+              <div className="rail-in">{shown.map((v) => <TruckCard key={v.vehicle_id} v={v} selected={sel === v.vehicle_id} onClick={() => setSel(sel === v.vehicle_id ? null : v.vehicle_id)} />)}</div>
+            </section>
+          </div>
           {sel && fleet?.[sel] && <Detail v={fleet[sel]} onClose={() => setSel(null)} />}
         </>
       )}
