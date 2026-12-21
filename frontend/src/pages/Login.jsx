@@ -18,8 +18,9 @@ const WARP = (() => {
 const warp = (x) => { for (let i = 1; i < WARP.length; i++) { const [r1, s1] = WARP[i]; if (x <= r1) { const [r0, s0] = WARP[i - 1]; return r1 === r0 ? s1 : s0 + ((x - r0) / (r1 - r0)) * (s1 - s0); } } return 1; };
 // Timeline: night drive film (0–0.6) → camera rises into the map (0.5–0.64) → live map (0.64–0.84) → sign in.
 const DRIVE_END = 0.6;
+const TOTAL = 17; // seconds for the whole autoplay intro
 const CAPTIONS = [
-  [0.0, 0.15, 'Your cold chain, on the move.', 'Scroll to begin'],
+  [0.0, 0.15, 'Your cold chain, on the move.', 'FrostGuard cold chain monitoring'],
   [0.18, 0.32, 'Every degree. Every kilometre.', 'Front, middle and rear sensors, live'],
   [0.36, 0.5, 'Sealed. Cold. All night.', 'Holding −18 °C, with instant alerts'],
   [0.64, 0.82, 'Every truck. One live map.', 'Eight refrigerated trucks across Tamil Nadu'],
@@ -30,6 +31,8 @@ export default function Login() {
   const [phase, setPhase] = useState({ intro: !reduced, final: reduced, live: reduced });
   const R = useRef({});
   const introRef = useRef(0);
+  const readyRef = useRef(false);
+  const onReady = useRef(() => { readyRef.current = true; }).current;
 
   useEffect(() => {
     if (reduced) return undefined;
@@ -54,7 +57,6 @@ export default function Login() {
         const o = (s === 0 ? 1 : ease(seg(p, s, s + 0.03))) * (1 - ease(seg(p, e - 0.03, e)));
         set('cap' + i, { opacity: o, transform: `translateY(${(s === 0 ? 0 : lerp(22, 0, ease(seg(p, s, s + 0.04)))) - lerp(0, 16, seg(p, e - 0.03, e))}px)` });
       });
-      set('hint', { opacity: 1 - seg(p, 0.01, 0.05) });
       set('bar', { transform: `scaleX(${p})` });
       const li = ease(seg(p, 0.88, 0.96));
       set('login', { opacity: li, transform: `translateY(${lerp(40, 0, li)}px) scale(${lerp(0.98, 1, li)})`, pointerEvents: p > 0.92 ? 'auto' : 'none', visibility: li > 0.001 ? 'visible' : 'hidden' });
@@ -62,20 +64,25 @@ export default function Login() {
       const key = `${+ph.intro}${+ph.final}${+ph.live}`;
       if (key !== last) { last = key; setPhase(ph); }
     };
-    const loop = () => {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
-      const target = max > 0 ? warp(window.scrollY / max) : 0;
+    // Autoplay: no page scrolling. A clock drives the same timeline the scroll used to drive.
+    let elapsed = 0, prev = performance.now();
+    const failsafe = setTimeout(() => { readyRef.current = true; }, 7000); // never wait forever on a slow connection
+    window.__fgSkip = () => { elapsed = TOTAL; };
+    const loop = (now) => {
+      if (readyRef.current) elapsed = Math.min(TOTAL, elapsed + Math.min(0.05, (now - prev) / 1000));
+      prev = now;
+      const target = warp(elapsed / TOTAL);
       cur += (target - cur) * 0.075;
       if (Math.abs(target - cur) < 0.0004) cur = target;
       apply(cur);
       raf = requestAnimationFrame(loop);
     };
-    loop();
-    return () => cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(loop);
+    return () => { cancelAnimationFrame(raf); delete window.__fgSkip; clearTimeout(failsafe); };
   }, [reduced]);
 
   const ref = (k) => (el) => { R.current[k] = el; };
-  const skip = () => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+  const skip = () => { readyRef.current = true; window.__fgSkip?.(); }
   return (
     <div className={`story ${reduced ? 'story-flat' : ''}`}>
       <div className="story-stage">
@@ -83,11 +90,10 @@ export default function Login() {
           <>
             <div className="layer map-layer" ref={ref('map')}><SatMap /></div>
             <div className="layer truck-layer film-layer" ref={ref('truck')}>
-              {phase.intro && <Film progressRef={introRef} />}
+              {phase.intro && <Film progressRef={introRef} onReady={onReady} />}
             </div>
             <div className="layer sweep" ref={ref('sweep')} />
             {CAPTIONS.map(([, , h, s], i) => <div key={i} className="caption" ref={ref('cap' + i)}><span className="cap-k">{String(i + 1).padStart(2, '0')} / {String(CAPTIONS.length).padStart(2, '0')}</span><h2>{h}</h2>{s && <p>{s}</p>}</div>)}
-            <div className="scroll-hint" ref={ref('hint')}><span>Scroll</span><i /></div>
             <div className="grain" /><div className="cine-vignette" />
             <div className="attribution">Imagery © Esri, Maxar, Earthstar Geographics</div>
             <div className="story-bar"><i ref={ref('bar')} /></div>
