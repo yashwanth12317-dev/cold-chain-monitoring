@@ -1,11 +1,11 @@
 import { useEffect, useRef } from 'react';
 
-// Scroll-scrubbed film: frames rendered in Blender (blender/cinematic_scene.py), drawn to a canvas.
+// Film player: frames rendered in Blender (blender/cinematic_scene.py), drawn to a canvas.
 // progressRef.current (0…1) picks the frame. Frames stream in after the first one, nearest loaded frame is shown.
 export const FILM_FRAMES = 96;
 const src = (i, w) => `/static/app/intro/${w}/f_${String(i + 1).padStart(4, '0')}.webp`;
 
-export default function Film({ progressRef, label = 'FrostGuard reefer truck driving at night' }) {
+export default function Film({ progressRef, onReady, label = 'FrostGuard reefer truck driving at night' }) {
   const canvas = useRef(null);
   useEffect(() => {
     const cv = canvas.current; const ctx = cv.getContext('2d');
@@ -20,9 +20,12 @@ export default function Film({ progressRef, label = 'FrostGuard reefer truck dri
     });
     (async () => {
       await load(0);
-      // coarse pass first (every 8th frame) so scrubbing works early, then fill the gaps
-      const order = [...Array(FILM_FRAMES).keys()].sort((a, b) => (a % 8 === 0 ? 0 : 1) - (b % 8 === 0 ? 0 : 1) || a - b).filter((i) => i);
-      for (let k = 0; k < order.length && alive; k += 6) await Promise.all(order.slice(k, k + 6).map(load));
+      // coarse pass first (every 8th frame) so playback looks right early, then fill the gaps
+      const coarse = [...Array(FILM_FRAMES).keys()].filter((i) => i && i % 8 === 0);
+      await Promise.all(coarse.map(load));
+      if (alive && onReady) onReady();
+      const rest = [...Array(FILM_FRAMES).keys()].filter((i) => i % 8 !== 0);
+      for (let k = 0; k < rest.length && alive; k += 6) await Promise.all(rest.slice(k, k + 6).map(load));
     })();
     const loop = () => {
       const want = Math.round(Math.min(1, Math.max(0, progressRef.current || 0)) * (FILM_FRAMES - 1));
@@ -41,6 +44,6 @@ export default function Film({ progressRef, label = 'FrostGuard reefer truck dri
     };
     loop();
     return () => { alive = false; cancelAnimationFrame(raf); };
-  }, [progressRef]);
+  }, [progressRef, onReady]);
   return <canvas ref={canvas} className="film" role="img" aria-label={label} />;
 }
