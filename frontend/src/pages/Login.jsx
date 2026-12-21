@@ -1,10 +1,7 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import SatMap from '../story/SatMap.jsx';
+import Film from '../story/Film.jsx';
 import '../story/story.css';
-
-const TruckScene = lazy(() => import('../three/Scene.jsx'));
-const NO_TAGS = { current: 0 };
-const SHOWCASE = { vid: 'TN-38-CB-4721', entry: { temp_rear: -18.9, temp_mid: -19.6, temp_front: -20.4, route_color: '#FFD21F' } };
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const seg = (p, a, b) => clamp((p - a) / (b - a));
@@ -19,12 +16,12 @@ const WARP = (() => {
   pts.push([1, 1]); return pts;
 })();
 const warp = (x) => { for (let i = 1; i < WARP.length; i++) { const [r1, s1] = WARP[i]; if (x <= r1) { const [r0, s0] = WARP[i - 1]; return r1 === r0 ? s1 : s0 + ((x - r0) / (r1 - r0)) * (s1 - s0); } } return 1; };
-// Timeline: night drive (0–0.56) → camera rises into the map (0.5–0.64) → live map (0.64–0.84) → sign in.
+// Timeline: night drive film (0–0.6) → camera rises into the map (0.5–0.64) → live map (0.64–0.84) → sign in.
 const DRIVE_END = 0.6;
 const CAPTIONS = [
   [0.0, 0.15, 'Your cold chain, on the move.', 'Scroll to begin'],
   [0.18, 0.32, 'Every degree. Every kilometre.', 'Front, middle and rear sensors, live'],
-  [0.36, 0.5, 'Doors shut. −18 °C. All night.', 'Instant alerts the moment it warms up'],
+  [0.36, 0.5, 'Sealed. Cold. All night.', 'Holding −18 °C, with instant alerts'],
   [0.64, 0.82, 'Every truck. One live map.', 'Eight refrigerated trucks across Tamil Nadu'],
 ];
 
@@ -39,10 +36,10 @@ export default function Login() {
     let raf, cur = 0, last = '';
     const set = (k, st) => { const el = R.current[k]; if (el) Object.assign(el.style, st); };
     const apply = (p) => {
-      // night drive: the 3D camera follows the scroll, then fades as it rises into the map
+      // night drive: the film follows the scroll; as its camera reaches the sky it dissolves into the map
       introRef.current = seg(p, 0, DRIVE_END);
-      const up = ease(seg(p, 0.5, 0.6));
-      set('truck', { opacity: 1 - up, filter: up > 0.01 ? `blur(${lerp(0, 8, up)}px)` : 'none' });
+      const up = ease(seg(p, 0.52, 0.62));
+      set('truck', { opacity: 1 - up, transform: `scale(${lerp(1, 1.18, up)})` });
       // map: starts zoomed in under the rising camera, settles flat, then tilts like a navigation view
       const m = ease(seg(p, 0.52, 0.64)), tilt = ease(seg(p, 0.64, 0.84)), dive = ease(seg(p, 0.84, 0.93));
       set('map', {
@@ -61,7 +58,7 @@ export default function Login() {
       set('bar', { transform: `scaleX(${p})` });
       const li = ease(seg(p, 0.88, 0.96));
       set('login', { opacity: li, transform: `translateY(${lerp(40, 0, li)}px) scale(${lerp(0.98, 1, li)})`, pointerEvents: p > 0.92 ? 'auto' : 'none', visibility: li > 0.001 ? 'visible' : 'hidden' });
-      const ph = { intro: p < 0.62, final: p > 0.82, live: p > 0.92 };
+      const ph = { intro: p < 0.66, final: p > 0.82, live: p > 0.92 };
       const key = `${+ph.intro}${+ph.final}${+ph.live}`;
       if (key !== last) { last = key; setPhase(ph); }
     };
@@ -85,8 +82,8 @@ export default function Login() {
         {!reduced && (
           <>
             <div className="layer map-layer" ref={ref('map')}><SatMap /></div>
-            <div className="layer truck-layer night" ref={ref('truck')}>
-              {phase.intro && <Suspense fallback={<div className="night-boot" aria-hidden="true" />}><TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} interactive={false} intro={introRef} tagVis={NO_TAGS} night fov={30} camera={[8, 1, 5]} /></Suspense>}
+            <div className="layer truck-layer film-layer" ref={ref('truck')}>
+              {phase.intro && <Film progressRef={introRef} />}
             </div>
             <div className="layer sweep" ref={ref('sweep')} />
             {CAPTIONS.map(([, , h, s], i) => <div key={i} className="caption" ref={ref('cap' + i)}><span className="cap-k">{String(i + 1).padStart(2, '0')} / {String(CAPTIONS.length).padStart(2, '0')}</span><h2>{h}</h2>{s && <p>{s}</p>}</div>)}
@@ -97,7 +94,7 @@ export default function Login() {
           </>
         )}
         <header className="login-top story-top" ref={ref('top')}>
-          <a href="/login" className="brand"><span className="brand-mark" aria-hidden="true">❄</span> Frost<b>Guard</b></a>
+          <a href="/login" className="brand"><span className="brand-mark" aria-hidden="true">❄</span><span>Frost<b>Guard</b></span></a>
           <div className="story-actions">{!reduced && <button type="button" className="skip" onClick={skip}>Skip intro</button>}</div>
         </header>
         <div className="layer login-layer" ref={ref('login')} style={reduced ? { opacity: 1 } : { opacity: 0, visibility: 'hidden' }}>
@@ -131,6 +128,7 @@ function LoginBody({ final }) {
       if (res.ok && data.ok) {
         const go = () => window.location.assign(data.next || '/');
         if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { go(); return; }
+        try { sessionStorage.setItem('fg-arrive', '1'); } catch (err) { /* private mode */ }
         setLeaving(true); setTimeout(go, 700); return;
       }
       setError(data.message || 'Sign-in failed. Try again.');
@@ -146,9 +144,7 @@ function LoginBody({ final }) {
       {leaving && <div className="warp-out" aria-hidden="true"><span>❄</span></div>}
       <main className="login-grid">
         <section className="login-visual" aria-label="Truck preview">
-          {final && <Suspense fallback={<div className="truck-canvas skeleton" aria-hidden="true">Building truck…</div>}>
-            <TruckScene vid={SHOWCASE.vid} entry={SHOWCASE.entry} camera={[9.5, 2.6, 8.5]} fov={34} doorsOpen={false} interactive={false} night tagVis={NO_TAGS} />
-          </Suspense>}
+          <img className="login-hero" src="/static/app/intro/hero.webp" alt="FrostGuard refrigerated truck on a night highway" decoding="async" loading={final ? 'eager' : 'lazy'} />
         </section>
         <section className="login-card-wrap">
           <form className="card login-card" onSubmit={submit} noValidate>

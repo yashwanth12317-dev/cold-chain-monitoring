@@ -60,7 +60,7 @@ export default function SatMap({ compact = false }) {
           <defs><filter id="glow"><feGaussianBlur stdDeviation="5" /></filter></defs>
           {routes.map((d, i) => (
             <g key={i}>
-              <path d={d} fill="none" stroke="#2fd0ff" strokeWidth="12" opacity=".5" filter="url(#glow)" />
+              <path d={d} fill="none" stroke="#FFD21F" strokeWidth="12" opacity=".45" filter="url(#glow)" />
               <path d={d} fill="none" stroke="#fff" strokeWidth="3.2" strokeLinecap="round" strokeDasharray="10 12"><animate attributeName="stroke-dashoffset" from="0" to="-44" dur="1.8s" repeatCount="indefinite" /></path>
             </g>
           ))}
@@ -72,9 +72,9 @@ export default function SatMap({ compact = false }) {
             <g key={'t' + i}><circle r="9" fill="#18e08f" stroke="#fff" strokeWidth="3"><animateMotion dur={`${16 + i * 4}s`} repeatCount="indefinite" path={d} keyPoints={i % 2 ? '1;0' : '0;1'} keyTimes="0;1" calcMode="linear" /></circle></g>
           ))}
           <g transform={`translate(${FOCUS[0]} ${FOCUS[1]})`}>
-            <circle r="26" fill="#2fd0ff" opacity=".25"><animate attributeName="r" values="14;40;14" dur="2s" repeatCount="indefinite" /></circle>
-            <circle r="9" fill="#2fd0ff" stroke="#fff" strokeWidth="3.5" />
-            <rect x="16" y="-40" width="176" height="28" rx="9" fill="#0b1620" opacity=".92" /><text x="26" y="-21" fontSize="15" fontWeight="700" fill="#fff" fontFamily="JetBrains Mono,monospace">TN-38-CB-4721 · −19.6°C</text>
+            <circle r="26" fill="#FFD21F" opacity=".3"><animate attributeName="r" values="14;40;14" dur="2s" repeatCount="indefinite" /></circle>
+            <circle r="9" fill="#FFD21F" stroke="#111" strokeWidth="3.5" />
+            <rect x="16" y="-40" width="176" height="28" rx="9" fill="#111" opacity=".94" /><text x="26" y="-21" fontSize="15" fontWeight="700" fill="#FFD21F" fontFamily="JetBrains Mono,monospace">TN-38-CB-4721 · −19.6°C</text>
           </g>
         </svg>
       </div>

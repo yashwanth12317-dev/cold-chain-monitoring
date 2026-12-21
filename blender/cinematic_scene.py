@@ -150,11 +150,12 @@ def place_parts(rig):
     return wheels
 
 
-def build_body(rig):
+def build_body(rig, band=(0.01, 0.02, 0.05)):
     box_w = simple("FRP", (0.85, 0.86, 0.87), 0.05, 0.35, coat=0.4)
     m, nt, lk, b = nodes_mat("FRP_grime"); b.inputs["Coat Weight"].default_value = 0.3
     grime(m, nt, lk, b, (0.84, 0.85, 0.86), height=2.2, amount=0.55, rough=(0.28, 0.75)); box_w = m
     navy = simple("Navy", (0.01, 0.02, 0.05), 0.2, 0.3, coat=0.8)
+    bandm = simple("Band", band, 0.2, 0.3, coat=0.8)
     yellow = simple("Yellow", (0.95, 0.6, 0.0), 0.1, 0.3, coat=0.8)
     alu = simple("AluB", (0.7, 0.72, 0.74), 0.95, 0.25)
     blk = simple("Chassis", (0.015, 0.015, 0.017), 0.4, 0.55)
@@ -171,7 +172,7 @@ def build_body(rig):
             parts.append(cube((0.04, 0.025, 2.32), (x, s * 1.228, 2.43), box_w, 0.01))
     for s in (1, -1):
         # livery: navy band with a yellow pin-stripe, brand text, reflective tape
-        parts.append(cube((LB - 0.2, 0.015, 0.42), (0, s * 1.245, 1.62), navy, 0.004))
+        parts.append(cube((LB - 0.2, 0.015, 0.42), (0, s * 1.245, 1.62), bandm, 0.004))
         parts.append(cube((LB - 0.2, 0.015, 0.05), (0, s * 1.246, 1.87), yellow, 0.004))
         parts.append(text("FrostGuard", (0.35 * -s, s * 1.248, 2.62), 0.62, navy, s, 0.006))
         parts.append(text("COLD CHAIN  ·  −18 °C  ·  LIVE MONITORED", (0.35 * -s, s * 1.248, 2.18), 0.12, navy, s))
@@ -316,21 +317,66 @@ def setup_render(samples, res):
     sc.view_settings.exposure = 0.3
 
 
+def hash_str(v):
+    """Same FNV-1a hash as frontend/src/three/variant.js, so the box length matches the 3D view."""
+    h = 2166136261
+    for ch in v:
+        h ^= ord(ch)
+        h = (h * 16777619) & 0xFFFFFFFF
+    return h
+
+
+def srgb(hexc):
+    c = [int(hexc[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return tuple(x / 12.92 if x <= 0.04045 else ((x + 0.055) / 1.055) ** 2.4 for x in c)
+
+
+def studio(hdr):
+    """Bright studio for the fleet card pictures: transparent background, soft shadow on a catcher."""
+    sc = bpy.context.scene
+    sc.render.film_transparent = True
+    w = bpy.data.worlds.new("Studio"); sc.world = w; w.use_nodes = True
+    nt = w.node_tree; env = nt.nodes.new("ShaderNodeTexEnvironment"); env.image = bpy.data.images.load(hdr)
+    nt.links.new(env.outputs["Color"], nt.nodes["Background"].inputs["Color"]); nt.nodes["Background"].inputs["Strength"].default_value = 0.45
+    bpy.ops.mesh.primitive_plane_add(size=60); g = bpy.context.object; g.is_shadow_catcher = True
+    for loc, e, sz in (((6, -8, 9), 1100, 8), ((-8, -4, 6), 450, 6), ((2, 8, 7), 350, 6)):
+        bpy.ops.object.light_add(type="AREA", location=loc); L = bpy.context.object; L.data.energy = e; L.data.size = sz
+        L.rotation_euler = (Vector((0, 0, 1.5)) - L.location).to_track_quat("-Z", "Y").to_euler()
+
+
 def main():
     argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else sys.argv[1:]
     ap = argparse.ArgumentParser()
     ap.add_argument("--still"); ap.add_argument("--frames"); ap.add_argument("--shot", default="hero")
     ap.add_argument("--samples", type=int, default=64); ap.add_argument("--res", default="1920x1080")
     ap.add_argument("--start", type=int, default=1); ap.add_argument("--end", type=int, default=120)
+    ap.add_argument("--card", help="VEHICLE_ID:RRGGBB, renders one fleet card picture to --still")
     a = ap.parse_args(argv)
+    global LB, X0, REAR_AXLE, FRONT_AXLE
+    band = (0.01, 0.02, 0.05)
+    if a.card:
+        vid, col = a.card.split(":")
+        LB = [5.4, 6.0, 6.6][hash_str(vid) % 3]
+        X0 = LB / 2 + 0.25; REAR_AXLE, FRONT_AXLE = -LB / 2 + 1.25, X0 + 0.95
+        band = srgb(col)
     bpy.ops.wm.read_factory_settings(use_empty=True)
     rig = bpy.data.objects.new("TruckRig", None); bpy.context.collection.objects.link(rig)
     place_parts(rig)
     upgrade_imported()
-    build_body(rig)
+    build_body(rig, band)
+    setup_render(a.samples, a.res)
+    if a.card:
+        studio(os.path.join(HERE, "..", "frontend", "public", "hdr", "park.hdr"))
+        bpy.context.scene.view_settings.look = "AgX - Medium High Contrast"
+        bpy.context.scene.view_settings.exposure = -0.2
+        bpy.ops.object.camera_add(location=(8.6, -9.4, 2.6)); cam = bpy.context.object; bpy.context.scene.camera = cam
+        cam.data.sensor_fit = "VERTICAL"; cam.data.sensor_height = 24; cam.data.lens = 12 / math.tan(math.radians(15))
+        aim(cam, (1.3, 0, 1.6))
+        bpy.context.scene.render.filepath = os.path.abspath(a.still)
+        bpy.ops.render.render(write_still=True)
+        return
     headlights(rig)
     build_world()
-    setup_render(a.samples, a.res)
     bpy.ops.object.camera_add(); cam = bpy.context.object; bpy.context.scene.camera = cam
     cam.data.dof.use_dof = True; cam.data.dof.aperture_fstop = 2.8
     loc, tgt, lens = SHOTS[a.shot]

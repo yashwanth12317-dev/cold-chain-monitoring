@@ -43,6 +43,7 @@ export default function Console() {
   const [layer, setLayer] = useState('light');
   const [acking, setAcking] = useState(null);
   const [me, setMe] = useState('');
+  const [arrive] = useState(() => { try { const a = sessionStorage.getItem('fg-arrive'); sessionStorage.removeItem('fg-arrive'); return !!a; } catch (e) { return false; } });
   const [sheet, setSheet] = useState(false);     // phone bottom sheet: peek or expanded
   const [q, setQ] = useState('');
   useEffect(() => { fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((j) => setMe(j.name || '')).catch(() => {}); }, []);
@@ -72,7 +73,7 @@ export default function Console() {
   };
 
   return (
-    <div className={`console v-${view} ${sel ? 'has-sel' : ''}`}>
+    <div className={`console v-${view} ${sel ? 'has-sel' : ''} ${arrive ? 'arrive' : ''}`}>
       <header className="bar">
         <a className="logo" href="/" aria-label="FrostGuard home"><span className="flake" aria-hidden="true">❄</span><span>Frost<b>Guard</b></span></a>
         <nav className="seg" aria-label="Views">
