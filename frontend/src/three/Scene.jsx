@@ -158,7 +158,7 @@ export default function TruckScene({
   const pickedColor = picked ? { ok: '#12A36A', warn: '#C98100', crit: '#D92D3F', none: '#8497A8' }[picked.status] : '#12A36A';
 
   return (
-    <Canvas shadows flat={cinematic} dpr={[1, quality === 'low' ? 1.25 : 1.75]} camera={{ position: camera, fov, near: 0.1, far: 80 }}
+    <Canvas shadows flat={cinematic} dpr={[1, quality === 'low' ? 1.25 : 2]} camera={{ position: camera, fov, near: 0.1, far: 80 }}
       gl={{ antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: !!still }}
       onCreated={({ gl }) => { if (cinematic) { gl.outputColorSpace = THREE.SRGBColorSpace; return; } gl.toneMapping = THREE.ACESFilmicToneMapping; gl.toneMappingExposure = 0.95; gl.outputColorSpace = THREE.SRGBColorSpace; }}
       style={{ touchAction: 'none' }}>

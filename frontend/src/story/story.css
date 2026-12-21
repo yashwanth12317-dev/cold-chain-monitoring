@@ -85,3 +85,33 @@
 .login-layer .field:focus { background: #fff; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(10,132,255,.15); }
 .login-layer .btn-primary { min-height: 52px; border-radius: 999px; font-size: 16px; }
 .login-layer .login-visual { border: 0; border-radius: 28px; box-shadow: 0 40px 80px -30px rgba(0,0,0,.4); }
+
+/* ---------- film pass: Blender night-drive film, yellow on black ---------- */
+.story { height: 640vh; }
+.story-stage { background: #05070b; }
+.film-layer { opacity: 1; will-change: transform, opacity; transform-origin: 50% 55%; }
+.film { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: #05070b; }
+.map-layer { background: #05070b; }
+.sweep { z-index: 6; pointer-events: none; opacity: 0; background: linear-gradient(90deg, transparent 0%, #FFD21F 30%, #FFD21F 70%, transparent 100%); width: 60%; left: 20%; transform: translateX(-110%) skewX(-14deg); mix-blend-mode: normal; }
+.story-bar { background: rgba(255,210,31,.18); } .story-bar i { background: #FFD21F; }
+.cap-k { color: #111; background: #FFD21F; border-color: #FFD21F; font-weight: 700; }
+.caption h2 { text-wrap: balance; }
+.story-top .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; color: #fff !important; }
+.story-top .brand b { color: #FFD21F; font-weight: 800; }
+.brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: #FFD21F; color: #111; font-size: 18px; text-shadow: none; }
+.skip { background: rgba(0,0,0,.5) !important; border-color: rgba(255,210,31,.6) !important; color: #FFD21F !important; }
+.login-layer { background: rgba(5,7,11,.55); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); }
+.login-layer .login-card { border-radius: 26px; border-top: 8px solid #FFD21F; }
+.login-layer .login-card h1 { font-weight: 800; }
+.login-layer .field:focus { border-color: #111; box-shadow: 0 0 0 4px rgba(255,210,31,.55); }
+.login-layer .btn-primary { border-radius: 16px; font-weight: 800; }
+.login-links a { color: #111; font-weight: 600; }
+.login-layer .login-visual { background: #05070b; }
+.login-hero { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 55% 50%; display: block; }
+.warp-out { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; pointer-events: none; }
+.warp-out::before { content: ''; position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: #FFD21F; animation: warp .7s cubic-bezier(.7,0,.3,1) forwards; }
+.warp-out span { position: relative; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: #111; color: #FFD21F; font-size: 30px; opacity: 0; animation: warpLogo .7s ease forwards; }
+@keyframes warp { to { transform: scale(90); } }
+@keyframes warpLogo { 40% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: scale(1); } }
+@media (max-width: 900px) { .story { height: 560vh; } }
+.story-top .brand > span:not(.brand-mark) { color: #fff; }

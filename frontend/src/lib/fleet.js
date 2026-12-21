@@ -25,4 +25,4 @@ export function useFleet(ms = 3000) {
 export const levelOf = (v) => (v?.alert_level === 'Critical' ? 'crit' : v?.alert_level === 'Warning' ? 'warn' : 'ok');
 export const LEVEL_TEXT = { ok: 'Nominal', warn: 'Warning', crit: 'Critical' };
 export const fmtT = (t) => (Number.isFinite(+t) ? `${(+t).toFixed(1)}°` : '—');
-export const truckImg = (vid) => `/static/app/trucks/${vid}.png`;
+export const truckImg = (vid) => `/static/app/trucks/${vid}.webp`;
