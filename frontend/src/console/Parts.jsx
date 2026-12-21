@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { levelOf, LEVEL_TEXT, fmtT, truckImg } from '../lib/fleet.js';
+import { HoldButton, GlideTabs, Magnetic, Skel } from './motion.jsx';
 
 export function TruckImage({ vid, className = '' }) {
   const [ok, setOk] = useState(true);
@@ -55,7 +56,7 @@ export function TruckCard({ v, selected, onClick, big = false }) {
   );
 }
 
-export function AlertCard({ a, onAck, onOpen, busy, more = 0 }) {
+export function AlertCard({ a, onAck, onOpen, more = 0 }) {
   const lv = a.alert_level === 'Critical' ? 'crit' : 'warn';
   return (
     <article className={`acard ${lv}`}>
@@ -69,8 +70,8 @@ export function AlertCard({ a, onAck, onOpen, busy, more = 0 }) {
         <div><dt>Door</dt><dd>{a.door_status}</dd></div>
       </dl>
       <div className="acts">
-        <button type="button" className="pill" onClick={() => onOpen(a.vehicle_id)}>Locate</button>
-        <button type="button" className="pill go" onClick={() => onAck(a)} disabled={busy}>{busy ? 'Saving…' : 'Acknowledge'}</button>
+        <Magnetic strength={0.2}><button type="button" className="pill" onClick={() => onOpen(a.vehicle_id)}>Locate</button></Magnetic>
+        <HoldButton label={`Hold to acknowledge alert on ${a.vehicle_id}`} holding="Hold to confirm…" done="Acknowledged" onConfirm={() => onAck(a)}>Hold to acknowledge</HoldButton>
       </div>
     </article>
   );
@@ -100,7 +101,7 @@ export function HistoryChart({ vid }) {
     <div className="hist">
       <div className="hist-head">
         <span className="kicker">Temperature · last {mins >= 60 ? `${mins / 60} h` : `${mins} min`}</span>
-        <div className="seg sm" role="tablist">{[15, 60, 360].map((m) => <button key={m} role="tab" aria-selected={mins === m} className={mins === m ? 'on' : ''} onClick={() => setMins(m)}>{m >= 60 ? `${m / 60}H` : `${m}M`}</button>)}</div>
+        <GlideTabs id={`hist-${vid}`} className="sm" label="History range" items={[15, 60, 360].map((m) => [m, m >= 60 ? `${m / 60}H` : `${m}M`])} value={mins} onChange={(m) => { setPts(null); setMins(m); }} />
       </div>
       {geo ? (
         <svg viewBox={`0 0 ${W} ${H}`} className="hist-svg" role="img" aria-label="Zone temperature history">
@@ -108,7 +109,7 @@ export function HistoryChart({ vid }) {
           <text x={W - P} y={geo.lim - 4} textAnchor="end" className="limt">−18° LIMIT</text>
           <path d={geo.rear} className="l rear" /><path d={geo.mid} className="l mid" /><path d={geo.front} className="l front" />
         </svg>
-      ) : <div className="hist-empty">{pts ? 'Not enough data yet' : 'Loading…'}</div>}
+      ) : pts ? <div className="hist-empty">Not enough data yet</div> : <Skel className="hist-skel" />}
       <div className="hist-leg"><span><i className="rear" />Rear</span><span><i className="mid" />Middle</span><span><i className="front" />Front</span>{geo && <span className="mono t">{geo.first} → {geo.last}</span>}</div>
     </div>
   );
