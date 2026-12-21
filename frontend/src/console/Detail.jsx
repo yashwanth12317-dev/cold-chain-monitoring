@@ -1,25 +1,26 @@
 import { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
+import { ProgressButton, Magnetic, creep, EASE_OUT } from './motion.jsx';
 import { Status, TruckImage, Zones, HistoryChart } from './Parts.jsx';
 import { fmtT } from '../lib/fleet.js';
 
 const inr = (n) => (Number.isFinite(+n) ? '₹' + Math.round(+n).toLocaleString('en-IN') : '—');
 
-export default function Detail({ v, onClose }) {
+export default function Detail({ v, onClose, onLocate }) {
   const [ai, setAi] = useState(null);
-  const [busy, setBusy] = useState(false);
   useEffect(() => { setAi(null); }, [v?.vehicle_id]);
   useEffect(() => {
     const k = (e) => { if (e.key === 'Escape') onClose(); };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [onClose]);
   if (!v) return null;
-  const diagnose = async () => {
-    setBusy(true);
+  const diagnose = async (setPct) => {
+    const stop = creep(setPct, 5000);
     try {
       const r = await fetch('/api/ai/diagnose', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vehicle_id: v.vehicle_id }) });
+      if (!r.ok) throw new Error('advisory failed');
       const j = await r.json(); setAi(j.advisory || 'No advisory returned.');
-    } catch (e) { setAi('Could not reach the advisory service.'); }
-    setBusy(false);
+    } finally { stop(); }
   };
   const specs = [
     ['Product', v.product], ['Load', `${(v.cargo_load_kg || 0).toLocaleString('en-IN')} kg`], ['Cargo value', inr(v.cargo_val_inr)],
@@ -27,10 +28,10 @@ export default function Detail({ v, onClose }) {
     ['Speed', `${Math.round(v.speed_kmh)} km/h`], ['ETA', v.eta], ['Data', v.data_source === 'simulated' ? 'Simulated' : 'ESP32 live'],
   ];
   return (
-    <aside className="detail" aria-label={`${v.vehicle_id} details`}>
+    <motion.aside className="detail" aria-label={`${v.vehicle_id} details`} initial={{ opacity: 0, x: 40 }} animate={{ opacity: 1, x: 0 }} exit={{ opacity: 0, x: 40, transition: { duration: 0.2, ease: 'easeIn' } }} transition={{ duration: 0.32, ease: EASE_OUT }}>
       <div className="d-head">
         <div><span className="kicker">{v.status_label}</span><h2>{v.name}</h2><span className="plate lg">{v.vehicle_id}</span></div>
-        <button className="x" onClick={onClose} aria-label="Close details">×</button>
+        <Magnetic strength={0.3}><button className="x" onClick={onClose} aria-label="Close details">×</button></Magnetic>
       </div>
       <div className="d-hero"><TruckImage vid={v.vehicle_id} className="hero" /><Status v={v} /></div>
       <div className="d-big">
@@ -41,13 +42,14 @@ export default function Detail({ v, onClose }) {
       <Zones v={v} labels />
       <div className="d-actions">
         <a className="pill go" href={`/explorer?v=${encodeURIComponent(v.vehicle_id)}`}>Enter truck in 3D</a>
-        <button className="pill" onClick={diagnose} disabled={busy}>{busy ? 'Analysing…' : 'AI diagnosis'}</button>
+        <ProgressButton className="pill" done="Ready" run={diagnose}>AI diagnosis</ProgressButton>
+        <button className="pill" onClick={onLocate}>Show on map</button>
         {v.driver_phone && <a className="pill" href={`tel:${v.driver_phone.replace(/\s/g, '')}`}>Call {v.driver.split(' ').slice(-1)[0]}</a>}
       </div>
-      {ai && <div className="ai"><span className="kicker">AI advisory</span>{ai.split('\n').map((l, i) => <p key={i}>{l}</p>)}</div>}
+      {ai && <motion.div className="ai" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: EASE_OUT }}><span className="kicker">AI advisory</span>{ai.split('\n').map((l, i) => <p key={i}>{l}</p>)}</motion.div>}
       <HistoryChart vid={v.vehicle_id} />
       <dl className="specs">{specs.map(([k, val]) => <div key={k}><dt>{k}</dt><dd>{val}</dd></div>)}</dl>
       <div className="d-route"><span className="kicker">Route</span><p>{v.route_name}</p><span className="kicker">Driver</span><p>{v.driver} · <span className="mono">{v.driver_phone}</span></p></div>
-    </aside>
+    </motion.aside>
   );
 }

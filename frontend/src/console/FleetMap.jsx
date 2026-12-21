@@ -21,14 +21,16 @@ function pinHtml(v, selected) {
   </div>`;
 }
 
-export default function FleetMap({ fleet, hubs, selected, onSelect, geoKey, layer = 'light', padding = [0, 0, 0, 0] }) {
+export default function FleetMap({ fleet, hubs, selected, onSelect, onBackground, geoKey, layer = 'light', padding = [96, 40, 40, 40] }) {
   const el = useRef(null), map = useRef(null), tiles = useRef(null), marks = useRef({}), routes = useRef({}), fitted = useRef(false);
   const sel = useRef(selected); sel.current = selected;
+  const cb = useRef({}); cb.current = { onSelect, onBackground };
 
   useEffect(() => {
     const m = L.map(el.current, { zoomControl: false, attributionControl: true, preferCanvas: false, zoomSnap: 0.25, worldCopyJump: false });
     m.setView([11.0, 77.7], 8);
     L.control.zoom({ position: 'bottomright' }).addTo(m);
+    m.on('click', () => cb.current.onBackground?.());
     let zt; m.on('zoomstart movestart', () => { clearTimeout(zt); el.current?.classList.add('fm-zooming'); });
     m.on('zoomend moveend', () => { clearTimeout(zt); zt = setTimeout(() => el.current?.classList.remove('fm-zooming'), 80); });
     map.current = m;
@@ -72,7 +74,7 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, geoKey, laye
       const icon = L.divIcon({ className: 'fm-icon', html: pinHtml(v, isSel), iconSize: [0, 0] });
       if (!mk) {
         mk = L.marker(ll, { icon, riseOnHover: true, keyboard: true, title: `${id} ${v.name}` }).addTo(m);
-        mk.on('click', () => onSelect(id));
+        mk.on('click', (e) => { L.DomEvent.stopPropagation(e); cb.current.onSelect?.(id, e.containerPoint && { x: e.containerPoint.x, y: e.containerPoint.y }); });
         marks.current[id] = mk;
       } else {
         mk.setLatLng(ll); mk.setIcon(icon);
@@ -83,7 +85,7 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, geoKey, laye
       fitted.current = true;
       const b = L.latLngBounds(ids.map((id) => [fleet[id].gps_lat, fleet[id].gps_lng]));
       Object.values(hubs || {}).forEach((h) => b.extend([h.lat, h.lng]));
-      const pad = window.innerWidth < 900 ? [150, 20, Math.round(window.innerHeight * 0.46) + 20, 20] : padding;
+      const pad = window.innerWidth < 900 ? [150, 24, 60, 24] : padding;
       m.fitBounds(b, { paddingTopLeft: [pad[3], pad[0]], paddingBottomRight: [pad[1], pad[2]], maxZoom: 9 });
     }
   }, [fleet, selected, hubs]); // eslint-disable-line react-hooks/exhaustive-deps

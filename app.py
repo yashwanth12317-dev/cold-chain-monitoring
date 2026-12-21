@@ -930,6 +930,14 @@ def ack_alert():
                 return jsonify({"status": "acknowledged", "alert": a})
         return jsonify({"status": "not_found"}), 404
 
+@app.route('/api/alerts/history/clear', methods=['POST'])
+def clear_alert_history():
+    """Delete the resolved-alerts log (hold-to-delete on the Alerts page)."""
+    with state_lock:
+        n = len(AUDIT_LOG)
+        AUDIT_LOG.clear()
+    return jsonify({"status": "cleared", "removed": n})
+
 @app.route('/manifest.json')
 def serve_manifest():
     response = send_from_directory('static', 'manifest.json', mimetype='application/manifest+json')
