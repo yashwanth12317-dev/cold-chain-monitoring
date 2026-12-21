@@ -40,7 +40,7 @@ export default function Detail({ v, onClose }) {
       </div>
       <Zones v={v} labels />
       <div className="d-actions">
-        <a className="pill dark" href={`/explorer?v=${encodeURIComponent(v.vehicle_id)}`}>Enter truck in 3D</a>
+        <a className="pill go" href={`/explorer?v=${encodeURIComponent(v.vehicle_id)}`}>Enter truck in 3D</a>
         <button className="pill" onClick={diagnose} disabled={busy}>{busy ? 'Analysing…' : 'AI diagnosis'}</button>
         {v.driver_phone && <a className="pill" href={`tel:${v.driver_phone.replace(/\s/g, '')}`}>Call {v.driver.split(' ').slice(-1)[0]}</a>}
       </div>

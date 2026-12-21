@@ -70,7 +70,7 @@ export function AlertCard({ a, onAck, onOpen, busy, more = 0 }) {
       </dl>
       <div className="acts">
         <button type="button" className="pill" onClick={() => onOpen(a.vehicle_id)}>Locate</button>
-        <button type="button" className="pill dark" onClick={() => onAck(a)} disabled={busy}>{busy ? 'Saving…' : 'Acknowledge'}</button>
+        <button type="button" className="pill go" onClick={() => onAck(a)} disabled={busy}>{busy ? 'Saving…' : 'Acknowledge'}</button>
       </div>
     </article>
   );

@@ -97,3 +97,16 @@
 .rd-temp { font-family: var(--display); letter-spacing: -.04em; }
 .xp-menu-btn { border-radius: 999px; border: 0; background: var(--ink); color: #fff; }
 @media (max-width: 860px) { .xp-stage { margin: 10px; } }
+
+/* ---------- ride-hailing pass: Explorer ---------- */
+.xp-top { background: var(--ink); border: 0; color: #fff; }
+.xp-back { color: var(--brand); } .xp-title span { color: rgba(255,255,255,.6); }
+.xp-menu-btn { background: var(--brand); color: var(--ink); }
+.xp-card { border-radius: 18px; }
+.xp-card.on { background: var(--ink); color: #fff; box-shadow: 0 0 0 3px var(--brand), 0 12px 30px -12px rgba(0,0,0,.5); }
+.xp-card.on .xp-card-main b { color: var(--brand); }
+.xp-stage { background: linear-gradient(180deg, #FBFAF6 0%, #E7E5DD 100%); }
+.chip { min-height: 44px; border-radius: 14px; font-weight: 700; }
+.chip.on { background: var(--brand); color: var(--ink); }
+.pad-btn:active { background: var(--brand); color: var(--ink); }
+.xp-readout { border-top: 6px solid var(--brand); }
