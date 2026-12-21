@@ -1,5 +1,5 @@
 // FrostGuard Cold Chain Service Worker (Command Centre)
-const CACHE_NAME = 'frostguard-command-v4';
+const CACHE_NAME = 'frostguard-command-v5';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/static/manifest.json',
@@ -66,8 +66,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // The app's own CSS/JS: network-first so a redeploy shows up immediately
-  if (url.origin === self.location.origin && /^\/static\/(css|js)\//.test(url.pathname)) {
+  // The app's own CSS/JS and the React app (truck pictures, 3D model, intro film): network-first so a redeploy shows up immediately
+  if (url.origin === self.location.origin && /^\/static\/(css|js|app)\//.test(url.pathname)) {
     event.respondWith(
       fetch(req)
         .then((response) => {

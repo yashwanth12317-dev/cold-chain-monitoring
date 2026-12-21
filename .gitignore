@@ -24,3 +24,6 @@ Thumbs.db
 # Local note of the dashboard login (never commit)
 dashboard-login.txt
 frontend/node_modules/
+
+# Nano Banana work files (scripts/nanobanana_intro.py)
+build/
