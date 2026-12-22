@@ -150,8 +150,8 @@ function LoginBody({ final }) {
         </section>
         <section className="login-card-wrap">
           <form className="card login-card" onSubmit={submit} noValidate>
-            <h1>Sign in</h1>
-            <p className="muted">Open your fleet command centre.</p>
+            <h1>Sign in to FrostGuard</h1>
+            <p className="muted">Live GPS and temperature monitoring for refrigerated trucks.</p>
             {error && <div role="alert" className="login-error">{error}</div>}
             <label htmlFor="login-id">Login ID</label>
             <input id="login-id" name="username" autoComplete="username" value={id}
