@@ -64,3 +64,10 @@ Send live sensor data directly to `POST http://127.0.0.1:5050/api/telemetry` wit
   "speed_kmh": 0.0
 }
 ```
+
+---
+
+## 5. Warehouse section
+
+* Opens at `/warehouse` (one page per warehouse, for example `/warehouse/salem`) in its own browser tab. Same login as the trucks.
+* Room readings are **sample data** made in `warehouse.py`; there are no warehouse sensors yet. The arriving and departing trucks come from the same live fleet as the truck dashboard.

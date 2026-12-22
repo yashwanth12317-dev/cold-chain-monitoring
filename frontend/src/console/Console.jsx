@@ -84,6 +84,7 @@ export default function Console() {
   const [me, setMe] = useState('');
   const [arrive] = useState(() => { try { const a = sessionStorage.getItem('fg-arrive'); sessionStorage.removeItem('fg-arrive'); return !!a; } catch (e) { return false; } });
   const [q, setQ] = useState('');
+  useEffect(() => { window.name = 'frostguard-trucks'; }, []); // lets the warehouse page's link reuse this tab
   useEffect(() => { fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((j) => setMe(j.name || '')).catch(() => {}); }, []);
   useEffect(() => { history.replaceState(null, '', view === 'live' ? location.pathname : `#${view}`); }, [view]);
   useEffect(() => { if (view === 'live') setSel(null); else setPin(null); }, [view]);
@@ -134,6 +135,10 @@ export default function Console() {
           <div className="bar-r">
             <span className={`live ${error ? 'off' : ''}`}><i />{error ? 'Reconnecting' : 'Live'}</span>
             <Clock />
+            {/* the warehouse division is its own page and keeps its own browser tab */}
+            <a className="to-wh" href="/warehouse" target="frostguard-warehouse" aria-label="Open warehouses in a new tab" title="Open warehouses in a new tab">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d="M3 21V9l9-5 9 5v12M7 21v-8h10v8M7 17h10" /></svg><span>Warehouses</span>
+            </a>
             <Profile name={me} />
           </div>
         </header>
