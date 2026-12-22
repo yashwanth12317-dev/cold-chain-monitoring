@@ -1,0 +1,40 @@
+-- FrostGuard: readings that a device (the ESP32 in a truck) writes straight to Supabase.
+-- Run once in Supabase -> SQL Editor, after supabase_app_records.sql. Safe to re-run.
+--
+-- The key inside the device is public, so it may only ADD a reading here. It cannot read, change or
+-- delete any, and it cannot choose the time: Supabase stamps that. The website reads new rows
+-- through sensor_readings_new(), which needs APP_STORE_SECRET (see supabase_app_records.sql).
+
+CREATE TABLE IF NOT EXISTS public.sensor_readings (
+    id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    sensor_id TEXT NOT NULL CHECK (sensor_id ~ '^[A-Za-z0-9][A-Za-z0-9_.:-]{1,39}$'),   -- as in entries.SENSOR
+    temperature NUMERIC NOT NULL CHECK (temperature BETWEEN -100 AND 150),               -- Celsius
+    gps_lat NUMERIC CHECK (gps_lat BETWEEN -90 AND 90),
+    gps_lng NUMERIC CHECK (gps_lng BETWEEN -180 AND 180),
+    speed_kmh NUMERIC CHECK (speed_kmh BETWEEN 0 AND 500),
+    recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_sensor_readings_time ON public.sensor_readings (recorded_at DESC);
+
+ALTER TABLE public.sensor_readings ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.sensor_readings FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON SEQUENCE public.sensor_readings_id_seq FROM PUBLIC, anon, authenticated;
+GRANT INSERT (sensor_id, temperature, gps_lat, gps_lng, speed_kmh) ON public.sensor_readings TO anon;
+DROP POLICY IF EXISTS "device adds readings" ON public.sensor_readings;
+CREATE POLICY "device adds readings" ON public.sensor_readings FOR INSERT TO anon WITH CHECK (true);
+
+-- Readings after p_after that are at most p_max_age_sec old, oldest first.
+CREATE OR REPLACE FUNCTION public.sensor_readings_new(p_secret TEXT, p_after BIGINT, p_max_age_sec INT)
+RETURNS TABLE (id BIGINT, sensor_id TEXT, temperature NUMERIC, gps_lat NUMERIC, gps_lng NUMERIC, speed_kmh NUMERIC, age_sec NUMERIC)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+    PERFORM private.check_app_secret(p_secret);
+    RETURN QUERY
+        SELECT r.id, r.sensor_id, r.temperature, r.gps_lat, r.gps_lng, r.speed_kmh,
+               EXTRACT(EPOCH FROM pg_catalog.now() - r.recorded_at)
+        FROM public.sensor_readings r
+        WHERE r.recorded_at > pg_catalog.now() - pg_catalog.make_interval(secs => p_max_age_sec) AND r.id > p_after
+        ORDER BY r.id LIMIT 500;
+END $$;
+REVOKE ALL ON FUNCTION public.sensor_readings_new(TEXT, BIGINT, INT) FROM PUBLIC, authenticated;
+GRANT EXECUTE ON FUNCTION public.sensor_readings_new(TEXT, BIGINT, INT) TO anon;

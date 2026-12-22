@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from werkzeug.security import generate_password_hash
@@ -131,6 +132,21 @@ class EntriesTest(unittest.TestCase):
         self.assertLessEqual(len(site.ENTRIES.heard), entries.MAX_HEARD + 9)
         for vid in ("TN-99-ZZ-1234", "TN-99-ZZ-2"):
             self.owner.delete(f"/api/trucks/{vid}")
+
+    def test_readings_written_straight_to_supabase_reach_the_chosen_truck(self):
+        rows = [{"id": 7, "sensor_id": "fg-direct", "temperature": -19.5, "gps_lat": 11.341, "gps_lng": 77.7172, "speed_kmh": 40, "age_sec": 4}]
+        with mock.patch.object(site.store, "new_readings", return_value=rows) as new:
+            self.assertEqual(site.pull_readings(3), 7)
+            new.assert_called_with(3, site.SENSOR_TIMEOUT_SEC)
+            self.assertIn("FG-DIRECT", [s["id"] for s in self.owner.get("/api/sensors").json["sensors"]])   # can be picked for a truck
+            self.owner.post("/api/trucks", json={**TRUCK, "sensor_id": "FG-DIRECT"})
+            site.pull_readings(3)
+            v = self.truck("TN-99-ZZ-1234")
+            self.assertEqual((v["temp_mid"], v["gps_lat"], v["speed_kmh"], v["data_source"]), (-19.5, 11.341, 40, "sensor"))
+            self.assertAlmostEqual(site.time.time() - v["sensor_last_seen"], 4, delta=1)
+            new.return_value = []
+            self.assertEqual(site.pull_readings(7), 7)
+        self.owner.delete("/api/trucks/TN-99-ZZ-1234")
 
     def test_trucks_saved_before_trips_existed_keep_everything(self):
         old = {k: v for k, v in {**TRIP, "name": "Old Truck", "route_color": "#3b82f6", "cargo_load_kg": 1200}.items() if k != "vehicle_id"}
