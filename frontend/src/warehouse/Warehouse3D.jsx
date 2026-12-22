@@ -40,6 +40,7 @@ function Box({ s, p, color, r = 0.6, m = 0, ...rest }) {
 function Boxes({ size, items, rough = 0.8, metal = 0 }) {
   const ref = useRef();
   useLayoutEffect(() => {
+    if (!ref.current) return; // an empty room draws no boxes
     const m = new THREE.Matrix4(), c = new THREE.Color();
     items.forEach((it, i) => { ref.current.setMatrixAt(i, m.makeTranslation(...it.p)); ref.current.setColorAt(i, c.set(it.color)); });
     ref.current.instanceMatrix.needsUpdate = true;

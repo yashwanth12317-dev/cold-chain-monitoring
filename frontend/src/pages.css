@@ -110,3 +110,6 @@
 .chip.on { background: var(--brand); color: var(--ink); }
 .pad-btn:active { background: var(--brand); color: var(--ink); }
 .xp-readout { border-top: 6px solid var(--brand); }
+
+.linkish { padding: 6px 0; border: 0; background: none; color: #111; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.login-hint { margin: 4px 0 0; font-size: 13px; color: #5E5E63; } .login-hint.bad { color: var(--red-text); font-weight: 600; }

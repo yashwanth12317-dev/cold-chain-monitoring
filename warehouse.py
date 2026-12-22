@@ -1,6 +1,7 @@
 """FrostGuard Warehouse: the cold-storage division, served at /warehouse.
 
-Each hub in KONGU_HUBS is one warehouse with three to five temperature-controlled rooms.
+Each hub in KONGU_HUBS is one warehouse with its own temperature-controlled rooms. People can add and
+edit warehouses in the browser; entries.py puts those on top of the ones below.
 
 SAMPLE DATA: there are no warehouse sensors yet. Room readings are a pure function of the
 clock, so the live value and the history chart always agree, survive a restart and need no
@@ -120,27 +121,28 @@ def room_level(kind, temp):
     return ("ok" if off == 0 else "warn" if off <= WARN_MARGIN else "crit"), off
 
 
-def _near(point, hub):
+def is_near(point, hub):
     return abs(point[0] - hub["lat"]) < HUB_MATCH_DEG and abs(point[1] - hub["lng"]) < HUB_MATCH_DEG
 
 
-def trucks_for(hub, fleet):
-    """Trucks whose route ends (incoming) or starts (outgoing) at this hub."""
+def trucks_for(wid, fleet):
+    """Trucks whose route ends (incoming) or starts (outgoing) at this warehouse."""
     incoming, outgoing = [], []
     for v in fleet:
         entry = {k: v.get(k) for k in ("vehicle_id", "name", "product", "eta", "temp_avg", "alert_level",
                                        "progress", "status_label", "route_color",
-                                       "temp_front", "temp_mid", "temp_rear")}
-        if _near(v["waypoints"][-1], hub):
+                                       "temp_front", "temp_mid", "temp_rear", "driver", "driver_phone",
+                                       "cargo_load_kg", "cargo_val_inr", "route_name", "from_hub", "to_hub")}
+        if v["to_hub"] == wid:
             incoming.append(entry)
-        elif _near(v["waypoints"][0], hub):
+        elif v["from_hub"] == wid:
             outgoing.append(entry)
     return {"incoming": incoming, "outgoing": outgoing}
 
 
-def warehouse_state(wid, hub, fleet, t):
+def warehouse_state(wid, hub, room_defs, fleet, t):
     rooms = []
-    for r in WAREHOUSE_ROOMS[wid]:
+    for r in room_defs:
         kind = ROOM_KINDS[r["kind"]]
         now = reading(wid, r, t)
         level, off = room_level(r["kind"], now["temp"])
@@ -148,11 +150,11 @@ def warehouse_state(wid, hub, fleet, t):
                       "min": kind["min"], "max": kind["max"], "level": level, "off_by": off, **now})
     levels = [r["level"] for r in rooms]
     return {
-        "id": wid, "name": hub["name"], "city": hub["city"], "rooms": rooms,
+        "id": wid, "name": hub["name"], "city": hub["city"], "lat": hub["lat"], "lng": hub["lng"], "rooms": rooms,
         "level": "crit" if "crit" in levels else "warn" if "warn" in levels else "ok",
         "pallets_used": sum(r["pallets_used"] for r in rooms),
         "pallets_capacity": sum(r["pallets_capacity"] for r in rooms),
-        "trucks": trucks_for(hub, fleet),
+        "trucks": trucks_for(wid, fleet),
     }
 
 
@@ -164,7 +166,8 @@ def create_blueprint(hubs, get_fleet):
     def state():
         fleet, t = get_fleet(), time.time()
         return jsonify({"server_time": t, "sample_data": True,
-                        "warehouses": [warehouse_state(wid, hubs[wid], fleet, t) for wid in WAREHOUSE_ROOMS]})
+                        "warehouses": [warehouse_state(wid, hubs[wid], rooms, fleet, t)
+                                       for wid, rooms in list(WAREHOUSE_ROOMS.items()) if wid in hubs]})
 
     @bp.route("/api/warehouse/history")
     def history():

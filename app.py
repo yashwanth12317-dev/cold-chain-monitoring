@@ -4,7 +4,6 @@ import time
 import math
 import random
 import threading
-import hmac
 import secrets
 from datetime import datetime, timedelta
 import requests
@@ -12,7 +11,6 @@ import pandas as pd
 import numpy as np
 from flask import Flask, request, jsonify, render_template, send_file, send_from_directory, session, redirect, url_for
 from flask_cors import CORS
-from werkzeug.security import check_password_hash
 
 app = Flask(__name__, template_folder='templates', static_folder='static')
 app.config['TEMPLATES_AUTO_RELOAD'] = True
@@ -62,7 +60,7 @@ SESSION_VERSION = 2
 # Paths reachable without logging in. /api/telemetry stays open so ESP32/Arduino
 # sensors can keep posting readings.
 PUBLIC_PATHS = {"/login", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico",
-                "/robots.txt", "/sitemap.xml"}
+                "/robots.txt", "/sitemap.xml", "/signup", "/api/signup"}
 SITE_URL = "https://frostguard.onrender.com"  # keep in step with frontend/index.html
 PUBLIC_PREFIXES = ("/static/icons/", "/static/app/")  # built React assets hold no data
 
@@ -72,7 +70,10 @@ _login_fails = {}  # ip -> [fail_count, locked_until]
 _login_lock = threading.Lock()
 
 from supabase_db import db
+import accounts
+import entries
 import warehouse
+from store import StoreError, store
 
 # ---------------------------------------------------------------------------
 # KONGU REGION, TAMIL NADU COLD CHAIN HUBS & ACCURATE HIGHWAY ROAD WAYPOINTS
@@ -381,36 +382,50 @@ def get_route_position(waypoints, progress):
     lng = p1[1] + frac * (p2[1] - p1[1])
     return round(lat, 5), round(lng, 5)
 
-# Seed historical time series for each vehicle (30 historical points)
-now_ts = datetime.now()
-with state_lock:
-    for vid, v in FLEET_LORRIES.items():
-        lat, lng = get_route_position(v["waypoints"], v["progress"])
-        v["gps_lat"] = lat
-        v["gps_lng"] = lng
-        v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
-        v["temp_avg"] = round((v["temp_front"] + v["temp_mid"] + v["temp_rear"]) / 3.0, 2)
-        v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
+def seed_vehicle(v):
+    """Fill in the derived values and 30 past readings for one lorry (call with state_lock held)."""
+    now_ts = datetime.now()
+    v["gps_lat"], v["gps_lng"] = get_route_position(v["waypoints"], v["progress"])
+    v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
+    v["temp_avg"] = round((v["temp_front"] + v["temp_mid"] + v["temp_rear"]) / 3.0, 2)
+    v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
+    history = []
+    for i in range(30, 0, -1):
+        jitter = (random.random() - 0.5) * 0.2
+        tf = round(v["temp_front"] + jitter, 1)
+        tm = round(v["temp_mid"] + jitter, 1)
+        tr = round(v["temp_rear"] + jitter * 1.5, 1)
+        t_avg = round((tf + tm + tr) / 3.0, 1)
+        history.append({
+            "timestamp": (now_ts - timedelta(seconds=i * 2)).strftime("%H:%M:%S"),
+            "temp_front": tf,
+            "temp_mid": tm,
+            "temp_rear": tr,
+            "temp_avg": t_avg,
+            "deviation": round(t_avg - (-18.0), 1),
+            "gradient": round(tr - tf, 1),
+            "humidity": round(v["humidity"] + (random.random() - 0.5) * 1.0, 1),
+            "door_status": v["door_status"],
+            "battery": round(v["battery_percent"], 1)
+        })
+    VEHICLE_HISTORY[v["vehicle_id"]] = history
 
-        for i in range(30, 0, -1):
-            hist_ts = (now_ts - pd.Timedelta(seconds=i * 2)).strftime("%H:%M:%S")
-            jitter = (random.random() - 0.5) * 0.2
-            tf = round(v["temp_front"] + jitter, 1)
-            tm = round(v["temp_mid"] + jitter, 1)
-            tr = round(v["temp_rear"] + jitter * 1.5, 1)
-            t_avg = round((tf + tm + tr) / 3.0, 1)
-            VEHICLE_HISTORY[vid].append({
-                "timestamp": hist_ts,
-                "temp_front": tf,
-                "temp_mid": tm,
-                "temp_rear": tr,
-                "temp_avg": t_avg,
-                "deviation": round(t_avg - (-18.0), 1),
-                "gradient": round(tr - tf, 1),
-                "humidity": round(v["humidity"] + (random.random() - 0.5) * 1.0, 1),
-                "door_status": v["door_status"],
-                "battery": round(v["battery_percent"], 1)
-            })
+with state_lock:
+    for _v in FLEET_LORRIES.values():
+        seed_vehicle(_v)
+
+def _add_vehicle(vid, v):
+    seed_vehicle(v)
+    FLEET_LORRIES[vid] = v
+
+def _drop_vehicle(vid):
+    FLEET_LORRIES.pop(vid, None)
+    VEHICLE_HISTORY.pop(vid, None)
+    ACTIVE_ALERTS[:] = [a for a in ACTIVE_ALERTS if a["vehicle_id"] != vid]
+
+# Trucks and warehouses that people added or changed in the browser
+ENTRIES = entries.Entries(FLEET_LORRIES, KONGU_HUBS, state_lock, _add_vehicle, _drop_vehicle)
+store.load(ENTRIES.apply_all)
 
 # Seconds a lorry stays on real sensor data after its last /api/telemetry post;
 # after that it falls back to the simulation (e.g. if the Arduino loses Wi-Fi).
@@ -553,7 +568,8 @@ def _client_ip():
 def _session_valid():
     return (bool(session.get("user"))
             and session.get("v") == SESSION_VERSION
-            and time.time() - session.get("login_at", 0) < SESSION_MAX_AGE_SEC)
+            and time.time() - session.get("login_at", 0) < SESSION_MAX_AGE_SEC
+            and accounts.session_allowed(DASHBOARD_USERNAME))
 
 def _safe_next(target):
     # Only allow redirects back into this site (blocks //evil.com and https://…)
@@ -608,6 +624,30 @@ def warehouse_page(wid=None):
         return redirect(url_for("warehouse_page"))
     return send_file(SPA_INDEX)
 
+app.register_blueprint(accounts.create_blueprint(DASHBOARD_USERNAME, _client_ip))
+app.register_blueprint(entries.create_blueprint(ENTRIES, lambda: accounts.is_owner(DASHBOARD_USERNAME)))
+
+@app.errorhandler(entries.EntryError)
+def entry_error(e):
+    return jsonify({"ok": False, "message": e.message, "field": e.field}), e.status
+
+@app.errorhandler(StoreError)
+def store_error(e):
+    return jsonify({"ok": False, "message": str(e)}), 503
+
+@app.route('/signup')
+def signup_page():
+    if _session_valid() or not _spa_ready():
+        return redirect(url_for("index"))
+    return send_file(SPA_INDEX)
+
+@app.route('/people')
+def people_page():
+    """The owner approves and removes accounts here (React build)."""
+    if not _spa_ready() or not accounts.is_owner(DASHBOARD_USERNAME):
+        return redirect(url_for("index"))
+    return send_file(SPA_INDEX)
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     next_url = _safe_next(request.values.get("next"))
@@ -643,19 +683,24 @@ def login():
             error = f"Too many attempts. Try again in {int(locked_until - now) // 60 + 1} min."
             status = 429
         else:
-            user_ok = hmac.compare_digest(username.lower(), DASHBOARD_USERNAME.lower())
-            pass_ok = check_password_hash(DASHBOARD_PASSWORD_HASH, password)
-            if user_ok and pass_ok:
+            user, problem = accounts.verify(username, password, DASHBOARD_USERNAME, DASHBOARD_PASSWORD_HASH)
+            if user:
                 with _login_lock:
                     _login_fails.pop(ip, None)
                 session.clear()
-                session["user"] = DASHBOARD_USERNAME
+                accounts.start_session(user)
                 session["v"] = SESSION_VERSION
                 session["login_at"] = time.time()
                 session.permanent = False  # cookie is deleted when the browser closes
                 if as_json:
                     return jsonify({"ok": True, "next": next_url})
                 return redirect(next_url)
+            if problem == "waiting":  # the password was right, so this is not a failed guess
+                message = "Your account is waiting for the owner's approval."
+                if as_json:
+                    return jsonify({"ok": False, "message": message}), 403
+                return render_template("login.html", error=message, info=None, username=username, next_url=next_url,
+                                       configured=configured, fleet_count=len(FLEET_LORRIES)), 403
             fails += 1
             locked_until = now + LOGIN_LOCK_SEC if fails >= LOGIN_MAX_FAILS else 0
             with _login_lock:
@@ -678,8 +723,7 @@ def logout():
 
 @app.route('/api/me')
 def api_me():
-    user = session.get("user", "")
-    return jsonify({"name": user.capitalize(), "role": "Fleet Administrator"})
+    return jsonify(accounts.me(DASHBOARD_USERNAME))
 
 @app.route('/')
 def index():
@@ -690,11 +734,11 @@ def index():
 
 @app.route('/classic')
 def classic():
-    user = session.get("user", "")
+    me = accounts.me(DASHBOARD_USERNAME)
     return render_template('index.html', current_user={
-        "name": user.capitalize(),
-        "role": "Fleet Administrator",
-        "avatar": (user[:1] or "U").upper(),
+        "name": me["name"],
+        "role": me["role"],
+        "avatar": me["name"][0].upper(),
     })
 
 @app.route('/api/fleet/state', methods=['GET'])
@@ -815,7 +859,7 @@ def select_vehicle():
     data = request.get_json() or {}
     vid = data.get("vehicle_id")
     alias_map = {"TN-38-CC-101": "TN-38-CC-181", "TN-28-CC-415": "TN-41-CC-276"}
-    vid = alias_map.get(vid, vid)
+    vid = vid if vid in FLEET_LORRIES else alias_map.get(vid, vid)
     with state_lock:
         if vid in FLEET_LORRIES:
             ACTIVE_VEHICLE_ID = vid
@@ -885,7 +929,7 @@ def ingest_telemetry():
 
     vid = str(payload.get("vehicle_id", "TN-33-CC-204"))
     alias_map = {"TN-38-CC-101": "TN-38-CC-181", "TN-28-CC-415": "TN-41-CC-276"}
-    vid = alias_map.get(vid, vid)
+    vid = vid if vid in FLEET_LORRIES else alias_map.get(vid, vid)
 
     def num(key):
         val = payload.get(key)
@@ -936,8 +980,8 @@ def ingest_telemetry():
 def ack_alert():
     data = request.get_json() or {}
     aid = data.get("alert_id")
-    op = data.get("operator_name", "Fleet Dispatcher")
-    note = data.get("action_note", "Secured rear door & verified cooling.")
+    op = str(data.get("operator_name") or "Fleet Dispatcher")[:60]
+    note = str(data.get("action_note") or "Secured rear door & verified cooling.")[:200]
 
     with state_lock:
         for i, a in enumerate(ACTIVE_ALERTS):

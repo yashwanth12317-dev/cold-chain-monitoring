@@ -18,7 +18,8 @@ const CAPTIONS = [
 ];
 
 export default function Login() {
-  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // The create-account address opens straight on the form, without the film.
+  const [reduced] = useState(() => location.pathname === '/signup' || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const [phase, setPhase] = useState({ intro: !reduced, final: reduced, live: reduced });
   const R = useRef({});
   const videoRef = useRef(null);
@@ -114,6 +115,8 @@ function LoginBody({ final }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [leaving, setLeaving] = useState(false);
+  const [mode, setMode] = useState(() => (location.pathname === '/signup' ? 'signup' : 'login')); // login | signup | asked
+  const go = (m) => { setMode(m); setError(''); setPw(''); history.replaceState(null, '', m === 'signup' ? '/signup' : '/login'); };
 
   async function submit(e) {
     e.preventDefault();
@@ -149,6 +152,7 @@ function LoginBody({ final }) {
           <img className="login-hero" src="/static/app/intro/hero.webp" alt="FrostGuard refrigerated truck on a night highway" decoding="async" loading={final ? 'eager' : 'lazy'} />
         </section>
         <section className="login-card-wrap">
+          {mode !== 'login' ? <SignUp asked={mode === 'asked'} onAsked={(username) => { go('asked'); setId(username); }} onLogin={() => go('login')} /> :
           <form className="card login-card" onSubmit={submit} noValidate>
             <h1>Sign in to FrostGuard</h1>
             <p className="muted">Live GPS and temperature monitoring for refrigerated trucks.</p>
@@ -168,13 +172,57 @@ function LoginBody({ final }) {
             <button className="btn btn-primary wide" type="submit" disabled={busy}>
               {busy ? 'Signing in…' : 'Sign in'}
             </button>
-            <div className="login-links">
-              <a href="mailto:support@example.com?subject=Password%20reset">Forgot password?</a>
-              <a href="mailto:support@example.com?subject=Login%20help">Need help?</a>
-            </div>
-          </form>
+            <div className="login-links"><span>New here? <button type="button" className="linkish" onClick={() => go('signup')}>Create an account</button></span></div>
+          </form>}
         </section>
       </main>
     </div>
+  );
+}
+
+// Asks for an account. The owner approves it before it can sign in.
+function SignUp({ asked, onAsked, onLogin }) {
+  const [v, setV] = useState({ name: '', username: '', password: '' });
+  const [show, setShow] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null); // { field, message }
+  const set = (k) => (e) => { setV({ ...v, [k]: e.target.value }); setErr((x) => (x?.field === k ? null : x)); };
+  async function submit(e) {
+    e.preventDefault(); setErr(null); setBusy(true);
+    try {
+      const r = await fetch('/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) });
+      const j = await r.json().catch(() => ({}));
+      if (r.ok) onAsked(v.username.trim().toLowerCase());
+      else setErr({ field: j.field, message: j.message || 'That did not work. Try again.' });
+    } catch (x) { setErr({ message: 'Cannot reach FrostGuard. Check your connection and try again.' }); } finally { setBusy(false); }
+  }
+  if (asked) {
+    return (
+      <div className="card login-card" role="status">
+        <h1>Almost there</h1>
+        <p className="muted">Your account is saved. The owner of FrostGuard has to approve it, then you can sign in with your login ID and password.</p>
+        <button type="button" className="btn btn-primary wide" onClick={onLogin}>Back to sign in</button>
+      </div>
+    );
+  }
+  const say = (k, hint) => (err?.field === k ? <p id={`su-${k}-h`} className="login-hint bad">{err.message}</p> : hint && <p id={`su-${k}-h`} className="login-hint">{hint}</p>);
+  const bind = (k) => ({ id: `su-${k}`, name: k, value: v[k], onChange: set(k), className: 'field', 'aria-invalid': err?.field === k, 'aria-describedby': `su-${k}-h` });
+  return (
+    <form className="card login-card" onSubmit={submit} noValidate>
+      <h1>Create an account</h1>
+      <p className="muted">The owner approves new accounts before they can sign in.</p>
+      {err && !err.field && <div role="alert" className="login-error">{err.message}</div>}
+      <label htmlFor="su-name">Your name</label>
+      <input {...bind('name')} autoComplete="name" autoFocus />{say('name')}
+      <label htmlFor="su-username">Login ID</label>
+      <input {...bind('username')} autoComplete="username" autoCapitalize="none" spellCheck="false" />{say('username', 'Letters and numbers, like asha or asha.k')}
+      <label htmlFor="su-password">Password</label>
+      <div className="pw-wrap">
+        <input {...bind('password')} type={show ? 'text' : 'password'} autoComplete="new-password" />
+        <button type="button" className="pw-toggle" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show}>{show ? 'Hide' : 'Show'}</button>
+      </div>{say('password', 'At least 8 characters')}
+      <button className="btn btn-primary wide" type="submit" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
+      <div className="login-links"><span>Already have an account? <button type="button" className="linkish" onClick={onLogin}>Sign in</button></span></div>
+    </form>
   );
 }

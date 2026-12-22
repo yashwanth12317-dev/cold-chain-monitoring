@@ -1,7 +1,9 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { Skel } from '../console/motion.jsx';
-import { levelOf } from '../lib/fleet.js';
+import { levelOf, truckImg } from '../lib/fleet.js';
+import TruckForm from '../forms/TruckForm.jsx';
+import WarehouseForm from '../forms/WarehouseForm.jsx';
 import RoomChart from './RoomChart.jsx';
 import { LEVEL, RANK, deg, problem, rangeText, usePolled, worstRoom } from './data.js';
 import '../console/console.css';
@@ -60,28 +62,35 @@ function RoomRow({ r, on, onPick }) {
   );
 }
 
-function Trucks({ title, list, empty, arriving }) {
+function Trucks({ title, list, empty, arriving, onAdd, onEdit }) {
   return (
     <section className="wh-trucks">
-      <h3>{title}</h3>
+      <div className="wh-t-head"><h3>{title}</h3><button type="button" className="add sm quiet" onClick={onAdd} aria-label={`Add a truck to: ${title}`}>Add truck</button></div>
       {list.length === 0 ? <p className="wh-none">{empty}</p> : list.map((v) => (
-        <a key={v.vehicle_id} className="wh-truck" href={`/explorer?v=${encodeURIComponent(v.vehicle_id)}`} target="frostguard-trucks">
-          <img src={`/static/app/trucks/${v.vehicle_id}.webp`} alt="" loading="lazy" />
+        <div key={v.vehicle_id} className="wh-t-row">
+        <a className="wh-truck" href={`/explorer?v=${encodeURIComponent(v.vehicle_id)}`} target="frostguard-trucks">
+          <img src={truckImg(v)} alt="" loading="lazy" />
           <span><b>{v.name}</b><span className="plate">{v.vehicle_id}</span><span>{v.product}</span></span>
           <span className="wh-t-num"><b className={levelOf(v)}>{deg(v.temp_avg)}</b><span>{arriving ? `Arrives in ${v.eta}` : `${Math.round(v.progress * 100)}% of route done`}</span></span>
         </a>
+        <button type="button" className="wh-edit" onClick={() => onEdit(v)} aria-label={`Edit ${v.name}`}>Edit</button>
+        </div>
       ))}
     </section>
   );
 }
 
 export default function Warehouse() {
-  const { data, error } = usePolled('/api/warehouse/state', 5000);
+  const { data, error, refresh } = usePolled('/api/warehouse/state', 5000);
   const [wid, setWid] = useState(idFromPath);
   const [picked, setPicked] = useState(null); // room id, or null for the room that most needs a look
+  const [form, setForm] = useState(null); // { kind: 'truck' | 'warehouse', ... } while a form is open
+  const [owner, setOwner] = useState(false);
+  useEffect(() => { fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((j) => setOwner(!!j.is_owner)).catch(() => {}); }, []);
   const sites = useMemo(() => [...(data?.warehouses || [])].sort((a, b) => RANK[a.level] - RANK[b.level] || a.city.localeCompare(b.city)), [data]);
   const w = sites.find((s) => s.id === wid) || sites[0];
   const room = w && (w.rooms.find((r) => r.id === picked) || worstRoom(w));
+  const places = [...sites].sort((a, b) => a.city.localeCompare(b.city));
   const bad = sites.filter((s) => s.level !== 'ok').length;
 
   // Keep showing the first warehouse even if another one becomes worse while it is open.
@@ -113,28 +122,36 @@ export default function Warehouse() {
             <div className="wh-sites">
               {data ? sites.map((s) => <SiteRow key={s.id} w={s} on={s.id === w.id} onPick={open} />) : Array.from({ length: 8 }, (_, i) => <Skel key={i} className="wh-site-skel" />)}
             </div>
-            {data?.sample_data && <p className="wh-sample"><b>Sample data.</b> Room readings are made up until warehouse sensors are connected.</p>}
+            {data && <button type="button" className="add sm wh-add" onClick={() => setForm({ kind: 'warehouse' })}>Add warehouse</button>}
+            {data?.sample_data && <p className="wh-sample"><b>Sample data.</b> Room temperatures, humidity and doors are made up until warehouse sensors are connected.</p>}
           </nav>
           <main className="wh-main">
             {!w ? <Skel className="wh-stage" /> : (
               <>
                 <section className={`wh-stage ${w.level}`} aria-label={`${w.name}, 3D view`}>
                   <div className="wh-title"><h2>{w.city}</h2><p>{w.name}</p></div>
-                  <div className="wh-fill"><b>{Math.round((w.pallets_used / w.pallets_capacity) * 100)}% full</b><span>{w.pallets_used} of {w.pallets_capacity} pallets</span></div>
+                  <div className="wh-fill"><b>{Math.round((w.pallets_used / w.pallets_capacity) * 100)}% full</b><span>{w.pallets_used} of {w.pallets_capacity} pallets</span><button type="button" className="wh-edit solid" onClick={() => setForm({ kind: 'warehouse', site: w })}>Edit warehouse</button></div>
                   <Stage3D key={w.id}><Suspense fallback={null}><Warehouse3D warehouse={w} selected={room.id} onSelect={setPicked} /></Suspense></Stage3D>
                 </section>
                 <section className="wh-rooms" aria-label="Rooms">{w.rooms.map((r) => <RoomRow key={r.id} r={r} on={r.id === room.id} onPick={setPicked} />)}</section>
                 <div className="wh-low">
                   <RoomChart wid={w.id} room={room} />
                   <div>
-                    <Trucks title="Trucks arriving" list={w.trucks.incoming} empty="No trucks are heading here." arriving />
-                    <Trucks title="Trucks that left here" list={w.trucks.outgoing} empty="No trucks on the road from here." />
+                    <Trucks title="Trucks arriving" list={w.trucks.incoming} empty="No trucks are heading here." arriving onAdd={() => setForm({ kind: 'truck', start: { to_hub: w.id } })} onEdit={(truck) => setForm({ kind: 'truck', truck })} />
+                    <Trucks title="Trucks that left here" list={w.trucks.outgoing} empty="No trucks on the road from here." onAdd={() => setForm({ kind: 'truck', start: { from_hub: w.id } })} onEdit={(truck) => setForm({ kind: 'truck', truck })} />
                   </div>
                 </div>
               </>
             )}
           </main>
         </div>
+        {form?.kind === 'truck' && (
+          <TruckForm truck={form.truck} start={form.start} places={places} canRemove={owner} onClose={() => setForm(null)} onSaved={() => { setForm(null); refresh(); }} />
+        )}
+        {form?.kind === 'warehouse' && (
+          <WarehouseForm site={form.site} all={sites} canRemove={owner} onClose={() => setForm(null)}
+            onSaved={async (id) => { setForm(null); await refresh(); if (id !== w?.id) { if (id) open(id); else { history.replaceState(null, '', '/warehouse'); setWid(''); setPicked(null); } } }} />
+        )}
       </div>
     </MotionConfig>
   );

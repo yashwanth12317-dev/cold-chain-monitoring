@@ -56,6 +56,11 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, onBackground
   useEffect(() => {
     const m = map.current; if (!m || !fleet) return;
     const ids = Object.keys(fleet);
+    // drop trucks that were removed since the last update
+    Object.keys(marks.current).filter((id) => !fleet[id]).forEach((id) => {
+      marks.current[id].remove(); delete marks.current[id];
+      const r = routes.current[id]; if (r) { r.halo.remove(); r.line.remove(); delete routes.current[id]; }
+    });
     ids.forEach((id) => {
       const v = fleet[id];
       const isSel = id === selected;
@@ -65,6 +70,8 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, onBackground
           r = { halo: L.polyline(v.waypoints, { color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(m), line: L.polyline(v.waypoints, { color: '#1D1D1F', weight: 3, opacity: 0.35, interactive: false }).addTo(m) };
           routes.current[id] = r;
         }
+        const path = JSON.stringify(v.waypoints);
+        if (r.path !== path) { r.path = path; r.halo.setLatLngs(v.waypoints); r.line.setLatLngs(v.waypoints); } // route was edited
         r.line.setStyle(isSel ? { color: '#111111', opacity: 1, weight: 4, dashArray: null } : { color: '#111111', opacity: selected ? 0.14 : 0.32, weight: 3, dashArray: '2 7' });
         r.halo.setStyle(isSel ? { color: '#FFD21F', opacity: 1, weight: 11 } : { color: '#fff', opacity: selected ? 0.3 : 0.8, weight: 7 });
         if (isSel) { r.halo.bringToFront(); r.line.bringToFront(); }

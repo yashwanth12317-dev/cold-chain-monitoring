@@ -27,3 +27,6 @@ frontend/node_modules/
 
 # Nano Banana work files (scripts/nanobanana_intro.py)
 build/
+
+# Local copy of trucks, warehouses and accounts added in the browser
+app_data.json*
