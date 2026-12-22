@@ -89,7 +89,7 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, onBackground
       }
       mk.setZIndexOffset(isSel ? 1000 : levelOf(v) === 'crit' ? 500 : levelOf(v) === 'warn' ? 300 : 0);
     });
-    if (!fitted.current && ids.length) {
+    if (!fitted.current && (ids.length || Object.keys(hubs || {}).length)) {
       fitted.current = true;
       const b = L.latLngBounds(ids.map((id) => [fleet[id].gps_lat, fleet[id].gps_lng]));
       Object.values(hubs || {}).forEach((h) => b.extend([h.lat, h.lng]));

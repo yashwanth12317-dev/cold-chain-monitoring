@@ -1,6 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Skel } from '../console/motion.jsx';
-import { Summary } from '../console/Parts.jsx';
+import { Empty, Summary } from '../console/Parts.jsx';
 import { levelOf, truckImg } from '../lib/fleet.js';
 import WarehouseForm from '../forms/WarehouseForm.jsx';
 import RoomChart from './RoomChart.jsx';
@@ -75,7 +75,7 @@ function Trucks({ title, list, empty, note, add = 'Start trip', onOpen, onAdd, o
 }
 
 // The Warehouses view of the dashboard. Truck and trip forms and the truck drawer belong to the Console around it.
-export default function Warehouse({ kicker, canRemove, saves, onForm, onOpen, onSaved }) {
+export default function Warehouse({ kicker, saves, onForm, onOpen, onSaved }) {
   const { data, refresh } = usePolled('/api/warehouse/state', 5000);
   const [wid, setWid] = useState(idFromPath);
   const [picked, setPicked] = useState(null); // room id, or null for the room that most needs a look
@@ -99,9 +99,10 @@ export default function Warehouse({ kicker, canRemove, saves, onForm, onOpen, on
   return (
     <main className="page">
       <div className="page-head row">
-        <div><span className="kicker">Warehouses · {sites.length || '–'} cold stores</span><h1>{!data ? 'Loading…' : bad ? `${bad} of ${sites.length} need a look.` : 'All in range.'}</h1></div>
+        <div><span className="kicker">Warehouses · {data ? sites.length : '–'} cold {sites.length === 1 ? 'store' : 'stores'}</span><h1>{!data ? 'Loading…' : !sites.length ? 'No warehouses yet.' : bad ? `${bad} of ${sites.length} need a look.` : 'All in range.'}</h1></div>
         <div className="head-acts"><button type="button" className="add" disabled={!data} onClick={() => setForm({})}>Add warehouse</button></div>
       </div>
+      {data && !sites.length ? <Empty title="Add your first warehouse" text="A warehouse is where trucks are parked, and where trips start and end." action="Add warehouse" onAction={() => setForm({})} /> : <>
       <Summary what="Warehouses" fine="In range" total={data ? sites.length : undefined} ok={count('ok')} warn={count('warn')} crit={count('crit')} kicker={kicker} />
       <div className="wh">
         <nav className="wh-rail" aria-label="Warehouses">
@@ -132,8 +133,9 @@ export default function Warehouse({ kicker, canRemove, saves, onForm, onOpen, on
           )}
         </div>
       </div>
+      </>}
       {form && (
-        <WarehouseForm site={form.site} all={sites} canRemove={canRemove} onClose={() => setForm(null)}
+        <WarehouseForm site={form.site} all={sites} onClose={() => setForm(null)}
           onSaved={async (id) => { setForm(null); onSaved(); await refresh(); if (id !== w?.id) { if (id) open(id); else { history.replaceState(null, '', '/warehouse'); setWid(''); setPicked(null); } } }} />
       )}
     </main>

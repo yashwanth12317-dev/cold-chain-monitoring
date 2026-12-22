@@ -47,7 +47,7 @@ class EntriesTest(unittest.TestCase):
     def restart(self):
         """What a fresh server would show from the saved records and the built-in fleet."""
         code = ("import json, app; f = app.FLEET_LORRIES; "
-                "print('OUT' + json.dumps([f, app.ENTRIES.trips]))")
+                "print('OUT' + json.dumps([f, app.OWNER.entries.trips]))")
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=os.path.dirname(site.__file__)).stdout
         return json.loads(out.split("OUT")[1])
 
@@ -129,7 +129,7 @@ class EntriesTest(unittest.TestCase):
         self.assertEqual(self.restart()[0]["TN-99-ZZ-1234"]["sensor_id"], None)
         for i in range(80):
             post(sensor_id=f"spam-{i}")
-        self.assertLessEqual(len(site.ENTRIES.heard), entries.MAX_HEARD + 9)
+        self.assertLessEqual(len(site.OWNER.entries.heard), entries.MAX_HEARD + 9)
         for vid in ("TN-99-ZZ-1234", "TN-99-ZZ-2"):
             self.owner.delete(f"/api/trucks/{vid}")
 
@@ -150,9 +150,9 @@ class EntriesTest(unittest.TestCase):
 
     def test_trucks_saved_before_trips_existed_keep_everything(self):
         old = {k: v for k, v in {**TRIP, "name": "Old Truck", "route_color": "#3b82f6", "cargo_load_kg": 1200}.items() if k != "vehicle_id"}
-        store.put("truck", "TN-99-ZZ-3", old)
+        site.OWNER.entries.saved.put("truck", "TN-99-ZZ-3", old)
         with site.state_lock:
-            site.ENTRIES._apply_truck("TN-99-ZZ-3", old)
+            site.OWNER.entries._apply_truck("TN-99-ZZ-3", old)
         for v in (self.truck("TN-99-ZZ-3"), self.restart()[0]["TN-99-ZZ-3"]):
             self.assertEqual((v["driver"], v["trip_id"], v["sensor_id"], v["to_hub"]), ("D'Souza", "first-TN-99-ZZ-3", "TN-99-ZZ-3", "salem"))
         self.owner.put("/api/trucks/TN-99-ZZ-3", json={**TRUCK, "name": "New Name"})
@@ -188,37 +188,146 @@ class EntriesTest(unittest.TestCase):
             r = self.owner.post("/api/warehouses", json={**HOUSE, **change})
             self.assertEqual((r.status_code, r.json["field"]), (400, field))
 
-    def test_account_waits_for_the_owner_and_loses_access_when_removed(self):
-        new = {"name": "Asha", "username": "Asha", "password": "long-enough"}
-        visitor = site.app.test_client()
-        r = visitor.post("/api/signup", json=new)
+    def test_gmail_signup_is_signed_in_at_once_and_loses_access_when_removed(self):
+        member = site.app.test_client()
+        r = member.post("/api/signup", json={"name": "Asha", "email": "Asha.K@Gmail.com", "password": "long-enough"})
         self.assertEqual(r.status_code, 201)
         self.assertNotIn("long-enough", str(store.records["account"]))
-        self.assertEqual(visitor.get("/api/fleet/state").status_code, 401)
-        self.assertEqual(login("asha", "long-enough")[1].status_code, 403)
-        self.assertEqual(login("asha", "wrong-pass")[1].status_code, 401)
-        self.assertEqual(self.owner.get("/api/me").json["waiting"], 1)
-        self.assertNotIn("password_hash", str(self.owner.get("/api/people").json))
-        self.assertEqual(self.owner.put("/api/people/asha").status_code, 200)
-
-        member, r = login("asha", "long-enough")
-        self.assertEqual(r.status_code, 200)
         self.assertEqual((member.get("/api/me").json["name"], member.get("/api/me").json["is_owner"]), ("Asha", False))
-        self.assertEqual(member.get("/classic").status_code, 200)
-        self.assertEqual(member.post("/api/trucks", json={**TRUCK, "vehicle_id": "TN-99-ZZ-7"}).status_code, 201)
-        for method, url in (("delete", "/api/trucks/TN-99-ZZ-7"), ("delete", "/api/warehouses/salem"), ("get", "/api/people"),
-                            ("put", "/api/people/asha"), ("delete", "/api/people/asha")):
-            self.assertEqual(getattr(member, method)(url).status_code, 403, url)
-        self.owner.delete("/api/trucks/TN-99-ZZ-7")
-        self.owner.delete("/api/people/asha")
+        row = next(p for p in self.owner.get("/api/people").json["people"] if p["username"] == "ashak@gmail.com")
+        self.assertEqual(row["login"], "asha.k@gmail.com")
+        self.assertNotIn("password_hash", row)
+        for same in ("asha.k@gmail.com", "ASHAK@gmail.com ", "ashak+work@googlemail.com"):
+            self.assertEqual(login(same, "long-enough")[1].status_code, 200, same)
+            again = site.app.test_client().post("/api/signup", json={"name": "Not Asha", "email": same, "password": "other-password"})
+            self.assertEqual((again.status_code, again.json["field"]), (409, "email"))
+        self.assertEqual(login("asha.k@gmail.com", "wrong-pass")[1].status_code, 401)
+        for method, url in (("get", "/api/people"), ("delete", "/api/people/ashak@gmail.com"), ("get", "/api/db/status"),
+                            ("post", "/api/config/geoapify")):
+            self.assertEqual(getattr(member, method)(url, json={}).status_code, 403, url)
+        self.assertEqual(member.get("/classic").status_code, 302)
+        self.owner.delete("/api/people/ashak@gmail.com")
         self.assertEqual(member.get("/api/fleet/state").status_code, 401)
+
+    def test_accounts_from_before_gmail_can_sign_in_and_get_a_space(self):
+        old = {"name": "Ravi", "status": "waiting", "created": 5, "password_hash": generate_password_hash("long-enough")}
+        store.put("account", "ravi", old)
+        ravi, r = login("Ravi", "long-enough")
+        self.assertEqual((r.status_code, ravi.get("/api/fleet/state").json["fleet"]), (200, {}))
+        self.assertEqual(ravi.post("/api/warehouses", json=HOUSE).status_code, 201)
+        self.owner.delete("/api/people/ravi")
+
+    def signup(self, name):
+        c = site.app.test_client()
+        self.assertEqual(c.post("/api/signup", json={"name": name, "email": f"{name}@gmail.com", "password": "long-enough"}).status_code, 201)
+        return c, c.get("/api/sensors").json["prefix"]
+
+    def test_each_account_has_its_own_space(self):
+        """Two people use the same plate, city and trip; neither they nor the owner see each other's."""
+        self.owner.post("/api/trucks", json={**TRUCK, "name": "Owner Secret"})
+        before = self.owner.get("/api/fleet/state").json
+        (asha, a_code), (zoya, z_code) = self.signup("asha"), self.signup("zoya")
+        self.assertNotEqual(a_code, z_code)
+
+        # A new account starts with nothing, wherever it looks
+        state = asha.get("/api/fleet/state").json
+        self.assertEqual([state[k] for k in ("fleet", "hubs", "past_trips", "active_alerts", "audit_log", "fleet_history", "active_vehicle")],
+                         [{}, {}, [], [], [], {}, None])
+        self.assertEqual(set(state["fleet_summary"].values()), {0})
+        self.assertEqual(asha.get("/api/warehouse/state").json["warehouses"], [])
+        self.assertEqual(asha.get("/api/sensors").json["sensors"], [])
+        self.assertEqual(asha.get("/api/export/csv").data.strip(), b"")
+        for url in ("/api/telemetry/history?vehicle_id=TN-33-CC-204", "/api/telemetry/history", "/api/warehouse/history?warehouse=salem&room=dock"):
+            self.assertEqual(asha.get(url).status_code, 404, url)
+
+        # and cannot change what it cannot see
+        tid = "first-TN-33-CC-204"
+        for method, url, body in (("put", "/api/trucks/TN-33-CC-204", TRUCK), ("delete", "/api/trucks/TN-33-CC-204", {}),
+                                  ("put", f"/api/trips/{tid}", TRIP), ("post", f"/api/trips/{tid}/end", {}),
+                                  ("put", "/api/warehouses/salem", HOUSE), ("delete", "/api/warehouses/salem", {}),
+                                  ("post", "/api/vehicle/select", {"vehicle_id": "TN-33-CC-204"}),
+                                  ("post", "/api/ai/diagnose", {"vehicle_id": "TN-33-CC-204"}), ("post", "/api/ai/diagnose", {})):
+            self.assertEqual(getattr(asha, method)(url, json=body).status_code, 404, url)
+        self.assertEqual(asha.post("/api/trucks", json=TRUCK).json["field"], "at_hub")   # the owner's warehouse is not hers
+
+        for c, who in ((asha, "Asha"), (zoya, "Zoya")):
+            for city in ("Erode", "Salem"):
+                self.assertEqual(c.post("/api/warehouses", json={**HOUSE, "city": city, "name": f"{who} {city}", "lng": 77 + len(city)}).status_code, 201)
+            self.assertEqual(c.post("/api/trucks", json={**TRUCK, "name": f"{who} Truck"}).status_code, 201)
+            self.assertEqual(c.post("/api/trips", json={**TRIP, "driver": f"{who} Driver"}).status_code, 201)
+        with site.state_lock:
+            for space in site.spaces.MEMBERS.values():
+                site.tick(space, "00:00:00")
+        everything = lambda c: "".join(c.get(u).text for u in ("/api/fleet/state", "/api/warehouse/state", "/api/sensors", "/api/export/csv"))
+        for c, own, others in ((asha, "Asha", ("Zoya", "Owner Secret", "TN-33-CC-204")), (zoya, "Zoya", ("Asha", "Owner Secret", "TN-33-CC-204")),
+                               (self.owner, "Owner Secret", ("Asha", "Zoya"))):
+            seen = everything(c)
+            self.assertIn(own, seen)
+            for other in others:
+                self.assertNotIn(other, seen, seen[max(0, seen.find(other) - 80):][:160])
+        self.assertEqual(self.owner.get("/api/fleet/state").json["fleet"].keys(), before["fleet"].keys())
+
+        self.assertEqual(asha.get("/api/fleet/state").json["fleet_summary"]["total_transports"], 1)
+        self.assertIn("Erode -> Salem", asha.post("/api/ai/diagnose", json={"vehicle_id": "TN-99-ZZ-1234"}).json["advisory"])
+
+        # A restart puts everyone's things back in their own space
+        out = subprocess.run([sys.executable, "-c", "import json, app; print('OUT' + json.dumps([app.FLEET_LORRIES['TN-99-ZZ-1234']['name'], "
+                              "sorted((s.code + '-', s.fleet['TN-99-ZZ-1234']['driver'], sorted(s.rooms)) for s in app.spaces.MEMBERS.values())]))"],
+                             capture_output=True, text=True, cwd=os.path.dirname(site.__file__)).stdout
+        self.assertEqual(json.loads(out.split("OUT")[1]), ["Owner Secret", sorted([[a_code, "Asha Driver", ["erode", "salem"]], [z_code, "Zoya Driver", ["erode", "salem"]]])])
+
+        # Removing an account deletes its things and nobody else's
+        self.owner.delete("/api/people/asha@gmail.com")
+        self.assertNotIn(a_code[:-1], str(store.records))
+        self.assertEqual(asha.get("/api/fleet/state").status_code, 401)
+        self.assertIn("Zoya Truck", everything(zoya))
+        again, code = self.signup("asha")
+        self.assertEqual((again.get("/api/fleet/state").json["fleet"], code == a_code), ({}, False))
+        for vid in ("TN-99-ZZ-1234",):
+            self.assertEqual(zoya.delete(f"/api/trucks/{vid}").status_code, 200)       # the last one may go too
+            self.owner.delete(f"/api/trucks/{vid}")
+        for wid in ("erode", "salem"):
+            self.assertEqual(zoya.delete(f"/api/warehouses/{wid}").status_code, 200)
+        for name in ("asha", "zoya"):
+            self.owner.delete(f"/api/people/{name}@gmail.com")
+
+    def test_a_sensor_only_reaches_the_space_whose_code_it_has(self):
+        (asha, a_code), (zoya, z_code) = self.signup("asha"), self.signup("zoya")
+        for c in (asha, zoya):
+            c.post("/api/warehouses", json={**HOUSE, "city": "Erode"})
+        r = asha.post("/api/trucks", json={**TRUCK, "sensor_id": "FG-SENSOR-01"})
+        self.assertEqual((r.status_code, r.json["field"]), (400, "sensor_id"))
+        self.assertEqual(asha.post("/api/trucks", json={**TRUCK, "sensor_id": f"{z_code}01"}).status_code, 400)
+        self.assertEqual(asha.post("/api/trucks", json={**TRUCK, "sensor_id": f"{a_code}01"}).status_code, 201)
+        zoya.post("/api/trucks", json={**TRUCK, "sensor_id": f"{z_code}01"})
+        post = lambda sid, t: self.owner.post("/api/telemetry", json={"sensor_id": sid, "temperature": t})
+        self.assertEqual(post(f"{a_code}01", -21.5).status_code, 201)
+        self.assertEqual(post(f"{a_code}02", -5).status_code, 202)
+        self.assertEqual(post("FG-SENSOR-01", -7).status_code, 202)
+        ids = lambda c: {s["id"] for s in c.get("/api/sensors").json["sensors"]}
+        temp = lambda c: c.get("/api/fleet/state").json["fleet"]["TN-99-ZZ-1234"]["temp_mid"]
+        self.assertEqual(ids(asha), {f"{a_code}01", f"{a_code}02"})
+        self.assertEqual(ids(zoya), {f"{z_code}01"})
+        self.assertIn("FG-SENSOR-01", ids(self.owner))
+        self.assertNotIn(a_code, str(ids(self.owner)))
+        self.assertEqual(temp(asha), -21.5)
+        self.assertNotEqual(temp(zoya), -21.5)
+        for name in ("asha", "zoya"):
+            self.owner.delete(f"/api/people/{name}@gmail.com")
 
     def test_signup_limits(self):
         visitor = site.app.test_client()
-        for change, status in (({"username": "boss"}, 409), ({"username": "a b"}, 400), ({"password": "short"}, 400), ({"name": ""}, 400)):
-            self.assertEqual(visitor.post("/api/signup", json={"name": "X", "username": "xx1", "password": "long-enough", **change}).status_code, status)
-        codes = [visitor.post("/api/signup", json={"name": "X", "username": f"user{i}", "password": "long-enough"}).status_code for i in range(6)]
+        ok = {"name": "X", "email": "xx1@gmail.com", "password": "long-enough"}
+        for change in ({"email": "asha"}, {"email": "asha@yahoo.com"}, {"email": "a b@gmail.com"}, {"email": "x@gmail.com.evil.com"},
+                       {"password": "short"}, {"password": "xx1@gmail.com"}, {"name": ""}):
+            r = visitor.post("/api/signup", json={**ok, **change})
+            self.assertEqual((r.status_code, r.json["field"]), (400, next(iter(change))), change)
+        self.assertEqual(visitor.get("/api/me").status_code, 401)
+        codes = [visitor.post("/api/signup", json={**ok, "email": f"user{i}@gmail.com"}).status_code for i in range(6)]
         self.assertEqual(codes, [201] * 5 + [429])
+        with mock.patch.object(accounts, "MAX_ACCOUNTS", 1):
+            accounts._recent.clear()
+            self.assertEqual(visitor.post("/api/signup", json={**ok, "email": "late@gmail.com"}).status_code, 429)
 
     def test_nothing_changes_without_login_or_when_saving_fails(self):
         visitor = site.app.test_client()

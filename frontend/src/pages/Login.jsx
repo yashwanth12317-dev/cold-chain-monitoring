@@ -115,13 +115,20 @@ function LoginBody({ final }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [leaving, setLeaving] = useState(false);
-  const [mode, setMode] = useState(() => (location.pathname === '/signup' ? 'signup' : 'login')); // login | signup | asked
+  const [mode, setMode] = useState(() => (location.pathname === '/signup' ? 'signup' : 'login')); // login | signup
   const go = (m) => { setMode(m); setError(''); setPw(''); history.replaceState(null, '', m === 'signup' ? '/signup' : '/login'); };
+
+  const enter = (next) => {
+    const open = () => window.location.assign(next);
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { open(); return; }
+    try { sessionStorage.setItem('fg-arrive', '1'); } catch (err) { /* private mode */ }
+    setLeaving(true); setTimeout(open, 700);
+  };
 
   async function submit(e) {
     e.preventDefault();
     setError('');
-    if (!id.trim() || !pw) { setError('Enter your login ID and password.'); return; }
+    if (!id.trim() || !pw) { setError('Enter your Gmail or login ID, and your password.'); return; }
     setBusy(true);
     try {
       const res = await fetch('/login', {
@@ -130,12 +137,7 @@ function LoginBody({ final }) {
         body: JSON.stringify({ username: id.trim(), password: pw }),
       });
       const data = await res.json().catch(() => ({}));
-      if (res.ok && data.ok) {
-        const go = () => window.location.assign(data.next || '/');
-        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { go(); return; }
-        try { sessionStorage.setItem('fg-arrive', '1'); } catch (err) { /* private mode */ }
-        setLeaving(true); setTimeout(go, 700); return;
-      }
+      if (res.ok && data.ok) { enter(data.next || '/'); return; }
       setError(data.message || 'Sign-in failed. Try again.');
     } catch (err) {
       setError('Cannot reach FrostGuard. Check your connection and try again.');
@@ -152,13 +154,13 @@ function LoginBody({ final }) {
           <img className="login-hero" src="/static/app/intro/hero.webp" alt="FrostGuard refrigerated truck on a night highway" decoding="async" loading={final ? 'eager' : 'lazy'} />
         </section>
         <section className="login-card-wrap">
-          {mode !== 'login' ? <SignUp asked={mode === 'asked'} onAsked={(username) => { go('asked'); setId(username); }} onLogin={() => go('login')} /> :
+          {mode !== 'login' ? <SignUp onDone={() => enter('/')} onLogin={() => go('login')} /> :
           <form className="card login-card" onSubmit={submit} noValidate>
             <h1>Sign in to FrostGuard</h1>
             <p className="muted">Live GPS and temperature monitoring for refrigerated trucks.</p>
             {error && <div role="alert" className="login-error">{error}</div>}
-            <label htmlFor="login-id">Login ID</label>
-            <input id="login-id" name="username" autoComplete="username" value={id}
+            <label htmlFor="login-id">Gmail or login ID</label>
+            <input id="login-id" name="username" autoComplete="username" autoCapitalize="none" spellCheck="false" value={id}
               onChange={(e) => setId(e.target.value)} className="field" autoFocus />
             <label htmlFor="login-pw">Password</label>
             <div className="pw-wrap">
@@ -180,9 +182,9 @@ function LoginBody({ final }) {
   );
 }
 
-// Asks for an account. The owner approves it before it can sign in.
-function SignUp({ asked, onAsked, onLogin }) {
-  const [v, setV] = useState({ name: '', username: '', password: '' });
+// Creates an account and signs it in.
+function SignUp({ onDone, onLogin }) {
+  const [v, setV] = useState({ name: '', email: '', password: '' });
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null); // { field, message }
@@ -192,35 +194,26 @@ function SignUp({ asked, onAsked, onLogin }) {
     try {
       const r = await fetch('/api/signup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(v) });
       const j = await r.json().catch(() => ({}));
-      if (r.ok) onAsked(v.username.trim().toLowerCase());
+      if (r.ok) onDone();
       else setErr({ field: j.field, message: j.message || 'That did not work. Try again.' });
     } catch (x) { setErr({ message: 'Cannot reach FrostGuard. Check your connection and try again.' }); } finally { setBusy(false); }
-  }
-  if (asked) {
-    return (
-      <div className="card login-card" role="status">
-        <h1>Almost there</h1>
-        <p className="muted">Your account is saved. The owner of FrostGuard has to approve it, then you can sign in with your login ID and password.</p>
-        <button type="button" className="btn btn-primary wide" onClick={onLogin}>Back to sign in</button>
-      </div>
-    );
   }
   const say = (k, hint) => (err?.field === k ? <p id={`su-${k}-h`} className="login-hint bad">{err.message}</p> : hint && <p id={`su-${k}-h`} className="login-hint">{hint}</p>);
   const bind = (k) => ({ id: `su-${k}`, name: k, value: v[k], onChange: set(k), className: 'field', 'aria-invalid': err?.field === k, 'aria-describedby': `su-${k}-h` });
   return (
     <form className="card login-card" onSubmit={submit} noValidate>
       <h1>Create an account</h1>
-      <p className="muted">The owner approves new accounts before they can sign in.</p>
+      <p className="muted">Use your Gmail address and you can start right away.</p>
       {err && !err.field && <div role="alert" className="login-error">{err.message}</div>}
       <label htmlFor="su-name">Your name</label>
       <input {...bind('name')} autoComplete="name" autoFocus />{say('name')}
-      <label htmlFor="su-username">Login ID</label>
-      <input {...bind('username')} autoComplete="username" autoCapitalize="none" spellCheck="false" />{say('username', 'Letters and numbers, like asha or asha.k')}
-      <label htmlFor="su-password">Password</label>
+      <label htmlFor="su-email">Gmail address</label>
+      <input {...bind('email')} type="email" autoComplete="username" autoCapitalize="none" spellCheck="false" />{say('email')}
+      <label htmlFor="su-password">New password for FrostGuard</label>
       <div className="pw-wrap">
         <input {...bind('password')} type={show ? 'text' : 'password'} autoComplete="new-password" />
         <button type="button" className="pw-toggle" onClick={() => setShow((s) => !s)} aria-label={show ? 'Hide password' : 'Show password'} aria-pressed={show}>{show ? 'Hide' : 'Show'}</button>
-      </div>{say('password', 'At least 8 characters')}
+      </div>{say('password', 'At least 8 characters. Do not use your Gmail password.')}
       <button className="btn btn-primary wide" type="submit" disabled={busy}>{busy ? 'Creating account…' : 'Create account'}</button>
       <div className="login-links"><span>Already have an account? <button type="button" className="linkish" onClick={onLogin}>Sign in</button></span></div>
     </form>

@@ -33,7 +33,7 @@ def _room(rid, kind, base, used, capacity, stock, name=None, door_stuck=False):
             "pallets_used": used, "pallets_capacity": capacity, "stock": stock, "door_stuck": door_stuck}
 
 
-# base = the temperature the room settles at with its door shut
+# The owner's warehouses. base = the temperature the room settles at with its door shut
 WAREHOUSE_ROOMS = {
     "coimbatore": [
         _room("blast", "blast", -33.5, 14, 24, "Fresh ice cream, hardening"),
@@ -161,21 +161,22 @@ def warehouse_state(wid, hub, room_defs, fleet, t):
     }
 
 
-def create_blueprint(hubs, get_fleet):
-    """`get_fleet` returns a snapshot list of the live trucks."""
+def create_blueprint(my_space, get_fleet):
+    """`my_space` returns the space of whoever is signed in, `get_fleet` a snapshot list of its live trucks."""
     bp = Blueprint("warehouse", __name__)
 
     @bp.route("/api/warehouse/state")
     def state():
-        fleet, t = get_fleet(), time.time()
+        space, t = my_space(), time.time()
+        fleet, hubs = get_fleet(space), space.hubs
         return jsonify({"server_time": t, "sample_data": True,
                         "warehouses": [warehouse_state(wid, hubs[wid], rooms, fleet, t)
-                                       for wid, rooms in list(WAREHOUSE_ROOMS.items()) if wid in hubs]})
+                                       for wid, rooms in list(space.rooms.items()) if wid in hubs]})
 
     @bp.route("/api/warehouse/history")
     def history():
         wid = request.args.get("warehouse", "")
-        room = next((r for r in WAREHOUSE_ROOMS.get(wid, []) if r["id"] == request.args.get("room")), None)
+        room = next((r for r in my_space().rooms.get(wid, []) if r["id"] == request.args.get("room")), None)
         if room is None:
             return jsonify({"status": "error", "message": "Unknown warehouse or room"}), 404
         hours = request.args.get("hours", 6, type=int)
