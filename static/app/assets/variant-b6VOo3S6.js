@@ -1,0 +1,15 @@
+const x=1.25,A=3.6,g=t=>t==null||Number.isNaN(t)?"none":t<=-18?"ok":t<=-15?"warn":"crit",E={ok:"#12A36A",warn:"#C98100",crit:"#D92D3F",none:"#8497A8"},C={ok:"Within safe range",warn:"Approaching limit",crit:"Temperature excursion",none:"No reading"};function M(t){return[{key:"rear",code:"T3",label:"REAR",sub:"Back door zone",field:"temp_rear",pos:[-t/2+.55,2.85,1.07],normal:[0,0,-1]},{key:"mid",code:"T2",label:"MIDDLE",sub:"Cargo core",field:"temp_mid",pos:[0,3.56,0],normal:[0,-1,0]},{key:"front",code:"T1",label:"FRONT",sub:"Chiller air outlet",field:"temp_front",pos:[t/2-.19,2.5,.85],normal:[-1,0,0]}]}const m=(t,e,o)=>{const r=Math.min(1,Math.max(0,(o-t)/(e-t)));return r*r*(3-2*r)};function y(t,e,o){const{rear:r,mid:n,front:a}=e;return[r,n,a].some(s=>s==null||Number.isNaN(s))?null:t<=o.mid?r+(n-r)*m(o.rear,o.mid,t):n+(a-n)*m(o.mid,o.front,t)}function _(t,e){const[o,r,n]=t,a=o-(-e/2+.1),s=r-1.25,i=Math.abs(n)<.3?"centre aisle":n>0?"right side":"left side",c=s<.5?"floor level":s<1.4?"mid height":s<2?"upper level":"ceiling level";return{fromRear:Math.max(0,a),height:Math.max(0,s),side:i,level:c}}function v(t,e){let o=null;for(const r of e){const n=Math.hypot(t[0]-r.pos[0],t[1]-r.pos[1],t[2]-r.pos[2]);(!o||n<o.d)&&(o={s:r,d:n})}return o}function D(t){const e=(s,i,c)=>s.map((l,u)=>l+(i[u]-l)*c),o=[.2,.55,.95],r=[.07,.64,.42],n=[.96,.65,.14],a=[.85,.18,.25];return t<=-26?o:t<=-18?e(o,r,(t+26)/8):t<=-15?e(r,n,(t+18)/3):t<=-10?e(n,a,(t+15)/5):a}const L=t=>`rgb(${t.map(e=>Math.round(e*255)).join(",")})`,k=`
+vec3 heatColor(float t){
+  vec3 cold = vec3(0.20,0.55,0.95), safe = vec3(0.07,0.64,0.42), warm = vec3(0.96,0.65,0.14), hot = vec3(0.85,0.18,0.25);
+  if (t <= -26.0) return cold;
+  if (t <= -18.0) return mix(cold, safe, (t + 26.0) / 8.0);
+  if (t <= -15.0) return mix(safe, warm, (t + 18.0) / 3.0);
+  if (t <= -10.0) return mix(warm, hot, (t + 15.0) / 5.0);
+  return hot;
+}
+float fieldT(float x){
+  float a = mix(uT.x, uT.y, smoothstep(uX.x, uX.y, x));
+  float b = mix(uT.y, uT.z, smoothstep(uX.y, uX.z, x));
+  return x < uX.y ? a : b;
+}
+`;function T(t){let e=2166136261;for(let o=0;o<t.length;o++)e^=t.charCodeAt(o),e=Math.imul(e,16777619);return e>>>0}function b(t){let e=t>>>0;return()=>{e|=0,e=e+1831565813|0;let o=Math.imul(e^e>>>15,1|e);return o=o+Math.imul(o^o>>>7,61|o)^o,((o^o>>>14)>>>0)/4294967296}}const h=["#0A8FB8","#1F8A5B","#6B5CD6","#C77A00","#C2364A","#0B6E8F","#2E6FD6","#2A9D8F"],d=["#F4F6F8","#E6ECF1","#DDE5EC","#F8F5EE"],F=t=>typeof t=="string"&&/^#[0-9a-f]{6}$/i.test(t);function N(t,e={}){const o=T(t),r=b(o),n=[5.4,6,6.6][o%3],a=F(e.route_color)?e.route_color:h[o%h.length],s=d[(o>>3)%d.length],i=n-.22,c=-n/2+.1+1.2,l=n/2-.12-.45,u=[];for(const p of[-1,1])for(let f=c+.61;f+.61<=l;f+=1.22)r()<.1||u.push({x:f,z:p*.65,layers:2+Math.floor(r()*4),kind:Math.floor(r()*3),turn:(r()-.5)*.06});return{vid:t,Lb:n,innerLen:i,accent:a,cab:s,pallets:u,product:e.product||"Frozen goods"}}export{A as C,x as F,k as H,E as S,g as a,C as b,_ as d,D as h,v as n,L as r,M as s,y as t,N as v};

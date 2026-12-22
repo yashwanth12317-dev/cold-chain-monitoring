@@ -2,19 +2,15 @@ import { lazy, Suspense } from 'react';
 
 const Login = lazy(() => import('./pages/Login.jsx'));
 const Explorer = lazy(() => import('./pages/Explorer.jsx'));
-const Console = lazy(() => import('./console/Console.jsx'));
-const Warehouse = lazy(() => import('./warehouse/Warehouse.jsx'));
-const People = lazy(() => import('./pages/People.jsx'));
 const Snap = lazy(() => import('./pages/Snap.jsx'));
+const Shell = lazy(() => import('./ops/Shell.jsx'));
 
-// Flask serves this bundle for /, /login, /signup, /explorer, /warehouse and /people.
+// Flask serves this bundle for /, /fleet, /warehouse, /people, /login, /signup and /explorer.
 export default function App() {
-  const path = window.location.pathname.replace(/\/$/, '') || '/';
+  const path = window.location.pathname;
   let page;
   if (path.startsWith('/explorer')) page = new URLSearchParams(location.search).has('snap') ? <Snap /> : <Explorer />;
-  else if (path.startsWith('/login') || path === '/signup') page = <Login />;
-  else if (path === '/warehouse' || path.startsWith('/warehouse/')) page = <Warehouse />;
-  else if (path === '/people') page = <People />;
-  else page = <Console />;
-  return <Suspense fallback={<div className="boot" aria-label="Loading"><span>❄</span></div>}>{page}</Suspense>;
+  else if (path.startsWith('/login') || path.startsWith('/signup')) page = <Login />;
+  else page = <Shell />;
+  return <Suspense fallback={<div className="boot" role="status">Loading FrostGuard</div>}>{page}</Suspense>;
 }

@@ -66,7 +66,7 @@ export default function SatMap({ compact = false }) {
           ))}
           {Object.entries(CITY).map(([n, ll]) => { const [x, y] = loc(ll); return (
             <g key={n}><circle cx={x} cy={y} r="6" fill="#fff" stroke="#0B1A2E" strokeWidth="2.5" />
-              <text x={x + 12} y={y + 7} fontSize="22" fontWeight="700" fill="#fff" stroke="#0b1620" strokeWidth="5" paintOrder="stroke" fontFamily="Inter,Arial,sans-serif">{n}</text></g>
+              <text x={x + 12} y={y + 7} fontSize="22" fontWeight="700" fill="#fff" stroke="#0b1620" strokeWidth="5" paintOrder="stroke" fontFamily="IBM Plex Sans,Arial,sans-serif">{n}</text></g>
           ); })}
           {routes.slice(0, 6).map((d, i) => (
             <g key={'t' + i}><circle r="9" fill="#18e08f" stroke="#fff" strokeWidth="3"><animateMotion dur={`${16 + i * 4}s`} repeatCount="indefinite" path={d} keyPoints={i % 2 ? '1;0' : '0;1'} keyTimes="0;1" calcMode="linear" /></circle></g>
@@ -74,7 +74,7 @@ export default function SatMap({ compact = false }) {
           <g transform={`translate(${FOCUS[0]} ${FOCUS[1]})`}>
             <circle r="26" fill="#FFD21F" opacity=".3"><animate attributeName="r" values="14;40;14" dur="2s" repeatCount="indefinite" /></circle>
             <circle r="9" fill="#FFD21F" stroke="#111" strokeWidth="3.5" />
-            <rect x="16" y="-40" width="176" height="28" rx="9" fill="#111" opacity=".94" /><text x="26" y="-21" fontSize="15" fontWeight="700" fill="#FFD21F" fontFamily="JetBrains Mono,monospace">TN-38-CB-4721 · −19.6°C</text>
+            <rect x="16" y="-40" width="176" height="28" rx="9" fill="#111" opacity=".94" /><text x="26" y="-21" fontSize="15" fontWeight="700" fill="#FFD21F" fontFamily="IBM Plex Sans,Arial,sans-serif">TN-38-CB-4721 · −19.6°C</text>
           </g>
         </svg>
       </div>

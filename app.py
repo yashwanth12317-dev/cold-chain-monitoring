@@ -365,6 +365,7 @@ FLEET_LORRIES = {
 VEHICLE_HISTORY = {vid: [] for vid in FLEET_LORRIES}
 ACTIVE_ALERTS = []
 AUDIT_LOG = []
+ACKNOWLEDGED = {}  # vehicle_id -> severity someone already dealt with; it alerts again only if it gets worse
 
 state_lock = threading.Lock()
 ACTIVE_VEHICLE_ID = "TN-33-CC-204"
@@ -398,6 +399,8 @@ def seed_vehicle(v):
         t_avg = round((tf + tm + tr) / 3.0, 1)
         history.append({
             "timestamp": (now_ts - timedelta(seconds=i * 2)).strftime("%H:%M:%S"),
+            "ts": time.time() - i * 2,
+            "source": "simulated",
             "temp_front": tf,
             "temp_mid": tm,
             "temp_rear": tr,
@@ -421,6 +424,7 @@ def _add_vehicle(vid, v):
 def _drop_vehicle(vid):
     FLEET_LORRIES.pop(vid, None)
     VEHICLE_HISTORY.pop(vid, None)
+    ACKNOWLEDGED.pop(vid, None)
     ACTIVE_ALERTS[:] = [a for a in ACTIVE_ALERTS if a["vehicle_id"] != vid]
 
 # Trucks and warehouses that people added or changed in the browser
@@ -446,6 +450,30 @@ def classify_alert(v):
     else:
         v["alert_level"] = "No Alert"
         v["condition"] = "Safe"
+
+def update_alert(v, now):
+    """Keep at most one open alert per truck (call with state_lock held)."""
+    vid = v["vehicle_id"]
+    # A door the live sensor does not measure must not raise an alert
+    door_open = v["door_status"] == "Open" and (v.get("data_source") != "sensor" or "door_status" in v.get("sensor_fields", []))
+    severity = {"Critical": 2, "Warning": 1}.get(v["alert_level"], 1 if door_open else 0)
+    alert = next((a for a in ACTIVE_ALERTS if a["vehicle_id"] == vid), None)
+    if not severity:
+        ACKNOWLEDGED.pop(vid, None)
+        if alert:
+            alert["ongoing"] = False  # back in range, but nobody has acknowledged it yet
+        return
+    if alert is None:
+        if severity <= ACKNOWLEDGED.get(vid, 0):
+            return
+        alert = {"id": f"ALT-{vid}-{int(now * 1000)}", "vehicle_id": vid,
+                 "timestamp": datetime.now().strftime("%H:%M:%S"), "raw_time": now}
+        ACTIVE_ALERTS.insert(0, alert)
+    alert.update({"ongoing": True, "severity": severity, "route": v["route_name"],
+                  "alert_level": v["alert_level"], "condition": v["condition"],
+                  **{k: v[k] for k in ("temp_front", "temp_mid", "temp_rear")}, "gradient": v["thermal_gradient"],
+                  "door_status": "Open" if door_open else "Closed", "data_source": v.get("data_source", "simulated"),
+                  "event_class": "Spatially Localised (Rear Door Heat Influx)" if door_open else "Thermal Disparity"})
 
 # Background Real-Time Generator & Streamer
 def live_stream_engine():
@@ -516,6 +544,8 @@ def live_stream_engine():
 
                 new_point = {
                     "timestamp": ts_str,
+                    "ts": time.time(),
+                    "source": v["data_source"],
                     "temp_front": v["temp_front"],
                     "temp_mid": v["temp_mid"],
                     "temp_rear": v["temp_rear"],
@@ -530,26 +560,7 @@ def live_stream_engine():
                 if len(VEHICLE_HISTORY[vid]) > 60:
                     VEHICLE_HISTORY[vid].pop(0)
 
-                if v["alert_level"] != "No Alert" or v["door_status"] == "Open":
-                    alert_id = f"ALT-{vid[-3:]}-{int(time.time()) % 10000}"
-                    if not any(a["vehicle_id"] == vid and (time.time() - a["raw_time"]) < 20 for a in ACTIVE_ALERTS):
-                        ACTIVE_ALERTS.insert(0, {
-                            "id": alert_id,
-                            "vehicle_id": vid,
-                            "route": v["route_name"],
-                            "timestamp": ts_str,
-                            "raw_time": time.time(),
-                            "alert_level": v["alert_level"],
-                            "condition": v["condition"],
-                            "temp_front": v["temp_front"],
-                            "temp_mid": v["temp_mid"],
-                            "temp_rear": v["temp_rear"],
-                            "gradient": v["thermal_gradient"],
-                            "door_status": v["door_status"],
-                            "event_class": "Spatially Localised (Rear Door Heat Influx)" if v["door_status"] == "Open" else "Thermal Disparity"
-                        })
-                        if len(ACTIVE_ALERTS) > 25:
-                            ACTIVE_ALERTS.pop()
+                update_alert(v, time.time())
 
             snapshots = [dict(v) for v in FLEET_LORRIES.values()]
 
@@ -612,6 +623,13 @@ SPA_INDEX = os.path.join(SPA_DIR, "index.html")
 def _spa_ready():
     return os.path.exists(SPA_INDEX)
 
+@app.route('/fleet')
+def fleet_page():
+    """Fleet section of the dashboard: Live Transportation (React build)."""
+    if _spa_ready():
+        return send_file(SPA_INDEX)
+    return redirect(url_for("index"))
+
 @app.route('/explorer')
 def explorer():
     """3D Truck Explorer (React build). Requires sign-in like the rest of the dashboard."""
@@ -628,7 +646,7 @@ app.register_blueprint(warehouse.create_blueprint(KONGU_HUBS, _fleet_snapshot))
 @app.route('/warehouse')
 @app.route('/warehouse/<wid>')
 def warehouse_page(wid=None):
-    """FrostGuard Warehouse (React build): its own page, opened in its own browser tab."""
+    """FrostGuard Warehouse (React build): the Warehouse Dashboard."""
     if not _spa_ready():
         return redirect(url_for("index"))
     if wid is not None and wid not in warehouse.WAREHOUSE_ROOMS:
@@ -738,7 +756,7 @@ def api_me():
 
 @app.route('/')
 def index():
-    """Premium console (React build); the classic dashboard stays at /classic."""
+    """Main dashboard (React build); the classic dashboard stays at /classic."""
     if _spa_ready():
         return send_file(SPA_INDEX)
     return classic()
@@ -771,7 +789,11 @@ def get_fleet_state():
         # Return full history dict for all vehicles so Graph 3 plots real multi-lorry curves!
         all_hist = {vid: hist[-45:] for vid, hist in VEHICLE_HISTORY.items()}
 
+        # The dashboard asks for the state only; the histories make the answer many times larger
+        histories = {} if request.args.get("history") == "0" else {"active_history": active_hist, "fleet_history": all_hist}
+
         return jsonify({
+            **histories,
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "server_time": time.time(),
             "sensor_timeout_sec": SENSOR_TIMEOUT_SEC,
@@ -787,11 +809,9 @@ def get_fleet_state():
             "fleet": FLEET_LORRIES,
             "active_vehicle_id": active_vid,
             "active_vehicle": active_v,
-            "active_history": active_hist,
-            "fleet_history": all_hist,
             "geoapify_api_key": GEOAPIFY_API_KEY,
             "past_trips": ENTRIES.past_trips(),
-            "active_alerts": ACTIVE_ALERTS[:8],
+            "active_alerts": ACTIVE_ALERTS,
             "audit_log": AUDIT_LOG[:10]
         })
 
@@ -828,7 +848,7 @@ def get_telemetry_history():
         hist = list(VEHICLE_HISTORY[vid])
     return jsonify({"status": "ok", "source": "memory", "vehicle_id": vid, "minutes": minutes,
                     "truncated": False,
-                    "points": [{"t": p["timestamp"], "temp_front": p["temp_front"],
+                    "points": [{"t": p["ts"], "source": p["source"], "temp_front": p["temp_front"],
                                 "temp_mid": p["temp_mid"], "temp_rear": p["temp_rear"]} for p in hist]})
 
 @app.route('/api/db/status', methods=['GET'])
@@ -953,8 +973,7 @@ def apply_reading(sensor, payload, seen_at):
     tf, tm, tr = num("temp_front"), num("temp_mid"), num("temp_rear")
     base_t = num("temperature")
     if tf is None and tm is None and tr is None and base_t is not None:
-        # Single-probe sensor: spread it across the three zones like the simulator does
-        tf, tm, tr = base_t - 1.2, base_t, base_t + 1.4
+        tf = tm = tr = base_t  # one probe: every zone shows the reading it really sent
 
     with state_lock:
         if not ENTRIES.truck_with_sensor(sensor):
@@ -983,6 +1002,12 @@ def apply_reading(sensor, payload, seen_at):
         v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
         classify_alert(v)
         v["sensor_last_seen"] = seen_at
+        # What this device really measures, so the website never shows a made-up value next to real ones
+        v["sensor_fields"] = [k for k in ("temp_front", "temp_mid", "temp_rear", "temperature", "humidity", "battery_percent",
+                                          "speed_kmh") if num(k) is not None]
+        if num("gps_lat") is not None and num("gps_lng") is not None: v["sensor_fields"].append("gps")
+        if payload.get("door_status") is not None: v["sensor_fields"].append("door_status")
+        v["sensor_last_temp"] = max(v["temp_front"], v["temp_mid"], v["temp_rear"])
         v["data_source"] = "sensor"
         snapshot = dict(v)
 
@@ -1037,7 +1062,7 @@ def ingest_telemetry():
 def ack_alert():
     data = request.get_json() or {}
     aid = data.get("alert_id")
-    op = str(data.get("operator_name") or "Fleet Dispatcher")[:60]
+    op = str(data.get("operator_name") or accounts.me(DASHBOARD_USERNAME)["name"])[:60]
     note = str(data.get("action_note") or "Secured rear door & verified cooling.")[:200]
 
     with state_lock:
@@ -1047,6 +1072,8 @@ def ack_alert():
                 a["responder"] = op
                 a["action_taken"] = note
                 a["ack_time"] = datetime.now().strftime("%H:%M:%S")
+                a["ack_at"] = time.time()
+                ACKNOWLEDGED[a["vehicle_id"]] = a["severity"]
                 AUDIT_LOG.insert(0, a)
                 ACTIVE_ALERTS.pop(i)
                 return jsonify({"status": "acknowledged", "alert": a})
@@ -1108,7 +1135,8 @@ def export_csv():
                     "Thermal_Gradient_Delta_C": pt["gradient"],
                     "Humidity_Percent": pt["humidity"],
                     "Door_Status": pt["door_status"],
-                    "Battery_Percent": pt["battery"]
+                    "Battery_Percent": pt["battery"],
+                    "Data_Source": pt["source"]
                 })
         df = pd.DataFrame(rows)
         csv_path = os.path.join('static', 'kongu_fleet_cold_chain_telemetry.csv')

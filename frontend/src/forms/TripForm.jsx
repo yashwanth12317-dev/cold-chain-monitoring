@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import Sheet, { Field, send, useForm } from './Sheet.jsx';
-import { tripTowns } from '../lib/fleet.js';
+import { towns } from '../ops/facts.js';
 
 const FIELDS = ['driver', 'driver_phone', 'product', 'cargo_load_kg', 'cargo_val_inr'];
 const byName = (a, b) => a.name.localeCompare(b.name);
@@ -30,10 +30,10 @@ export default function TripForm({ truck, places, start = {}, onClose, onSaved }
       {places.map((p) => <option key={p.id} value={p.id}>{p.city}</option>)}
     </Field>
   );
-  const [from, to] = truck ? tripTowns(truck) : [];
+  const [from, to] = truck ? towns(truck) : [];
   return (
     <Sheet title={truck ? `Edit trip for ${truck.name}` : 'Start a trip'} form={f} onClose={onClose} onSubmit={save} save={truck ? 'Save changes' : 'Start trip'}
-      remove={truck && { label: 'end trip', done: 'Ended', note: `Parks the truck at ${to} and keeps the trip under past trips.`, run: async () => { await send('POST', `/api/trips/${encodeURIComponent(truck.trip_id)}/end`); onSaved(null); } }}>
+      remove={truck && { label: 'end trip', yes: 'End trip', note: `Parks the truck at ${to} and keeps the trip under past trips.`, run: async () => { await send('POST', `/api/trips/${encodeURIComponent(truck.trip_id)}/end`); onSaved(null); } }}>
       {!truck && (
         <Field as="select" label="Truck" {...f.bind('vehicle_id')} onChange={pick} hint={trucks && !free.length ? 'Every truck is on a trip. End a trip or add a truck first.' : undefined}>
           <option value="" disabled>{trucks ? 'Choose a parked truck' : 'Loading trucks'}</option>
