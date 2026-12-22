@@ -124,7 +124,7 @@ function LoginBody() {
       {leaving && <div className="warp-out" aria-hidden="true"><span>❄</span></div>}
       <main className="login-grid">
         <section className="login-visual" aria-label="Truck preview">
-          <img className="login-hero" src="/static/app/intro/truck_login.webp" alt="FrostGuard refrigerated truck on a night highway" decoding="async" />
+          <img className="login-hero" src="/static/app/intro/intro_login.webp" alt="FrostGuard refrigerated truck on a night highway" decoding="async" />
         </section>
         <section className="login-card-wrap">
           {mode !== 'login' ? <SignUp onDone={() => enter('/')} onLogin={() => go('login')} /> :
