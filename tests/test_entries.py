@@ -1,5 +1,7 @@
 """Run with: python -m unittest discover tests"""
+import json
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -14,12 +16,13 @@ os.environ.pop("RENDER", None)
 
 import accounts
 import app as site
+import entries
 import warehouse
 from store import Store, StoreError, store
 
-TRUCK = {"vehicle_id": "tn 99 zz 1234", "name": "Test Truck", "driver": "D'Souza", "driver_phone": "+91 98422 71045",
-         "product": "Milk", "cargo_load_kg": "1200", "cargo_val_inr": 50000, "route_color": "#3b82f6",
-         "from_hub": "erode", "to_hub": "salem"}
+TRUCK = {"vehicle_id": "tn 99 zz 1234", "name": "Test Truck", "route_color": "#3b82f6", "at_hub": "erode", "sensor_id": ""}
+TRIP = {"vehicle_id": "TN-99-ZZ-1234", "driver": "D'Souza", "driver_phone": "+91 98422 71045", "product": "Milk",
+        "cargo_load_kg": "1200", "cargo_val_inr": 50000, "from_hub": "erode", "to_hub": "salem"}
 ROOMS = [{"kind": "frozen", "name": "Cold A", "stock": "Ice cream", "pallets_used": 5, "pallets_capacity": 20},
          {"kind": "dock", "name": "Dock", "stock": "", "pallets_used": 0, "pallets_capacity": 4}]
 HOUSE = {"city": "Hosur", "name": "Hosur Cold Store", "lat": 12.74, "lng": 77.82, "rooms": ROOMS}
@@ -37,40 +40,122 @@ class EntriesTest(unittest.TestCase):
         self.owner, r = login()
         self.assertEqual(r.status_code, 200)
 
-    def test_truck_is_added_edited_saved_and_removed(self):
-        r = self.owner.post("/api/trucks", json=TRUCK)
-        self.assertEqual((r.status_code, r.json["id"]), (201, "TN-99-ZZ-1234"))
-        v = self.owner.get("/api/fleet/state").json["fleet"]["TN-99-ZZ-1234"]
-        self.assertGreater(len(v["waypoints"]), 2)  # reuses the known Erode to Salem road
-        salem = next(w for w in self.owner.get("/api/warehouse/state").json["warehouses"] if w["id"] == "salem")
-        self.assertIn("TN-99-ZZ-1234", [t["vehicle_id"] for t in salem["trucks"]["incoming"]])
-        self.assertEqual(self.owner.post("/api/trucks", json=TRUCK).status_code, 409)
-        self.assertEqual(self.owner.put("/api/trucks/TN-99-ZZ-1234", json={**TRUCK, "driver": "New Driver"}).status_code, 200)
-        again = Store(); again.load(lambda: None)
-        self.assertEqual(again.records["truck"]["TN-99-ZZ-1234"]["driver"], "New Driver")
-        self.assertEqual(self.owner.post("/api/telemetry", json={"vehicle_id": "TN-99-ZZ-1234", "temp_mid": -19}).status_code, 201)
-        self.assertEqual(self.owner.delete("/api/trucks/TN-99-ZZ-1234").status_code, 200)
-        self.assertNotIn("TN-99-ZZ-1234", self.owner.get("/api/fleet/state").json["fleet"])
+    def truck(self, vid):
+        return self.owner.get("/api/fleet/state").json["fleet"].get(vid)
 
-    def test_bad_truck_names_the_field(self):
-        for key, bad in (("vehicle_id", "HELLO"), ("name", ""), ("name", "<b>x"), ("driver_phone", "abc"), ("cargo_load_kg", "-1"),
-                         ("cargo_val_inr", "nan"), ("route_color", "red"), ("from_hub", "nowhere"), ("to_hub", "erode")):
+    def restart(self):
+        """What a fresh server would show from the saved records and the built-in fleet."""
+        code = ("import json, app; f = app.FLEET_LORRIES; "
+                "print('OUT' + json.dumps([f, app.ENTRIES.trips]))")
+        out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=os.path.dirname(site.__file__)).stdout
+        return json.loads(out.split("OUT")[1])
+
+    def test_truck_then_trip_then_parked(self):
+        r = self.owner.post("/api/trucks", json=TRUCK)
+        vid = r.json["id"]
+        self.assertEqual((r.status_code, vid), (201, "TN-99-ZZ-1234"))
+        v = self.truck(vid)
+        self.assertEqual((v["trip_id"], v["at_hub"], v["driver"], v["sensor_id"], v["route_name"]), (None, "erode", "", None, "Parked at Erode"))
+        parked = lambda wid, k: [t["vehicle_id"] for w in self.owner.get("/api/warehouse/state").json["warehouses"] if w["id"] == wid for t in w["trucks"][k]]
+        self.assertIn(vid, parked("erode", "parked"))
+        self.assertEqual(self.owner.post("/api/trucks", json=TRUCK).status_code, 409)
+
+        r = self.owner.post("/api/trips", json=TRIP)
+        self.assertEqual(r.status_code, 201)
+        tid = r.json["id"]
+        v = self.truck(vid)
+        self.assertGreater(len(v["waypoints"]), 2)  # reuses the known Erode to Salem road
+        self.assertEqual((v["trip_id"], v["driver"], v["to_hub"], v["at_hub"]), (tid, "D'Souza", "salem", None))
+        self.assertIn(vid, parked("salem", "incoming"))
+        self.assertEqual(self.owner.post("/api/trips", json=TRIP).json["field"], "vehicle_id")   # one trip at a time
+
+        self.assertEqual(self.owner.put(f"/api/trucks/{vid}", json={**TRUCK, "name": "Renamed"}).status_code, 200)
+        self.assertEqual(self.owner.put(f"/api/trips/{tid}", json={**TRIP, "driver": "New Driver"}).status_code, 200)
+        fleet, _ = self.restart()
+        self.assertEqual([fleet[vid][k] for k in ("name", "driver", "trip_id", "to_hub")], ["Renamed", "New Driver", tid, "salem"])
+
+        self.assertEqual(self.owner.post(f"/api/trips/{tid}/end").status_code, 200)
+        self.assertEqual(self.owner.post(f"/api/trips/{tid}/end").status_code, 409)
+        self.assertEqual(self.owner.get("/api/fleet/state").json["past_trips"][0]["driver"], "New Driver")
+        for v in (self.truck(vid), self.restart()[0][vid]):
+            self.assertEqual((v["trip_id"], v["at_hub"], v["driver"]), (None, "salem", ""))
+        self.assertIn(vid, parked("salem", "parked"))
+        self.assertEqual(self.owner.delete(f"/api/trucks/{vid}").status_code, 200)
+        self.assertIsNone(self.truck(vid))
+
+    def test_trip_moves_with_the_clock_and_arrives(self):
+        v = {"trip_started": 1000, "trip_minutes": 100}
+        for now, share, eta, label in ((1000, 0, "1h 40m", "On Route"), (4000, .5, "0h 50m", "On Route"), (99999, 1, "Arrived", "Arrived")):
+            entries.trip_clock(v, now)
+            self.assertEqual((v["progress"], v["eta"], v["status_label"]), (share, eta, label))
+
+    def test_bad_truck_or_trip_names_the_field(self):
+        for key, bad in (("vehicle_id", "HELLO"), ("name", ""), ("name", "<b>x"), ("route_color", "red"), ("at_hub", "nowhere"), ("at_hub", ""), ("sensor_id", "<x>")):
             r = self.owner.post("/api/trucks", json={**TRUCK, key: bad})
             self.assertEqual((r.status_code, r.json["field"]), (400, key), bad)
+        self.owner.post("/api/trucks", json=TRUCK)
+        for key, bad in (("vehicle_id", "x"), ("driver", ""), ("driver_phone", "abc"), ("cargo_load_kg", "-1"),
+                         ("cargo_val_inr", "nan"), ("from_hub", "nowhere"), ("to_hub", "erode")):
+            r = self.owner.post("/api/trips", json={**TRIP, key: bad})
+            self.assertEqual((r.status_code, r.json["field"]), (400, key), bad)
+        self.owner.delete("/api/trucks/TN-99-ZZ-1234")
 
-    def test_built_in_truck_keeps_its_road_when_only_details_change(self):
-        before = dict(site.FLEET_LORRIES["TN-33-CC-618"])   # runs to a place that is not a warehouse
-        body = {**{k: before[k] for k in TRUCK if k != "vehicle_id"}, "driver": "Somebody Else"}
-        self.assertEqual(self.owner.put("/api/trucks/TN-33-CC-618", json=body).status_code, 200)
-        after = site.FLEET_LORRIES["TN-33-CC-618"]
+    def test_built_in_trip_keeps_its_road_until_it_ends(self):
+        vid = "TN-33-CC-618"                               # runs to a place that is not a warehouse
+        before = dict(site.FLEET_LORRIES[vid])
+        body = {**{k: before[k] for k in TRIP}, "driver": "Somebody Else"}
+        self.assertEqual(self.owner.put(f"/api/trips/first-{vid}", json=body).status_code, 200)
+        after = site.FLEET_LORRIES[vid]
         self.assertEqual((after["driver"], after["waypoints"], after["route_name"]), ("Somebody Else", before["waypoints"], before["route_name"]))
+        self.assertEqual(self.owner.post(f"/api/trips/first-{vid}/end").status_code, 200)
+        for v in (self.truck(vid), self.restart()[0][vid]):
+            self.assertEqual((v["trip_id"], v["at_hub"], v["at_city"]), (None, None, "Kallakurichi"))
+        body = {"name": "Same Place", "route_color": before["route_color"], "at_hub": "", "sensor_id": vid}
+        self.assertEqual(self.owner.put(f"/api/trucks/{vid}", json=body).status_code, 200)
+        self.assertEqual(self.truck(vid)["at_city"], "Kallakurichi")
+
+    def test_a_sensor_is_chosen_for_a_truck_and_moves(self):
+        post = lambda **k: self.owner.post("/api/telemetry", json=k)
+        self.assertEqual(post(vehicle_id="TN-39-CC-735", temp_mid=-19).json["vehicle_id"], "TN-39-CC-735")   # sensors set up before still work
+        self.assertEqual(post(sensor_id="fg-01", temperature=-19.5).status_code, 202)                        # heard, in no truck yet
+        self.assertEqual(post(sensor_id="<b>").status_code, 400)
+        row = lambda: next(s for s in self.owner.get("/api/sensors").json["sensors"] if s["id"] == "FG-01")
+        self.assertEqual((row()["vehicle_id"], row()["temp"]), (None, -19.5))
+        self.owner.post("/api/trucks", json={**TRUCK, "sensor_id": "fg-01"})
+        self.assertEqual(post(sensor_id="FG-01", temperature=-20).json["vehicle_id"], "TN-99-ZZ-1234")
+        self.owner.post("/api/trucks", json={**TRUCK, "vehicle_id": "TN-99-ZZ-2", "sensor_id": "FG-01"})
+        self.assertEqual((self.truck("TN-99-ZZ-1234")["sensor_id"], row()["vehicle_id"]), (None, "TN-99-ZZ-2"))
+        self.assertEqual(self.restart()[0]["TN-99-ZZ-1234"]["sensor_id"], None)
+        for i in range(80):
+            post(sensor_id=f"spam-{i}")
+        self.assertLessEqual(len(site.ENTRIES.heard), entries.MAX_HEARD + 9)
+        for vid in ("TN-99-ZZ-1234", "TN-99-ZZ-2"):
+            self.owner.delete(f"/api/trucks/{vid}")
+
+    def test_trucks_saved_before_trips_existed_keep_everything(self):
+        old = {k: v for k, v in {**TRIP, "name": "Old Truck", "route_color": "#3b82f6", "cargo_load_kg": 1200}.items() if k != "vehicle_id"}
+        store.put("truck", "TN-99-ZZ-3", old)
+        with site.state_lock:
+            site.ENTRIES._apply_truck("TN-99-ZZ-3", old)
+        for v in (self.truck("TN-99-ZZ-3"), self.restart()[0]["TN-99-ZZ-3"]):
+            self.assertEqual((v["driver"], v["trip_id"], v["sensor_id"], v["to_hub"]), ("D'Souza", "first-TN-99-ZZ-3", "TN-99-ZZ-3", "salem"))
+        self.owner.put("/api/trucks/TN-99-ZZ-3", json={**TRUCK, "name": "New Name"})
+        v = self.restart()[0]["TN-99-ZZ-3"]
+        self.assertEqual((v["name"], v["driver"], v["trip_id"]), ("New Name", "D'Souza", "first-TN-99-ZZ-3"))
+        self.owner.delete("/api/trucks/TN-99-ZZ-3")
+
+    def test_every_saved_row_is_read(self):
+        s, rows = Store(), [{"kind": "trip", "id": str(i), "data": {}} for i in range(2500)]
+        s.mode = "supabase"
+        s._rpc = lambda name, q: rows[q["offset"]:q["offset"] + q["limit"]]
+        self.assertEqual(len(s._read()), 2500)
 
     def test_warehouse_is_added_edited_and_protected_while_in_use(self):
         r = self.owner.post("/api/warehouses", json=HOUSE)
         self.assertEqual((r.status_code, r.json["id"]), (201, "hosur"))
         self.assertEqual(self.owner.get("/warehouse/hosur").status_code, 200)
         self.assertEqual(self.owner.get("/api/warehouse/history?warehouse=hosur&room=cold-a&hours=1").status_code, 200)
-        self.assertEqual(self.owner.post("/api/trucks", json={**TRUCK, "vehicle_id": "TN-99-ZZ-1", "to_hub": "hosur"}).status_code, 201)
+        self.assertEqual(self.owner.post("/api/trucks", json={**TRUCK, "vehicle_id": "TN-99-ZZ-1", "at_hub": "hosur"}).status_code, 201)
         self.assertIn("TN-99-ZZ-1", self.owner.delete("/api/warehouses/hosur").json["message"])
         rooms = [dict(r) for r in warehouse.WAREHOUSE_ROOMS["hosur"]]
         rooms[0]["pallets_used"] = 9

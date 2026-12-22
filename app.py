@@ -461,7 +461,18 @@ def live_stream_engine():
                 sensor_live = (time.time() - v.get("sensor_last_seen", 0)) < SENSOR_TIMEOUT_SEC
                 v["data_source"] = "sensor" if sensor_live else "simulated"
 
-                if sensor_live:
+                gps_live = (time.time() - v.get("gps_seen", 0)) < SENSOR_TIMEOUT_SEC
+
+                if not v["trip_id"] or v["trip_started"]:
+                    # Parked, or on a trip someone started: the position follows the clock unless a sensor sends GPS
+                    if v["trip_id"]:
+                        entries.trip_clock(v, time.time())
+                    if not gps_live:
+                        v["gps_lat"], v["gps_lng"] = get_route_position(v["waypoints"], v["progress"])
+                    if not sensor_live:
+                        moving = v["trip_id"] and v["progress"] < 1
+                        v["speed_kmh"] = round(random.uniform(44.0, 56.0), 1) if moving else 0.0
+                elif sensor_live:
                     pass
                 elif v["door_status"] == "Closed":
                     v["progress"] += 0.004
@@ -779,6 +790,7 @@ def get_fleet_state():
             "active_history": active_hist,
             "fleet_history": all_hist,
             "geoapify_api_key": GEOAPIFY_API_KEY,
+            "past_trips": ENTRIES.past_trips(),
             "active_alerts": ACTIVE_ALERTS[:8],
             "audit_log": AUDIT_LOG[:10]
         })
@@ -871,7 +883,9 @@ def ai_diagnose():
     data = request.get_json() or {}
     vid = data.get("vehicle_id", ACTIVE_VEHICLE_ID)
     with state_lock:
-        v = FLEET_LORRIES.get(vid, list(FLEET_LORRIES.values())[0])
+        v = dict(FLEET_LORRIES.get(vid, list(FLEET_LORRIES.values())[0]))
+    if not v["trip_id"]:  # parked: there is no driver or cargo to talk about
+        v.update(driver="not assigned", driver_phone="truck is parked", product="None (parked)")
 
     prompt = f"""You are the Boomerang Cold Chain Fleet Intelligence Officer.
 Analyze live telemetry for Refrigerated Transport Lorry {v['vehicle_id']} on route {v['route_name']} in the Kongu region, Tamil Nadu:
@@ -927,14 +941,20 @@ def ingest_telemetry():
     if not payload:
         return jsonify({"status": "error", "message": "Invalid JSON"}), 400
 
-    vid = str(payload.get("vehicle_id", "TN-33-CC-204"))
+    if not isinstance(payload, dict):
+        return jsonify({"status": "error", "message": "Send one JSON object"}), 400
+
+    # A sensor names itself. Which truck it is in is chosen on the website, not in the sensor.
+    # Sensors set up before that send a truck's number plate as vehicle_id; that is their ID.
+    sensor = entries.clean_sensor(payload.get("sensor_id") or payload.get("vehicle_id", "TN-33-CC-204"))
+    if not sensor:
+        return jsonify({"status": "error", "message": "sensor_id must be 2 to 40 letters, numbers, dots or dashes"}), 400
     alias_map = {"TN-38-CC-101": "TN-38-CC-181", "TN-28-CC-415": "TN-41-CC-276"}
-    vid = vid if vid in FLEET_LORRIES else alias_map.get(vid, vid)
 
     def num(key):
         val = payload.get(key)
         try:
-            return None if val is None else float(val)
+            return float(val) if val is not None and math.isfinite(float(val)) else None
         except (TypeError, ValueError):
             return None
 
@@ -945,10 +965,15 @@ def ingest_telemetry():
         tf, tm, tr = base_t - 1.2, base_t, base_t + 1.4
 
     with state_lock:
-        if vid not in FLEET_LORRIES:
-            return jsonify({"status": "error", "message": f"Unknown vehicle_id '{vid}'",
-                            "known_vehicle_ids": list(FLEET_LORRIES.keys())}), 404
-        v = FLEET_LORRIES[vid]
+        if not ENTRIES.truck_with_sensor(sensor):
+            sensor = alias_map.get(sensor, sensor)
+        ENTRIES.hear(sensor, round(tm if tm is not None else tf if tf is not None else tr, 1)
+                     if (tf, tm, tr) != (None, None, None) else None)
+        v = ENTRIES.truck_with_sensor(sensor)
+        if not v:
+            return jsonify({"status": "waiting", "sensor_id": sensor,
+                            "message": "Reading received. Choose this sensor for a truck on the website to use it."}), 202
+        vid = v["vehicle_id"]
         # Only overwrite what the device actually sent; keep the rest as-is
         if tf is not None: v["temp_front"] = round(tf, 1)
         if tm is not None: v["temp_mid"] = round(tm, 1)
@@ -958,6 +983,7 @@ def ingest_telemetry():
         if num("gps_lat") is not None and num("gps_lng") is not None:
             v["gps_lat"] = round(num("gps_lat"), 5)
             v["gps_lng"] = round(num("gps_lng"), 5)
+            v["gps_seen"] = time.time()
         if num("speed_kmh") is not None: v["speed_kmh"] = round(num("speed_kmh"), 1)
         if payload.get("door_status") is not None:
             v["door_status"] = str(payload["door_status"]).capitalize()
@@ -973,7 +999,7 @@ def ingest_telemetry():
     # Store every real sensor reading in Supabase right away (no throttle)
     db.sync_vehicle_and_telemetry(snapshot, force=True)
 
-    return jsonify({"status": "success", "vehicle_id": vid,
+    return jsonify({"status": "success", "vehicle_id": vid, "sensor_id": sensor,
                     "sensor_timeout_sec": SENSOR_TIMEOUT_SEC}), 201
 
 @app.route('/api/alerts/acknowledge', methods=['POST'])

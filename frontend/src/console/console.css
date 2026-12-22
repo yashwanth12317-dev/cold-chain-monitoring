@@ -116,7 +116,7 @@ button { font: inherit; color: inherit; }
 .tcard.sel { box-shadow: 0 0 0 3px var(--brand), 0 0 0 5px var(--ink), 0 24px 48px -16px rgba(0,0,0,.35); }
 .tcard.crit { background: linear-gradient(180deg, #FFF0EE, #fff 55%); }
 .tc-top { display: flex; justify-content: space-between; align-items: center; }
-.plate { display: inline-block; font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 4px 8px; border-radius: 7px; background: var(--brand); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.plate { display: inline-block; white-space: nowrap; font-size: 11px; font-weight: 700; letter-spacing: .04em; padding: 4px 8px; border-radius: 7px; background: var(--brand); color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .plate.lg { font-size: 13px; padding: 5px 10px; margin-top: 8px; }
 .truck-img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: contain; margin: -4px 0 -10px; filter: drop-shadow(0 14px 12px rgba(0,0,0,.14)); }
 .truck-img.ph { background: radial-gradient(ellipse at 50% 70%, rgba(0,0,0,.06), transparent 60%); }

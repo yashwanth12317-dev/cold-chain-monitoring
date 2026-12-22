@@ -126,18 +126,21 @@ def is_near(point, hub):
 
 
 def trucks_for(wid, fleet):
-    """Trucks whose route ends (incoming) or starts (outgoing) at this warehouse."""
-    incoming, outgoing = [], []
+    """Trucks on a trip to (incoming) or from (outgoing) this warehouse, and those parked at it."""
+    incoming, outgoing, parked = [], [], []
     for v in fleet:
         entry = {k: v.get(k) for k in ("vehicle_id", "name", "product", "eta", "temp_avg", "alert_level",
                                        "progress", "status_label", "route_color",
                                        "temp_front", "temp_mid", "temp_rear", "driver", "driver_phone",
-                                       "cargo_load_kg", "cargo_val_inr", "route_name", "from_hub", "to_hub")}
+                                       "cargo_load_kg", "cargo_val_inr", "route_name", "from_hub", "to_hub",
+                                       "trip_id", "at_hub", "at_city", "sensor_id")}
         if v["to_hub"] == wid:
             incoming.append(entry)
         elif v["from_hub"] == wid:
             outgoing.append(entry)
-    return {"incoming": incoming, "outgoing": outgoing}
+        elif v["at_hub"] == wid:
+            parked.append(entry)
+    return {"incoming": incoming, "outgoing": outgoing, "parked": parked}
 
 
 def warehouse_state(wid, hub, room_defs, fleet, t):

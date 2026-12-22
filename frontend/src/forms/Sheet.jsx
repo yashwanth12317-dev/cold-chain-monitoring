@@ -61,7 +61,7 @@ export default function Sheet({ title, form, onClose, onSubmit, save, remove, ch
         <div className="fg-body">
           {form.general && <div className="fg-alert" role="alert">{form.general}</div>}
           {children}
-          {remove && <div className="fg-remove"><p>{remove.note}</p><HoldButton tone="danger" label={`Hold to ${remove.label}`} holding="Keep holding…" done="Removed" ms={1200} onConfirm={async () => { let ok = false; await form.run(async () => { await remove.run(); ok = true; }); return ok; }}>{`Hold to ${remove.label}`}</HoldButton></div>}
+          {remove && <div className="fg-remove"><p>{remove.note}</p><HoldButton tone="danger" label={`Hold to ${remove.label}`} holding="Keep holding…" done={remove.done || 'Removed'} ms={1200} onConfirm={async () => { let ok = false; await form.run(async () => { await remove.run(); ok = true; }); return ok; }}>{`Hold to ${remove.label}`}</HoldButton></div>}
         </div>
         <footer><button type="button" className="pill" onClick={onClose}>Cancel</button><button type="submit" className="pill go" disabled={form.busy}>{form.busy ? 'Saving…' : save}</button></footer>
       </form>

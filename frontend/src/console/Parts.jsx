@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { levelOf, LEVEL_TEXT, fmtT, truckImg } from '../lib/fleet.js';
+import { levelOf, tripTowns, LEVEL_TEXT, fmtT, truckImg } from '../lib/fleet.js';
 import { HoldButton, GlideTabs, Magnetic, Skel } from './motion.jsx';
 
 export function TruckImage({ v, className = '' }) {
@@ -46,12 +46,12 @@ export function TruckCard({ v, selected, onClick, big = false }) {
         <div className="tc-specs">
           <span><em>Door</em>{v.door_status}</span>
           <span><em>Speed</em>{Math.round(v.speed_kmh)} km/h</span>
-          <span><em>ETA</em>{v.eta}</span>
+          {v.trip_id ? <span><em>ETA</em>{v.eta}</span> : <span><em>Trip</em>None</span>}
         </div>
       </div>
       <Zones v={v} />
       <div className="tc-prog" aria-label={`${Math.round((v.progress || 0) * 100)}% of route`}><i style={{ width: `${(v.progress || 0) * 100}%` }} /></div>
-      {big && <div className="tc-foot"><span>{v.product}</span><span>{v.route_name}</span></div>}
+      {big && <div className="tc-foot">{v.trip_id && <span>{v.product}</span>}<span>{v.trip_id ? tripTowns(v).join(' to ') : v.route_name}</span></div>}
     </button>
   );
 }

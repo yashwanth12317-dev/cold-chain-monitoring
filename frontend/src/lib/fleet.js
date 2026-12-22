@@ -26,6 +26,9 @@ export function useFleet(ms = 3000) {
 
 export const levelOf = (v) => (v?.alert_level === 'Critical' ? 'crit' : v?.alert_level === 'Warning' ? 'warn' : 'ok');
 export const LEVEL_TEXT = { ok: 'Nominal', warn: 'Warning', crit: 'Critical' };
+// First and last town of a trip, from its route text ("Salem -> Attur -> Kallakurichi (SH-79)").
+export const tripTowns = (v) => { const p = (v.route_name || '').replace(/\(.*\)/, '').split('->').map((s) => s.trim()); return [p[0], p[p.length - 1]]; };
+export const etaText = (v) => (!v.trip_id ? v.route_name : v.eta === 'Arrived' ? 'Arrived' : `ETA ${v.eta}`);
 export const fmtT = (t) => (Number.isFinite(+t) ? `${(+t).toFixed(1)}°` : '—');
 // The truck pictures differ only in stripe colour, so any truck uses the picture with its own colour.
 export const TRUCK_COLOURS = [

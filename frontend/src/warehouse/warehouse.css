@@ -54,7 +54,7 @@
 .wh-g b { position: absolute; top: -3px; width: 5px; height: 14px; margin-left: -2.5px; border-radius: 3px; background: var(--ink); box-shadow: 0 0 0 2px #fff; }
 
 /* chart + trucks */
-.wh-low { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: 16px 28px; margin-top: 16px; align-items: start; }
+.wh-low { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, 1fr); gap: 16px 28px; margin-top: 16px; align-items: start; }
 .wh-chart { background: #fff; border-radius: 22px; padding: 20px; }
 .wh-sec-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; } .wh-sec-head p { font-size: 13px; color: #5E5E63; margin-top: 2px; }
 .wh h3 { font-size: 19px; font-weight: 800; }
@@ -68,7 +68,7 @@
 .wh-truck { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; color: var(--ink); text-decoration: none; flex: 1; min-width: 0; }
 .wh-truck:hover b { text-decoration: underline; } .wh-truck img { width: 92px; height: auto; }
 .wh-truck > span { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 12.5px; color: #5E5E63; min-width: 0; } .wh-truck b { font: 700 15px var(--display); color: var(--ink); } .wh-truck .plate { color: var(--ink); }
-.wh-truck .wh-t-num { align-items: flex-end; text-align: right; } .wh-t-num b { font-size: 20px; } .wh-t-num b.warn { color: #8A4F00; } .wh-t-num b.crit { color: #B4140B; }
+.wh-truck .wh-t-num { align-items: flex-end; text-align: right; max-width: 92px; } .wh-t-num b { font-size: 20px; } .wh-t-num b.warn { color: #8A4F00; } .wh-t-num b.crit { color: #B4140B; }
 
 @media (max-width: 1240px) {
   .wh-low { grid-template-columns: 1fr; }
@@ -94,6 +94,7 @@
 .wh-t-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .wh-t-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--hair); } .wh-t-row:last-child { border-bottom: 0; }
 .wh-edit { flex: none; min-height: 38px; padding: 0 12px; border: 0; border-radius: 12px; background: rgba(0,0,0,.06); color: var(--ink); font: 700 13px Inter, sans-serif; cursor: pointer; } .wh-edit:hover { background: rgba(0,0,0,.12); }
+.wh-t-acts { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
 .wh-edit.solid { margin-top: 10px; align-self: flex-end; background: #fff; pointer-events: auto; } .wh-edit.solid:hover { background: var(--brand); }
 @media (max-width: 900px) { .wh-add { margin: 0 6px 12px; } .wh-truck { grid-template-columns: 64px 1fr auto; gap: 10px; } .wh-truck img { width: 64px; } }
 /* on phones the button sits below the building, clear of the room labels */

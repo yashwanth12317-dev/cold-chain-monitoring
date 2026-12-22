@@ -131,7 +131,8 @@
       }
       if (p.speed_kmh > 0 && v.speed_kmh === 0) addEvent('', 'stop', `${id} stopped`, esc(v.route_name));
       else if (p.speed_kmh === 0 && v.speed_kmh > 0) addEvent('', 'move', `${id} moving — ${Math.round(v.speed_kmh)} km/h`, esc(v.route_name));
-      if (isNum(p.progress) && isNum(v.progress)) {
+      if (p.trip_id !== v.trip_id) addEvent('ok', 'pin', v.trip_id ? `${id} started a trip` : `${id} ended its trip`, esc(v.route_name));
+      else if (isNum(p.progress) && isNum(v.progress)) {
         if (v.progress < p.progress - 0.5) addEvent('ok', 'pin', `${id} reached ${esc(routeEnds(v.route_name)[1])}`, 'Trip complete — next run started');
         else [0.25, 0.5, 0.75].forEach((m) => { if (p.progress < m && v.progress >= m) addEvent('', 'route', `${id} passed ${m * 100}% of route`, `${esc(routeEnds(v.route_name)[0])} → ${esc(routeEnds(v.route_name)[1])}`); });
       }
@@ -900,12 +901,12 @@
   }
 
   function esp32Snippet() {
-    const id = (state && Object.keys(state.fleet)[0]) || 'TN-33-CC-204';
+    const id = 'FG-SENSOR-01'; // any ID; choose it for a truck in the FrostGuard console
     return `POST ${location.origin}/api/telemetry
 Content-Type: application/json
 
 {
-  "vehicle_id": "${id}",
+  "sensor_id": "${id}",
   "temp_front": -19.2,
   "temp_mid":   -18.6,
   "temp_rear":  -20.1,
