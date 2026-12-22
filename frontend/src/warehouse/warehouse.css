@@ -91,3 +91,6 @@
 @media (max-width: 900px) { .wh-truck { grid-template-columns: 64px 1fr auto; gap: 10px; } .wh-truck img { width: 64px; } }
 /* on phones the button sits below the building, clear of the room labels */
 @media (max-width: 900px) { .wh-stage > .wh-fill { bottom: 14px; } .wh-fill .wh-edit.solid { margin-top: auto; } }
+/* narrow windows: a slimmer list, so the room rows keep their status label */
+@media (min-width: 901px) and (max-width: 1080px) { .wh { grid-template-columns: 206px minmax(0, 1fr); gap: 14px; } .wh-site { padding: 10px 8px; } }
+@media (max-width: 345px) { .wh-sec-head { flex-wrap: wrap; } }
