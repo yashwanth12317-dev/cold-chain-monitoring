@@ -72,6 +72,7 @@ _login_fails = {}  # ip -> [fail_count, locked_until]
 _login_lock = threading.Lock()
 
 from supabase_db import db
+import warehouse
 
 # ---------------------------------------------------------------------------
 # KONGU REGION, TAMIL NADU COLD CHAIN HUBS & ACCURATE HIGHWAY ROAD WAYPOINTS
@@ -590,6 +591,22 @@ def explorer():
     if _spa_ready():
         return send_file(SPA_INDEX)
     return redirect(url_for("index"))
+
+def _fleet_snapshot():
+    with state_lock:
+        return [dict(v) for v in FLEET_LORRIES.values()]
+
+app.register_blueprint(warehouse.create_blueprint(KONGU_HUBS, _fleet_snapshot))
+
+@app.route('/warehouse')
+@app.route('/warehouse/<wid>')
+def warehouse_page(wid=None):
+    """FrostGuard Warehouse (React build): its own page, opened in its own browser tab."""
+    if not _spa_ready():
+        return redirect(url_for("index"))
+    if wid is not None and wid not in warehouse.WAREHOUSE_ROOMS:
+        return redirect(url_for("warehouse_page"))
+    return send_file(SPA_INDEX)
 
 @app.route('/login', methods=['GET', 'POST'])
 def login():
