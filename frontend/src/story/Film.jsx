@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 // Intro film: the truck at night, then the live map. H.264, because every phone and laptop decodes it in hardware.
 // An upright phone only ever sees the middle of a wide film, so it gets a copy cut to that part (less than half the size).
 const BASE = '/static/app/intro/';
-const pick = () => BASE + (window.innerWidth / window.innerHeight < 0.66 ? 'truck_tall' : 'truck_wide');
+const pick = () => BASE + (window.innerWidth / window.innerHeight < 0.66 ? 'intro_tall' : 'intro_wide');
 
 export default function Film({ videoRef, onBlocked }) {
   const [file] = useState(pick);

@@ -40,7 +40,7 @@ class CachingTest(unittest.TestCase):
         c, _ = login()
         page = c.get("/").get_data(as_text=True)
         script = re.search(r'src="(/static/app/assets/[^"]+)"', page).group(1)
-        for path, keep in ((script, "immutable"), ("/static/app/intro/truck_wide.mp4", "max-age=604800"),
+        for path, keep in ((script, "immutable"), ("/static/app/intro/intro_wide.mp4", "max-age=604800"),
                            ("/", "no-store"), ("/static/app/index.html", "no-store"), ("/api/me", "no-store"),
                            ("/static/app/assets/missing.js", "no-store")):
             with self.subTest(path), c.get(path) as r:
