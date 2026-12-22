@@ -54,7 +54,7 @@ export default function WarehouseForm({ site, all, canRemove, onClose, onSaved }
           );
         })}
       </div>
-      {rooms.length < 8 && <button type="button" className="b" onClick={() => f.set('rooms', (l) => [...l, blank('frozen')])}>Add a room</button>}
+      {rooms.length < 8 && <button type="button" className="pill wide" onClick={() => f.set('rooms', (l) => [...l, blank('frozen')])}>Add a room</button>}
       <p className="fg-note"><b>Sample data.</b> Temperature, humidity and door readings for rooms are made up until sensors are connected. Pallet numbers are what you enter here.</p>
     </Sheet>
   );

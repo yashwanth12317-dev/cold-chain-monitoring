@@ -7,7 +7,7 @@ export default function Phone({ mapRef, appRef, glareRef }) {
       <div className="phone-screen">
         <div className="phone-app" ref={appRef}>
           <div className="pa-status"><span>9:41</span><span>●●● ▮</span></div>
-          <div className="pa-head"><b>FrostGuard</b><span>LIVE</span></div>
+          <div className="pa-head"><b>❄ FrostGuard</b><span>LIVE</span></div>
           <div className="pa-big"><small>FLEET STATUS</small><b>8 trucks</b><em>6 within −18 °C · 1 warning · 1 critical</em></div>
           <div className="pa-tiles">
             {[['TN-38-CB-4721', '−19.6°', '#12A36A'], ['TN-33-CC-204', '−20.5°', '#12A36A'], ['TN-39-CC-735', '−14.9°', '#D92D3F']].map(([a, b, c]) => (

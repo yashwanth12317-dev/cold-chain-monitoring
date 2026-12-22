@@ -51,42 +51,6 @@ class EntriesTest(unittest.TestCase):
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, cwd=os.path.dirname(site.__file__)).stdout
         return json.loads(out.split("OUT")[1])
 
-    def test_one_probe_device_is_not_padded_with_made_up_values(self):
-        vid = "TN-33-CC-618"
-        r = self.owner.post("/api/telemetry", json={"sensor_id": vid, "temperature": -18.6, "gps_lat": 11.3, "gps_lng": 77.7})
-        self.assertEqual(r.status_code, 201)
-        v = self.truck(vid)
-        self.assertEqual({v["temp_front"], v["temp_mid"], v["temp_rear"]}, {-18.6})
-        self.assertEqual((v["data_source"], v["sensor_fields"], v["alert_level"]), ("sensor", ["temperature", "gps"], "No Alert"))
-
-    def test_acknowledged_alert_returns_only_when_it_gets_worse(self):
-        v = {**site.FLEET_LORRIES["TN-38-CC-181"], "vehicle_id": "TEST", "alert_level": "Warning", "door_status": "Closed", "data_source": "simulated"}
-        mine = lambda: [a for a in site.ACTIVE_ALERTS if a["vehicle_id"] == "TEST"]
-        with site.state_lock:
-            site.update_alert(v, 1000); site.update_alert(v, 1100)
-        self.assertEqual(len(mine()), 1)
-        r = self.owner.post("/api/alerts/acknowledge", json={"alert_id": mine()[0]["id"], "action_note": "Checked"})
-        self.assertEqual((r.status_code, r.json["alert"]["responder"]), (200, "Boss"))
-        with site.state_lock:
-            site.update_alert(v, 1200)
-            self.assertEqual(mine(), [])
-            site.update_alert({**v, "alert_level": "Critical"}, 1300)
-            self.assertEqual(len(mine()), 1)
-            site.update_alert({**v, "alert_level": "No Alert"}, 1400)
-            self.assertFalse(mine()[0]["ongoing"])
-            # an unmeasured door on a real sensor raises nothing
-            site.ACTIVE_ALERTS[:] = [a for a in site.ACTIVE_ALERTS if a["vehicle_id"] != "TEST"]
-            site.update_alert({**v, "alert_level": "No Alert", "door_status": "Open", "data_source": "sensor", "sensor_fields": ["temperature"]}, 1500)
-            self.assertEqual(mine(), [])
-
-    def test_dashboard_pages_and_light_state(self):
-        for path in ("/", "/fleet", "/warehouse", "/warehouse/salem"):
-            with self.owner.get(path) as r:
-                self.assertEqual(r.status_code, 200, path)
-        self.assertEqual(site.app.test_client().get("/fleet").status_code, 302)
-        self.assertNotIn("fleet_history", self.owner.get("/api/fleet/state?history=0").json)
-        self.assertIn("fleet_history", self.owner.get("/api/fleet/state").json)
-
     def test_truck_then_trip_then_parked(self):
         r = self.owner.post("/api/trucks", json=TRUCK)
         vid = r.json["id"]

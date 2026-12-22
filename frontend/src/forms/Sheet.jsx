@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { ConfirmButton, Icon } from '../ops/ui.jsx';
+import { HoldButton } from '../console/motion.jsx';
 import './forms.css';
 
 // Sends one change. Resolves to the answer, or throws { message, field }.
@@ -57,13 +57,13 @@ export default function Sheet({ title, form, onClose, onSubmit, save, remove, ch
     <dialog ref={dlg} className="fg-sheet" aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }}
       onPointerDown={(e) => { if (e.target === dlg.current) onClose(); }}>
       <form ref={form.root} noValidate onSubmit={(e) => { e.preventDefault(); form.run(onSubmit); }}>
-        <header><h2>{title}</h2><button type="button" className="b icon-b" onClick={onClose} aria-label="Close without saving"><Icon name="close" /></button></header>
+        <header><h2>{title}</h2><button type="button" className="x" onClick={onClose} aria-label="Close without saving">×</button></header>
         <div className="fg-body">
           {form.general && <div className="fg-alert" role="alert">{form.general}</div>}
           {children}
-          {remove && <div className="fg-remove"><p>{remove.note}</p><ConfirmButton ask={`${remove.label[0].toUpperCase()}${remove.label.slice(1)}?`} yes={remove.yes || 'Remove'} run={async () => { let ok = false; await form.run(async () => { await remove.run(); ok = true; }); return ok; }}>{`${remove.label[0].toUpperCase()}${remove.label.slice(1)}`}</ConfirmButton></div>}
+          {remove && <div className="fg-remove"><p>{remove.note}</p><HoldButton tone="danger" label={`Hold to ${remove.label}`} holding="Keep holding…" done={remove.done || 'Removed'} ms={1200} onConfirm={async () => { let ok = false; await form.run(async () => { await remove.run(); ok = true; }); return ok; }}>{`Hold to ${remove.label}`}</HoldButton></div>}
         </div>
-        <footer><button type="button" className="b" onClick={onClose}>Cancel</button><button type="submit" className="b primary" disabled={form.busy}>{form.busy ? 'Saving…' : save}</button></footer>
+        <footer><button type="button" className="pill" onClick={onClose}>Cancel</button><button type="submit" className="pill go" disabled={form.busy}>{form.busy ? 'Saving…' : save}</button></footer>
       </form>
     </dialog>
   );

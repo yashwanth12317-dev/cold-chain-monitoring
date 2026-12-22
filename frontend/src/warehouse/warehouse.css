@@ -1,0 +1,101 @@
+/* FrostGuard Warehouse: shares the console's tokens, top bar and chips. */
+.console.wh { position: relative; min-height: 100vh; overflow: visible; }
+.wh .bar { grid-template-columns: 1fr auto; }
+.wh .logo em { font-style: normal; font-weight: 500; color: rgba(255,255,255,.78); }
+.wh-link { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 16px; border-radius: 12px; background: var(--brand); color: var(--ink); font-weight: 700; font-size: 14px; text-decoration: none; white-space: nowrap; }
+.wh-link:hover { filter: brightness(.95); }
+.wh-link.quiet { background: transparent; color: rgba(255,255,255,.78); padding: 0 8px; } .wh-link.quiet:hover { color: #fff; }
+.wh .bar :focus-visible { outline-color: #fff; }
+
+.wh-body { display: grid; grid-template-columns: 316px minmax(0, 1fr); gap: 22px; max-width: 1560px; margin: 0 auto; padding: 92px 22px 60px; align-items: start; }
+.wh h1, .wh h2, .wh h3, .wh p { margin: 0; }
+
+/* warehouse list */
+.wh-rail { position: sticky; top: 92px; }
+.wh-rail h1 { font-size: 28px; line-height: 1.1; font-weight: 800; padding: 8px 8px 16px; text-wrap: balance; }
+.wh-sites { display: flex; flex-direction: column; gap: 2px; }
+.wh-site { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; align-items: center; padding: 10px 12px; border-radius: 14px; color: var(--ink); text-decoration: none; }
+.wh-site:hover { background: rgba(0,0,0,.05); }
+.wh-site.on { background: var(--brand); }
+.wh-site-name { font: 700 17px var(--display); letter-spacing: -.01em; }
+.wh-site-note { grid-column: 1 / -1; font-size: 13px; line-height: 1.35; color: #5E5E63; }
+.wh-site.warn .wh-site-note { color: #8A4F00; } .wh-site.crit .wh-site-note { color: #B4140B; }
+.wh-site.on .wh-site-note { color: rgba(17,17,17,.82); }
+.wh-cells { display: flex; gap: 3px; } .wh-cells i { width: 11px; height: 14px; border-radius: 3px; background: #1F9D55; } .wh-cells .warn { background: #E07C00; } .wh-cells .crit { background: #D92B20; }
+.wh-site-skel { height: 58px; border-radius: 14px; }
+.wh-sample { margin: 16px 0 0 !important; padding: 12px; border-top: 1px solid var(--hair); font-size: 13px; line-height: 1.45; color: #5E5E63; } .wh-sample b { color: var(--ink); }
+
+/* 3D stage */
+.wh-stage { position: relative; display: block; height: clamp(420px, 62vh, 640px); border-radius: 26px; overflow: hidden; background: linear-gradient(#DDE6EB, #EDEFEC 70%); }
+.wh-canvas { position: absolute; inset: 0; }
+.wh-canvas .sensor-tag { display: none; }
+.wh-title { position: absolute; z-index: 9; left: 24px; top: 20px; pointer-events: none; }
+.wh-title h2 { font-size: clamp(34px, 4vw, 54px); line-height: 1; font-weight: 800; letter-spacing: -.04em; } .wh-title p { margin-top: 6px; font-size: 14px; color: var(--ink-2); }
+.wh-fill { position: absolute; z-index: 9; right: 24px; top: 24px; text-align: right; display: flex; flex-direction: column; font-size: 13px; color: var(--ink-2); pointer-events: none; } .wh-fill b { font: 800 20px var(--display); color: var(--ink); }
+.wh-no3d { position: absolute; inset: auto 24px 24px; font-size: 14px; }
+.wh-tag { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 11px; border: 0; border-radius: 10px; background: #fff; color: var(--ink); font: 600 12.5px Inter, sans-serif; white-space: nowrap; cursor: pointer; box-shadow: 0 6px 16px -6px rgba(0,0,0,.35); }
+.wh-tag b { font: 800 14px var(--display); font-feature-settings: "tnum"; }
+.wh-tag.warn b { color: #8A4F00; } .wh-tag.crit { background: #D92B20; color: #fff; }
+.wh-tag.on { background: var(--ink); color: #fff; } .wh-tag.on b { color: #fff; } .wh-tag.on.warn b { color: #FFB84D; } .wh-tag.on.crit b { color: #FF9088; }
+
+/* rooms */
+.wh-rooms { margin-top: 16px; background: #fff; border-radius: 22px; overflow: hidden; }
+.wh-room { display: grid; width: 100%; grid-template-columns: minmax(150px, 1.5fr) 92px minmax(130px, 1fr) 62px 66px 82px 104px; gap: 16px; align-items: center; padding: 13px 20px; border: 0; background: transparent; text-align: left; cursor: pointer; border-bottom: 1px solid var(--hair); }
+.wh-room:last-child { border-bottom: 0; } .wh-room:hover { background: #FAF9F5; } .wh-room.on { background: var(--brand-soft); }
+.wh-room:focus-visible { outline-offset: -3px; border-radius: 12px; }
+.wh-room > span { min-width: 0; font-size: 12.5px; line-height: 1.35; color: #5E5E63; }
+.wh-r-name, .wh-r-fact, .wh-r-gauge { display: flex; flex-direction: column; }
+.wh-r-name b { font: 700 16px var(--display); color: var(--ink); } .wh-r-fact b { font-size: 14px; color: var(--ink); white-space: nowrap; } .wh-r-fact .open { color: var(--red-text); }
+.wh-room .wh-r-temp { font: 800 27px/1 var(--display); letter-spacing: -.03em; color: var(--ink); font-feature-settings: "tnum"; }
+.wh-room.warn .wh-r-temp { color: #8A4F00; } .wh-room.crit .wh-r-temp { color: #B4140B; }
+.wh-room .st { justify-self: end; font: 700 12px Inter, sans-serif; letter-spacing: 0; text-transform: none; white-space: nowrap; color: #16703C; } .wh-room .st.warn { color: #8A4F00; } .wh-room .st.crit { color: #B4140B; }
+.wh-r-gauge { gap: 6px; }
+.wh-g { position: relative; height: 8px; border-radius: 4px; background: #E9E7DF; } .wh-g i { position: absolute; top: 0; bottom: 0; border-radius: 4px; background: #A9DDBD; }
+.wh-g b { position: absolute; top: -3px; width: 5px; height: 14px; margin-left: -2.5px; border-radius: 3px; background: var(--ink); box-shadow: 0 0 0 2px #fff; }
+
+/* chart + trucks */
+.wh-low { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(280px, 1fr); gap: 16px 28px; margin-top: 16px; align-items: start; }
+.wh-chart { background: #fff; border-radius: 22px; padding: 20px; }
+.wh-sec-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; margin-bottom: 12px; } .wh-sec-head p { font-size: 13px; color: #5E5E63; margin-top: 2px; }
+.wh h3 { font-size: 19px; font-weight: 800; }
+.wh .seg.sm { background: #F0EFEA; box-shadow: none; flex: none; }
+.wh-plot { position: relative; height: 230px; touch-action: pan-y; } .wh-plot svg { display: block; }
+.wh-plot text { font: 500 11.5px Inter, sans-serif; fill: #5E5E63; font-feature-settings: "tnum"; }
+.wh-plot .band { fill: rgba(31,157,85,.1); } .wh-plot .gl { stroke: rgba(0,0,0,.07); } .wh-plot .lim { stroke: #1F9D55; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.wh-plot .ln { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; } .wh-plot .cross { stroke: rgba(0,0,0,.35); } .wh-plot .dot { fill: var(--ink); stroke: #fff; stroke-width: 2; }
+.wh-tip { position: absolute; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; padding: 6px 12px; border-radius: 10px; background: var(--ink); color: #fff; font-size: 12px; line-height: 1.3; pointer-events: none; } .wh-tip b { font-size: 15px; }
+.wh-trucks { padding: 8px 0 14px; } .wh-none { font-size: 14px; color: #5E5E63; padding: 6px 0; }
+.wh-truck { display: grid; grid-template-columns: 92px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; color: var(--ink); text-decoration: none; flex: 1; min-width: 0; }
+.wh-truck:hover b { text-decoration: underline; } .wh-truck img { width: 92px; height: auto; }
+.wh-truck > span { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 12.5px; color: #5E5E63; min-width: 0; } .wh-truck b { font: 700 15px var(--display); color: var(--ink); } .wh-truck .plate { color: var(--ink); }
+.wh-truck .wh-t-num { align-items: flex-end; text-align: right; max-width: 92px; } .wh-t-num b { font-size: 20px; } .wh-t-num b.warn { color: #8A4F00; } .wh-t-num b.crit { color: #B4140B; }
+
+@media (max-width: 1240px) {
+  .wh-low { grid-template-columns: 1fr; }
+  .wh-room { grid-template-columns: minmax(104px, 1.4fr) 86px minmax(110px, 1fr) 50px 66px 90px; gap: 12px; } .wh-room > .wh-r-fact:nth-child(5) { display: none; }
+}
+@media (max-width: 900px) {
+  .wh .bar { grid-template-columns: auto 1fr; } .wh .bar-r { gap: 4px; } .wh .logo { font-size: 17px; }
+  .wh-body { display: block; padding: 78px 10px 40px; }
+  .wh-rail { position: static; } .wh-rail h1 { font-size: 24px; padding: 8px 6px 12px; }
+  .wh-sites { position: relative; flex-direction: row; overflow-x: auto; margin: 0 -10px; padding: 2px 10px 12px; gap: 8px; scrollbar-width: none; scroll-snap-type: x proximity; }
+  .wh-site { flex: none; width: 212px; background: #fff; scroll-snap-align: center; align-content: start; } .wh-site-skel { flex: none; width: 212px; }
+  .wh-sample { margin: 0 6px 12px !important; padding: 0; border: 0; }
+  .wh-stage { height: 380px; border-radius: 22px; } .wh-title { left: 16px; top: 16px; } .wh-title p { max-width: 190px; } .wh-fill { right: 16px; top: 16px; }
+  .wh-room { grid-template-columns: 1fr auto; gap: 10px 14px; padding: 14px 16px; }
+  .wh-room .wh-r-temp { text-align: right; } .wh-r-gauge { grid-column: 1; } .wh-room .st { grid-column: 2; grid-row: 2; }
+  .wh-room .wh-r-fact { display: none; }
+  .wh-chart { padding: 16px 12px; }
+}
+@media (max-width: 460px) { .wh .logo > span:last-child { font-size: 0; } .wh .logo em { font-size: 17px; font-weight: 700; color: #fff; } }
+
+/* entry points */
+.wh-add { margin: 12px 0 0 12px; }
+.wh-t-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.wh-t-row { display: flex; align-items: center; gap: 12px; border-bottom: 1px solid var(--hair); } .wh-t-row:last-child { border-bottom: 0; }
+.wh-edit { flex: none; min-height: 38px; padding: 0 12px; border: 0; border-radius: 12px; background: rgba(0,0,0,.06); color: var(--ink); font: 700 13px Inter, sans-serif; cursor: pointer; } .wh-edit:hover { background: rgba(0,0,0,.12); }
+.wh-t-acts { flex: none; display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
+.wh-edit.solid { margin-top: 10px; align-self: flex-end; background: #fff; pointer-events: auto; } .wh-edit.solid:hover { background: var(--brand); }
+@media (max-width: 900px) { .wh-add { margin: 0 6px 12px; } .wh-truck { grid-template-columns: 64px 1fr auto; gap: 10px; } .wh-truck img { width: 64px; } }
+/* on phones the button sits below the building, clear of the room labels */
+@media (max-width: 900px) { .wh-stage > .wh-fill { bottom: 14px; } .wh-fill .wh-edit.solid { margin-top: auto; } }

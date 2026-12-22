@@ -1,13 +1,13 @@
 {
   "name": "FrostGuard - Cold Chain Fleet Tracker",
   "short_name": "FrostGuard",
-  "description": "Cold chain monitoring for trucks and warehouses.",
+  "description": "Cold-chain command centre: live fleet tracking and three-zone IoT reefer telemetry.",
   "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#F3F5F5",
-  "theme_color": "#0B5563",
+  "background_color": "#070B14",
+  "theme_color": "#070B14",
   "categories": [
     "business",
     "logistics",
@@ -41,10 +41,10 @@
   ],
   "shortcuts": [
     {
-      "name": "Live Transportation",
-      "short_name": "Fleet",
-      "description": "Trucks, temperatures and alerts",
-      "url": "/fleet",
+      "name": "Live Map",
+      "short_name": "Map",
+      "description": "View live cold chain vehicles on map",
+      "url": "/#fleet",
       "icons": [
         {
           "src": "/static/icons/icon-192.png",
@@ -53,10 +53,22 @@
       ]
     },
     {
-      "name": "Warehouse Dashboard",
-      "short_name": "Warehouse",
-      "description": "Warehouse temperatures and storage",
-      "url": "/warehouse",
+      "name": "Fleet Shipments",
+      "short_name": "Shipments",
+      "description": "View all 8 active lorries",
+      "url": "/#trips",
+      "icons": [
+        {
+          "src": "/static/icons/icon-192.png",
+          "sizes": "192x192"
+        }
+      ]
+    },
+    {
+      "name": "Excursion Alerts",
+      "short_name": "Alerts",
+      "description": "Check real-time thermal alarms",
+      "url": "/#alerts",
       "icons": [
         {
           "src": "/static/icons/icon-192.png",
