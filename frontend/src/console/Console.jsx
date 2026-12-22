@@ -3,12 +3,14 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import FleetMap from './FleetMap.jsx';
 import Detail from './Detail.jsx';
 import { TruckCard, AlertCard, Status } from './Parts.jsx';
-import { useFleet, levelOf, fmtT } from '../lib/fleet.js';
+import { useFleet, levelOf, etaText, fmtT } from '../lib/fleet.js';
 import { GlideTabs, Magnetic, HoldButton, ProgressButton, OriginPop, SearchExpand, VelocityTilt, Handoff, handItem, Skel, downloadWithProgress } from './motion.jsx';
+import Trips from './Trips.jsx';
 import TruckForm from '../forms/TruckForm.jsx';
+import TripForm from '../forms/TripForm.jsx';
 import './console.css';
 
-const VIEWS = [['live', 'Live'], ['fleet', 'Fleet'], ['alerts', 'Alerts']];
+const VIEWS = [['live', 'Live'], ['fleet', 'Fleet'], ['trips', 'Trips'], ['alerts', 'Alerts']];
 const ORDER = { crit: 0, warn: 1, ok: 2 };
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 
@@ -85,7 +87,7 @@ export default function Console() {
   const [pin, setPin] = useState(null);           // { id, pt } truck picked on the live map
   const [layer, setLayer] = useState('light');
   const [me, setMe] = useState({ name: '', role: '', is_owner: false, waiting: 0 });
-  const [form, setForm] = useState(null);         // { truck } when the add / edit truck form is open
+  const [form, setForm] = useState(null);         // { kind: 'truck' | 'trip', truck, start } while a form is open
   const [arrive] = useState(() => { try { const a = sessionStorage.getItem('fg-arrive'); sessionStorage.removeItem('fg-arrive'); return !!a; } catch (e) { return false; } });
   const [q, setQ] = useState('');
   useEffect(() => { window.name = 'frostguard-trucks'; }, []); // lets the warehouse page's link reuse this tab
@@ -160,7 +162,7 @@ export default function Console() {
                 <OriginPop key={pv.vehicle_id} className={`pin-card ${levelOf(pv)}`} origin={pinOrigin} role="dialog" aria-label={`${pv.vehicle_id} on the map`}>
                   <div className="pc-top"><span className="plate">{pv.vehicle_id}</span><Status v={pv} /><button className="x sm" onClick={() => setPin(null)} aria-label="Close">×</button></div>
                   <div className="pc-name">{pv.name}</div>
-                  <div className="pc-row"><b>{fmtT(pv.temp_avg)}</b><span>{Math.round(pv.speed_kmh)} km/h<br />ETA {pv.eta}</span></div>
+                  <div className="pc-row"><b>{fmtT(pv.temp_avg)}</b><span>{Math.round(pv.speed_kmh)} km/h<br />{etaText(pv)}</span></div>
                   <Magnetic strength={0.15} className="block"><button className="pill go wide" onClick={() => details(pv.vehicle_id)}>Truck details</button></Magnetic>
                 </OriginPop>
               )}
@@ -174,7 +176,7 @@ export default function Console() {
               <div><span className="kicker">Fleet · {list.length || '–'} refrigerated trucks</span><h1>Every truck. Every degree.</h1></div>
               <div className="head-acts">
                 <SearchExpand value={q} onChange={setQ} placeholder="Find a truck, driver, route or cargo" />
-                <button type="button" className="add" disabled={!fleet} onClick={() => setForm({})}>Add truck</button>
+                <button type="button" className="add" disabled={!fleet} onClick={() => setForm({ kind: 'truck' })}>Add truck</button>
               </div>
             </div>
             <Summary sum={sum} kicker={kicker} />
@@ -187,6 +189,11 @@ export default function Console() {
             </Handoff>
             {fleet && shown.length === 0 && <p className="calm">No truck matches “{q}”.</p>}
           </main>
+        )}
+
+        {view === 'trips' && (
+          <Trips list={list} past={data?.past_trips || []} ready={!!fleet} refresh={refresh} onOpen={(id) => setSel(sel === id ? null : id)}
+            onStart={(start) => setForm({ kind: 'trip', start })} onEdit={(truck) => setForm({ kind: 'trip', truck })} />
         )}
 
         {view === 'alerts' && (
@@ -223,9 +230,11 @@ export default function Console() {
         )}
 
         <AnimatePresence>
-          {view !== 'live' && sel && fleet?.[sel] && <Detail key={sel} v={fleet[sel]} onClose={() => setSel(null)} onLocate={() => locate(sel)} onEdit={() => setForm({ truck: fleet[sel] })} />}
+          {view !== 'live' && sel && fleet?.[sel] && <Detail key={sel} v={fleet[sel]} onClose={() => setSel(null)} onLocate={() => locate(sel)} onEdit={() => setForm({ kind: 'truck', truck: fleet[sel] })}
+            onTrip={() => setForm(fleet[sel].trip_id ? { kind: 'trip', truck: fleet[sel] } : { kind: 'trip', start: { vehicle_id: sel, from_hub: fleet[sel].at_hub } })} />}
         </AnimatePresence>
-        {form && (
+        {form?.kind === 'trip' && <TripForm truck={form.truck} start={form.start} places={places} onClose={() => setForm(null)} onSaved={() => { setForm(null); refresh(); }} />}
+        {form?.kind === 'truck' && (
           <TruckForm truck={form.truck} places={places} canRemove={me.is_owner} onClose={() => setForm(null)}
             onSaved={(id) => { setForm(null); setQ(''); setSel(id); refresh(); }} />
         )}

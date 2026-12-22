@@ -49,6 +49,21 @@
 .add::before { content: '+'; font-size: 22px; line-height: 1; font-weight: 700; }
 .add.sm { min-height: 38px; padding: 0 13px 0 10px; border-radius: 12px; font-size: 13.5px; } .add.sm::before { font-size: 18px; } .add.quiet { background: rgba(0,0,0,.06); }
 
+/* trips page */
+.tr-list { list-style: none; margin: 0; padding: 4px 20px; background: #fff; border-radius: 22px; }
+.tr-list li { display: grid; grid-template-columns: 104px minmax(0, 1.5fr) minmax(0, 1fr) minmax(110px, .7fr) auto; gap: 18px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--hair); } .tr-list li:last-child { border-bottom: 0; }
+.tr-list.park li { grid-template-columns: 104px minmax(0, 1fr) auto; }
+.tr-truck { padding: 0; border: 0; background: none; cursor: pointer; border-radius: 12px; } .tr-truck img { display: block; width: 104px; }
+.tr-main, .tr-who, .tr-go { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 13.5px; color: #5E5E63; }
+.tr-main b { font: 700 19px/1.2 var(--display); color: var(--ink); } .tr-main .plate { color: var(--ink); } .tr-who b { font-size: 14.5px; color: var(--ink); } .tr-go > span { font-weight: 600; color: var(--ink); }
+.tr-acts { display: flex; gap: 8px; }
+@media (max-width: 600px) { .tr-head .head-acts { flex-basis: 100%; } }
+@media (max-width: 1000px) {
+  .tr-list { padding: 4px 16px; } .tr-list li { grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1fr); gap: 10px 12px; } .tr-truck img { width: 72px; }
+  .tr-list:not(.park) .tr-main { grid-column: 2 / -1; } .tr-who { grid-column: 1 / 3; } .tr-list:not(.park) .tr-acts { grid-column: 1 / -1; display: grid; grid-template-columns: auto 1fr; }
+  .tr-list.park li { grid-template-columns: 72px minmax(0, 1fr) auto; } .tr-main b { font-size: 17px; }
+}
+
 /* people page */
 .ppl { max-width: 860px; }
 .ppl h2 { margin: 34px 0 10px; font-size: 24px; font-weight: 800; }

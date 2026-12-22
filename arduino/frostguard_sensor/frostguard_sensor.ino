@@ -21,7 +21,8 @@
 const char* WIFI_SSID     = "YOUR_WIFI_NAME";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 const char* SERVER_URL    = "https://frostguard.onrender.com/api/telemetry";
-const char* VEHICLE_ID    = "TN-33-CC-204";   // which truck on the map this sensor belongs to
+const char* SENSOR_ID     = "FG-SENSOR-01";   // this sensor's own name; give every sensor a different one
+// On the website open the truck, press "Edit truck" and choose this sensor.
 // ----------------------------------
 
 #define DHT_PIN   4
@@ -60,7 +61,7 @@ void loop() {
 
   // Same field names the website expects (see /api/telemetry in app.py)
   StaticJsonDocument<256> doc;
-  doc["vehicle_id"]  = VEHICLE_ID;
+  doc["sensor_id"]   = SENSOR_ID;
   doc["temperature"] = t;            // server derives front/mid/rear from this
   doc["humidity"]    = h;
   doc["door_status"] = doorOpen ? "Open" : "Closed";

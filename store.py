@@ -1,4 +1,4 @@
-"""Permanent storage for what people enter in the browser: trucks, warehouses and accounts.
+"""Permanent storage for what people enter in the browser: trucks, trips, warehouses and accounts.
 
 On Render the rows live in Supabase (see supabase_app_records.sql) and need APP_STORE_SECRET.
 On a laptop without Supabase they go to a local file, app_data.json (git-ignored).
@@ -13,6 +13,7 @@ import requests
 
 TIMEOUT_SEC = 10
 RETRY_SEC = 15
+PAGE_ROWS = 1000   # Supabase returns at most this many rows per call
 
 
 class StoreError(Exception):
@@ -28,13 +29,13 @@ class Store:
         # Render's disk is wiped on every deploy, so never pretend to save there.
         self.mode = ("supabase" if self.url and self.key and self.secret
                      else "off" if os.environ.get("RENDER") else "file")
-        self.records = {"truck": {}, "warehouse": {}, "account": {}}
+        self.records = {"truck": {}, "trip": {}, "warehouse": {}, "account": {}}
         self.loaded = False
         self._lock = threading.Lock()
 
-    def _rpc(self, name, **params):
+    def _rpc(self, name, query=None, **params):
         try:
-            r = requests.post(f"{self.url}/rest/v1/rpc/{name}", json={"p_secret": self.secret, **params},
+            r = requests.post(f"{self.url}/rest/v1/rpc/{name}", params=query, json={"p_secret": self.secret, **params},
                               headers={"apikey": self.key}, timeout=TIMEOUT_SEC)
             r.raise_for_status()
             return r.json() if r.content else None
@@ -44,7 +45,12 @@ class Store:
 
     def _read(self):
         if self.mode == "supabase":
-            return [(r["kind"], r["id"], r["data"]) for r in self._rpc("app_records_list")]
+            rows = []
+            while True:     # an empty page is the end, whatever page size the server allows
+                page = self._rpc("app_records_list", {"order": "kind,id", "limit": PAGE_ROWS, "offset": len(rows)})
+                if not page:
+                    return rows
+                rows += [(r["kind"], r["id"], r["data"]) for r in page]
         if self.mode == "file" and os.path.exists(self.file):
             with open(self.file, encoding="utf-8") as f:
                 return [(kind, rid, data) for kind, rows in json.load(f).items() for rid, data in rows.items()]

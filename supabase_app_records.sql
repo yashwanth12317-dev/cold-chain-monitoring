@@ -1,4 +1,4 @@
--- FrostGuard: trucks, warehouses and accounts that people add in the browser.
+-- FrostGuard: trucks, trips, warehouses and accounts that people add in the browser.
 -- Run once in Supabase -> SQL Editor, after supabase_schema.sql. Safe to re-run.
 --
 -- The app's Supabase key is public, so it must not be able to read or change these rows by itself.
@@ -17,12 +17,14 @@ CREATE TABLE IF NOT EXISTS private.app_secret (
 );
 
 CREATE TABLE IF NOT EXISTS public.app_records (
-    kind TEXT NOT NULL CHECK (kind IN ('truck', 'warehouse', 'account')),
+    kind TEXT NOT NULL,
     id TEXT NOT NULL,
     data JSONB NOT NULL,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY (kind, id)
 );
+ALTER TABLE public.app_records DROP CONSTRAINT IF EXISTS app_records_kind_check;
+ALTER TABLE public.app_records ADD CONSTRAINT app_records_kind_check CHECK (kind IN ('truck', 'trip', 'warehouse', 'account'));
 ALTER TABLE public.app_records ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.app_records FROM PUBLIC, anon, authenticated;
 

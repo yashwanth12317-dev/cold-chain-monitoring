@@ -35,7 +35,7 @@ export default function People() {
           {!data ? <Skel style={{ width: '100%', height: 70 }} /> : waiting.length ? <ul className="ppl-list">{waiting.map((p) => <Row key={p.username} p={p} />)}</ul> : <p className="ppl-none">No one is waiting. New people can ask for an account from the sign-in page.</p>}
           <h2>Can sign in</h2>
           {data && <ul className="ppl-list"><li><span className="who"><b>You</b><span>Login ID {data.owner}, owner</span></span></li>{active.map((p) => <Row key={p.username} p={p} on />)}</ul>}
-          <p className="fg-note" style={{ marginTop: 14 }}>People here can see everything, and add or edit trucks and warehouses. Only you can remove things or approve people.</p>
+          <p className="fg-note" style={{ marginTop: 14 }}>People here can see everything, and add or edit trucks, trips and warehouses. Only you can remove trucks and warehouses or approve people.</p>
         </main>
       </div>
     </MotionConfig>

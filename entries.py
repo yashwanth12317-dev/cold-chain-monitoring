@@ -1,11 +1,16 @@
-"""Adding, editing and removing trucks and warehouses from the browser.
+"""Adding, editing and removing trucks, trips and warehouses from the browser.
 
-Saved records sit on top of the built-in fleet and hubs: a record with a built-in id changes it,
-a new id adds one, and {"removed": true} hides a built-in one.
+A truck holds what stays the same: plate, name, colour, its sensor and where it is parked.
+A trip holds what changes each time: from, to, driver and cargo. A truck has at most one running trip.
+
+Saved records sit on top of the built-in fleet, trips and hubs: a record with a built-in id changes it,
+a new id adds one, and {"removed": true} hides a built-in one. Trucks saved before trips existed hold
+the trip's details too; those are read as that truck's first trip.
 """
 import math
 import re
 import threading
+import time
 
 from flask import Blueprint, jsonify, request
 
@@ -14,11 +19,16 @@ from store import store
 
 BLOCKED = re.compile(r'[<>"`\\\x00-\x1f]')   # never needed in a name, and unsafe in older pages' HTML
 PLATE = re.compile(r"([A-Z]{2})(\d{1,2})([A-Z]{1,3})(\d{1,4})")
+SENSOR = re.compile(r"[A-Z0-9][A-Z0-9_.:-]{1,39}")
 PHONE = re.compile(r"\+?[0-9][0-9 ()-]{6,18}")
 # Stripe colours that have a matching truck picture
 COLOURS = {"#6366f1", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"}
 ROAD_FACTOR, AVG_KMH = 1.3, 45.0             # straight line -> road distance, average truck speed
 MAX_TRUCKS, MAX_WAREHOUSES, MAX_ROOMS = 200, 60, 8
+MAX_HEARD = 50          # unknown sensors remembered; anyone can post to /api/telemetry
+PAST_TRIPS_SHOWN = 50
+TRIP_KEYS = ("driver", "driver_phone", "product", "cargo_load_kg", "cargo_val_inr")
+NO_TRIP = {"driver": "", "driver_phone": "", "product": "", "cargo_load_kg": 0, "cargo_val_inr": 0}
 # Settling temperature of a new room (sample data) by kind
 NEW_ROOM_BASE = {"blast": -33.5, "frozen": -21.5, "chiller": 4.2, "dock": 6.6}
 
@@ -65,6 +75,25 @@ def clean_plate(raw):
     return "-".join(m.groups())
 
 
+def clean_sensor(raw):
+    """A sensor's ID in one spelling, or None if it can't be one."""
+    text = str(raw or "").strip().upper()
+    return text if SENSOR.fullmatch(text) else None
+
+
+def first_trip(vid):
+    return f"first-{vid}"
+
+
+def trip_clock(v, now):
+    """Place a truck along its trip by the time since it started. The position is an estimate."""
+    share = max(0.0, min(1.0, (now - v["trip_started"]) / (v["trip_minutes"] * 60)))
+    left = math.ceil(v["trip_minutes"] * (1 - share))
+    v["progress"] = share
+    v["eta"] = f"{left // 60}h {left % 60:02d}m" if share < 1 else "Arrived"
+    v["status_label"] = "On Route" if share < 1 else "Arrived"
+
+
 def slug(text):
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-")[:40] or "item"
 
@@ -86,11 +115,21 @@ class Entries:
         self.fleet, self.hubs, self.state_lock = fleet, hubs, state_lock
         self.add_vehicle, self.drop_vehicle = add_vehicle, drop_vehicle
         self.lock = threading.Lock()     # one change at a time
-        for v in fleet.values():
-            v["from_hub"] = self._hub_at(v["waypoints"][0])
-            v["to_hub"] = self._hub_at(v["waypoints"][-1])
-        # Known highway routes, reused when a new truck runs between the same two places
+        self.trips, self.base, self.heard = {}, {}, {}
+        for vid, v in fleet.items():
+            v["from_hub"], v["to_hub"] = self._hub_at(v["waypoints"][0]), self._hub_at(v["waypoints"][-1])
+            towns = re.sub(r"\(.*\)", "", v["route_name"]).split("->")
+            v.update(trip_id=first_trip(vid), trip_started=None, trip_minutes=None, sensor_id=vid, at_hub=None, at_city=None)
+            self.base[vid] = {k: v[k] for k in ("waypoints", "route_name", "from_hub", "to_hub")}
+            self.trips[first_trip(vid)] = {
+                "vehicle_id": vid, "truck_name": v["name"], **{k: v[k] for k in TRIP_KEYS},
+                **{k: v[k] for k in ("from_hub", "to_hub")}, "from_city": self._city(v["from_hub"], towns[0].strip()),
+                "to_city": self._city(v["to_hub"], towns[-1].strip()), "started_at": None, "ended_at": None}
+        # Known highway routes, reused when a trip runs between the same two places
         self.roads = {(v["from_hub"], v["to_hub"]): v["waypoints"] for v in fleet.values() if v["from_hub"] and v["to_hub"]}
+
+    def _city(self, hub, other=""):
+        return self.hubs[hub]["city"] if hub in self.hubs else other
 
     def _hub_at(self, point):
         return next((k for k, h in self.hubs.items() if warehouse.is_near(point, h)), None)
@@ -102,6 +141,9 @@ class Entries:
                 self._apply_warehouse(wid, data)
             for vid, data in store.records["truck"].items():
                 self._apply_truck(vid, data)
+            # Ended trips first, so a truck is free before its running trip is put on it
+            for tid, data in sorted(store.records["trip"].items(), key=lambda t: t[1]["ended_at"] is None):
+                self._apply_trip(tid, data)
 
     def _apply_warehouse(self, wid, data):
         if data.get("removed"):
@@ -121,37 +163,134 @@ class Entries:
     def _apply_truck(self, vid, data):
         if data.get("removed"):
             self.drop_vehicle(vid)
+            if first_trip(vid) not in store.records["trip"]:
+                self.trips.pop(first_trip(vid), None)
             return
         v = self.fleet.get(vid)
-        new = v is None
-        if new:
-            v = {"vehicle_id": vid, "progress": 0.02, "speed_kmh": 0.0, "door_status": "Closed", "battery_percent": 100.0,
+        old_style = "driver" in data
+        if v is None:
+            at = self._place(data["from_hub"]) if old_style else data["at"]
+            if not at:
+                return  # its warehouse is gone; nothing sensible to show
+            v = {"vehicle_id": vid, "progress": 0.0, "speed_kmh": 0.0, "door_status": "Closed", "battery_percent": 100.0,
                  "temp_front": -21.4, "temp_mid": -20.6, "temp_rear": -19.9, "humidity": 72.0, "alert_level": "No Alert",
-                 "condition": "Safe", "refreezing_detected": "No", "status_label": "On Route", "active": True}
-        start, end = data["from_hub"], data["to_hub"]
-        if (new or (start, end) != (v["from_hub"], v["to_hub"])) and start in self.hubs and end in self.hubs:
-            points = self._route(start, end)
-            minutes = round(sum(_km(a, b) for a, b in zip(points, points[1:])) * ROAD_FACTOR / AVG_KMH * 60 / 5) * 5
-            v.update(waypoints=points, progress=0.02, eta=f"{minutes // 60}h {minutes % 60:02d}m",
-                     route_name=f"{self.hubs[start]['city']} -> {self.hubs[end]['city']}", from_hub=start, to_hub=end)
-        if "waypoints" not in v:
-            return  # its warehouse is gone; nothing sensible to show
-        v.update({k: data[k] for k in ("name", "driver", "driver_phone", "product", "cargo_load_kg", "cargo_val_inr", "route_color")})
-        if new:
+                 "condition": "Safe", "refreezing_detected": "No", "active": True, "trip_id": None, "sensor_id": None}
+            v.update(name=data["name"], route_color=data["route_color"])
+            self._park(v, at)
             self.add_vehicle(vid, v)
+        sensor = data.get("sensor_id", vid)   # before sensors could be chosen, a sensor sent the truck's plate
+        if sensor != v["sensor_id"]:
+            v["sensor_id"], v["sensor_last_seen"], v["gps_seen"] = sensor, 0, 0
+        v.update(name=data["name"], route_color=data["route_color"])
+        if old_style:
+            if first_trip(vid) not in store.records["trip"]:
+                self._apply_trip(first_trip(vid), {
+                    "vehicle_id": vid, "truck_name": data["name"], **{k: data[k] for k in TRIP_KEYS + ("from_hub", "to_hub")},
+                    "from_city": self._town(vid, data, "from"), "to_city": self._town(vid, data, "to"),
+                    "started_at": None, "ended_at": None})
+        elif not v["trip_id"]:
+            self._park(v, data["at"])
+
+    def _place(self, hub):
+        """Where a warehouse is, saved with a parked truck so it still has a place if the warehouse goes."""
+        h = self.hubs.get(hub)
+        return h and {"hub": hub, "city": h["city"], "lat": h["lat"], "lng": h["lng"]}
+
+    def _saved_place(self, v):
+        return store.records["truck"].get(v["vehicle_id"], {}).get("at") or self._place(v["at_hub"] or v["from_hub"])
+
+    def _town(self, vid, data, end):
+        return self._city(data[f"{end}_hub"], self.trips.get(first_trip(vid), {}).get(f"{end}_city", ""))
+
+    def _park(self, v, at):
+        """Take the truck off its trip and stand it at `at` (or where its route ended)."""
+        hub = at.get("hub") if at else None
+        if hub in self.hubs:
+            at = self._place(hub)
+            city, point = at["city"], [at["lat"], at["lng"]]
+        elif at:
+            hub, city, point = None, at["city"], [at["lat"], at["lng"]]
+        else:
+            hub, city, point = None, self.trips.get(v["trip_id"], {}).get("to_city", ""), v["waypoints"][-1]
+        v.update(NO_TRIP, trip_id=None, trip_started=None, trip_minutes=None, from_hub=None, to_hub=None, waypoints=[point, point],
+                 progress=0.0, speed_kmh=0.0, eta="", status_label="Parked", route_name=f"Parked at {city}", at_hub=hub, at_city=city,
+                 gps_lat=point[0], gps_lng=point[1])
+
+    def _apply_trip(self, tid, data):
+        self.trips[tid] = data
+        v = self.fleet.get(data["vehicle_id"])
+        if v is None:
+            return
+        if data["ended_at"]:
+            if v["trip_id"] == tid:
+                self._park(v, store.records["truck"].get(data["vehicle_id"], {}).get("at"))
+            return
+        start, end = data["from_hub"], data["to_hub"]
+        base = self.base.get(data["vehicle_id"])
+        if tid == first_trip(data["vehicle_id"]) and base and (start, end) == (base["from_hub"], base["to_hub"]):
+            points, name = base["waypoints"], base["route_name"]
+        elif start in self.hubs and end in self.hubs:
+            points, name = self._route(start, end), f"{self._city(start)} -> {self._city(end)}"
+        else:
+            return
+        if v["trip_id"] != tid or v["waypoints"] != points:
+            minutes = max(5, round(sum(_km(a, b) for a, b in zip(points, points[1:])) * ROAD_FACTOR / AVG_KMH * 60 / 5) * 5)
+            v.update(progress=0.02, trip_minutes=minutes, eta=f"{minutes // 60}h {minutes % 60:02d}m", status_label="On Route")
+        v.update({k: data[k] for k in TRIP_KEYS}, trip_id=tid, trip_started=data["started_at"], from_hub=start, to_hub=end,
+                 waypoints=points, route_name=name, at_hub=None, at_city=None)
+        if v["trip_started"]:
+            trip_clock(v, time.time())
+
+    def past_trips(self):
+        """Ended trips, latest first (call with state_lock held)."""
+        ended = [{"id": tid, **t} for tid, t in self.trips.items() if t["ended_at"]]
+        return sorted(ended, key=lambda t: -t["ended_at"])[:PAST_TRIPS_SHOWN]
+
+    # ------------------------------------------------------------ sensors (call with state_lock held)
+    def truck_with_sensor(self, sensor):
+        return next((v for v in self.fleet.values() if v["sensor_id"] == sensor), None)
+
+    def hear(self, sensor, temp):
+        """Remember that a sensor reported, so it can be picked for a truck."""
+        self.heard.pop(sensor, None)
+        self.heard[sensor] = {"at": time.time(), "temp": temp}
+        spare = [s for s in self.heard if not self.truck_with_sensor(s)]
+        for s in spare[:max(0, len(spare) - MAX_HEARD)]:
+            del self.heard[s]
+
+    def sensors(self):
+        now, rows = time.time(), []
+        for sensor in {v["sensor_id"] for v in self.fleet.values() if v["sensor_id"]} | set(self.heard):
+            v, last = self.truck_with_sensor(sensor), self.heard.get(sensor)
+            rows.append({"id": sensor, "vehicle_id": v and v["vehicle_id"], "truck_name": v and v["name"],
+                         "seconds_ago": round(now - last["at"]) if last else None, "temp": last["temp"] if last else None})
+        return sorted(rows, key=lambda r: (r["seconds_ago"] is None, r["vehicle_id"] is not None, r["id"]))
 
     # ------------------------------------------------------------ check what was typed
     def _truck_fields(self, body, current):
         colour = body.get("route_color")
         if colour not in COLOURS:
             raise EntryError("Pick a stripe colour.", "route_color")
-        phone = clean_text(body, "driver_phone", "Driver's phone", 20)
-        if not PHONE.fullmatch(phone):
-            raise EntryError("Enter a phone number like +91 98422 71045.", "driver_phone")
+        name = clean_text(body, "name", "Truck name", 40)
+        at = self._saved_place(current) if current else None
+        if not (current and current["trip_id"]):       # on a trip, its place comes from the trip
+            hub = body.get("at_hub") or None
+            if hub in self.hubs:
+                at = self._place(hub)
+            elif hub or not current or current["at_hub"]:
+                raise EntryError("Choose where the truck is parked.", "at_hub")
+        sensor = None
+        if body.get("sensor_id"):
+            sensor = clean_sensor(body["sensor_id"])
+            if not sensor:
+                raise EntryError("A sensor ID is 2 to 40 letters, numbers, dots or dashes, like FG-SENSOR-01.", "sensor_id")
+        return {"name": name, "route_color": colour, "sensor_id": sensor, "at": at}
+
+    def _trip_fields(self, body, current):
         route = {}
         for key, label in (("from_hub", "where the trip starts"), ("to_hub", "where the trip ends")):
             hub = body.get(key) or None
-            # A built-in truck may run to a place that is not one of our warehouses; keep that as it is.
+            # A built-in trip may run to a place that is not one of our warehouses; keep that as it is.
             if hub not in self.hubs and not (hub is None and current and current[key] is None):
                 raise EntryError(f"Choose {label}.", key)
             route[key] = hub
@@ -159,11 +298,17 @@ class Entries:
             raise EntryError("To change this route, choose both a start and an end warehouse.", "to_hub" if route["to_hub"] is None else "from_hub")
         if route["from_hub"] == route["to_hub"]:
             raise EntryError("The trip must end at a different warehouse.", "to_hub")
-        return {"name": clean_text(body, "name", "Truck name", 40), "driver": clean_text(body, "driver", "Driver's name", 60),
-                "driver_phone": phone, "product": clean_text(body, "product", "Cargo", 60),
+        driver = clean_text(body, "driver", "Driver's name", 60)
+        phone = clean_text(body, "driver_phone", "Driver's phone", 20)
+        if not PHONE.fullmatch(phone):
+            raise EntryError("Enter a phone number like +91 98422 71045.", "driver_phone")
+        was = current or {}
+        return {"driver": driver, "driver_phone": phone,
+                "product": clean_text(body, "product", "Cargo", 60),
                 "cargo_load_kg": clean_number(body, "cargo_load_kg", "Load", 0, 40000),
-                "cargo_val_inr": clean_number(body, "cargo_val_inr", "Cargo value", 0, 1_000_000_000),
-                "route_color": colour, **route}
+                "cargo_val_inr": clean_number(body, "cargo_val_inr", "Cargo value", 0, 1_000_000_000), **route,
+                "from_city": self._city(route["from_hub"], was.get("from_city", "")),
+                "to_city": self._city(route["to_hub"], was.get("to_city", ""))}
 
     def _warehouse_fields(self, body, wid):
         city = clean_text(body, "city", "Place", 30)
@@ -207,6 +352,19 @@ class Entries:
         return {"name": clean_text(body, "name", "Full name", 60), "city": city, **spot, "rooms": rooms}
 
     # ------------------------------------------------------------ save
+    def _put_truck(self, vid, data):
+        """Save a truck and show it. An old-style record's trip is saved on its own first, or it would be lost."""
+        tid = first_trip(vid)
+        if "driver" in store.records["truck"].get(vid, {}) and tid not in store.records["trip"] and tid in self.trips:
+            store.put("trip", tid, self.trips[tid])
+        store.put("truck", vid, data)
+        with self.state_lock:
+            self._apply_truck(vid, data)
+
+    def _truck_record(self, v, **changes):
+        return {**{k: v[k] for k in ("name", "route_color", "sensor_id")},
+                "at": self._saved_place(v), **changes}
+
     def save_truck(self, body, vid=None):
         with self.lock:
             current = self.fleet.get(vid) if vid else None
@@ -219,10 +377,54 @@ class Entries:
                 if len(self.fleet) >= MAX_TRUCKS:
                     raise EntryError(f"The fleet is full ({MAX_TRUCKS} trucks).")
             data = self._truck_fields(body, current)
-            store.put("truck", vid, data)
-            with self.state_lock:
-                self._apply_truck(vid, data)
+            other = data["sensor_id"] and self.truck_with_sensor(data["sensor_id"])
+            if other and other["vehicle_id"] != vid:   # a sensor sits in one truck, so it moves here
+                self._put_truck(other["vehicle_id"], self._truck_record(other, sensor_id=None))
+            self._put_truck(vid, data)
             return vid
+
+    def _put_trip(self, tid, data):
+        store.put("trip", tid, data)
+        with self.state_lock:
+            self._apply_trip(tid, data)
+
+    def _running(self, tid):
+        trip = self.trips.get(tid)
+        if not trip or trip["vehicle_id"] not in self.fleet:
+            raise EntryError("That trip no longer exists.", status=404)
+        if trip["ended_at"]:
+            raise EntryError("That trip has already ended.", status=409)
+        return trip
+
+    def save_trip(self, body, tid=None):
+        with self.lock:
+            trip = self._running(tid) if tid else None
+            v = self.fleet.get(trip["vehicle_id"] if trip else str(body.get("vehicle_id") or ""))
+            if not v:
+                raise EntryError("Choose a truck.", "vehicle_id")
+            if not trip and v["trip_id"]:
+                raise EntryError(f"{v['name']} is already on a trip. End that trip first.", "vehicle_id", 409)
+            data = self._trip_fields(body, trip)
+            now = round(time.time())
+            # A new route starts again from its first place
+            same_road = trip and all(trip[k] == data[k] for k in ("from_hub", "to_hub"))
+            data.update(vehicle_id=v["vehicle_id"], truck_name=v["name"], started_at=trip["started_at"] if same_road else now, ended_at=None)
+            tid = tid or unique(f"{v['vehicle_id']}-{now}", self.trips)
+            self._put_trip(tid, data)
+            return tid
+
+    def _end_trip(self, tid):
+        """Finish the trip and leave the truck parked where it was going."""
+        trip = self._running(tid)
+        v = self.fleet[trip["vehicle_id"]]
+        lat, lng = v["waypoints"][-1]
+        at = self._place(trip["to_hub"]) or {"hub": None, "city": trip["to_city"], "lat": lat, "lng": lng}
+        self._put_truck(v["vehicle_id"], self._truck_record(v, at=at))
+        self._put_trip(tid, {**trip, "truck_name": v["name"], "ended_at": round(time.time())})
+
+    def end_trip(self, tid):
+        with self.lock:
+            self._end_trip(tid)
 
     def save_warehouse(self, body, wid=None):
         with self.lock:
@@ -243,17 +445,17 @@ class Entries:
                 raise EntryError("That truck no longer exists.", status=404)
             if len(self.fleet) == 1:
                 raise EntryError("This is the last truck. Add another one before removing it.")
-            store.put("truck", vid, {"removed": True})
-            with self.state_lock:
-                self._apply_truck(vid, {"removed": True})
+            if self.fleet[vid]["trip_id"]:
+                self._end_trip(self.fleet[vid]["trip_id"])
+            self._put_truck(vid, {"removed": True})
 
     def remove_warehouse(self, wid):
         with self.lock:
             if wid not in warehouse.WAREHOUSE_ROOMS:
                 raise EntryError("That warehouse no longer exists.", status=404)
-            users = [v["vehicle_id"] for v in self.fleet.values() if wid in (v["from_hub"], v["to_hub"])]
+            users = [v["vehicle_id"] for v in self.fleet.values() if wid in (v["from_hub"], v["to_hub"], v["at_hub"])]
             if users:
-                raise EntryError(f"Trucks still use this warehouse: {', '.join(users)}. Change their routes first.")
+                raise EntryError(f"Trucks still use this warehouse: {', '.join(users)}. End their trips or park them somewhere else first.")
             if len(warehouse.WAREHOUSE_ROOMS) == 1:
                 raise EntryError("This is the last warehouse. Add another one before removing it.")
             store.put("warehouse", wid, {"removed": True})
@@ -280,6 +482,24 @@ def create_blueprint(entries, is_owner):
         else:
             entries.save_truck(json_body(), vid)
         return jsonify({"ok": True, "id": vid})
+
+    @bp.route("/api/trips", methods=["POST"])
+    def start_trip():
+        return jsonify({"ok": True, "id": entries.save_trip(json_body())}), 201
+
+    @bp.route("/api/trips/<tid>", methods=["PUT"])
+    def change_trip(tid):
+        return jsonify({"ok": True, "id": entries.save_trip(json_body(), tid)})
+
+    @bp.route("/api/trips/<tid>/end", methods=["POST"])
+    def end_trip(tid):
+        entries.end_trip(tid)
+        return jsonify({"ok": True, "id": tid})
+
+    @bp.route("/api/sensors")
+    def list_sensors():
+        with entries.state_lock:
+            return jsonify({"sensors": entries.sensors()})
 
     @bp.route("/api/warehouses", methods=["POST"])
     def add_warehouse():

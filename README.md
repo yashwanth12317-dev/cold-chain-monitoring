@@ -52,7 +52,7 @@ Designed exclusively as an **Executive Fleet Owner's Real-Time Control Center**,
 Send live sensor data directly to `POST http://127.0.0.1:5050/api/telemetry` with:
 ```json
 {
-  "vehicle_id": "TN-33-CC-204",
+  "sensor_id": "FG-SENSOR-01",
   "temp_front": -20.5,
   "temp_mid": -19.2,
   "temp_rear": -14.0,
@@ -64,13 +64,14 @@ Send live sensor data directly to `POST http://127.0.0.1:5050/api/telemetry` wit
   "speed_kmh": 0.0
 }
 ```
+Give every sensor its own `sensor_id`, then choose it for a truck on the website (**Edit truck**, **Sensor in this truck**). To move a sensor to another truck, choose it there. Older sensors that send a number plate as `vehicle_id` still work: the plate is their ID.
 
 ---
 
 ## 5. Warehouse section
 
 * Opens at `/warehouse` (one page per warehouse, for example `/warehouse/salem`) in its own browser tab. Same login as the trucks.
-* Add and edit warehouses, rooms and trucks from the page itself. Only the owner can remove them.
+* Add and edit warehouses, rooms, trucks and trips from the page itself. Only the owner can remove them.
 * Room temperature, humidity and door readings are **sample data** made in `warehouse.py`; there are no warehouse sensors yet. The arriving and departing trucks come from the same live fleet as the truck dashboard.
 
 ---
@@ -78,6 +79,7 @@ Send live sensor data directly to `POST http://127.0.0.1:5050/api/telemetry` wit
 ## 6. Accounts and saved entries
 
 * Anyone can ask for an account at `/signup`. The owner (`DASHBOARD_USERNAME`) approves it on `/people`; until then it cannot sign in.
-* Trucks, warehouses and accounts added in the browser are saved in Supabase. Run `supabase_app_records.sql` once, then set `APP_STORE_SECRET` in Render to a long random value whose SHA-256 hash is in `private.app_secret`. Without it the site runs, but saving is refused.
+* A **truck** holds its plate, name, colour, sensor and where it is parked. A **trip** holds from, to, driver and cargo. A truck has one running trip at a time; ending it parks the truck at its destination.
+* Trucks, trips, warehouses and accounts added in the browser are saved in Supabase. Run `supabase_app_records.sql` once (and again after an update that changes it), then set `APP_STORE_SECRET` in Render to a long random value whose SHA-256 hash is in `private.app_secret`. Without it the site runs, but saving is refused.
 * On a laptop without Supabase they go to `app_data.json`.
 * Tests: `python -m unittest discover tests`
