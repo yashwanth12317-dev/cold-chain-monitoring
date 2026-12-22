@@ -132,3 +132,8 @@ export function HistoryChart({ vid }) {
     </div>
   );
 }
+
+// Shown where a new account has nothing yet: what to add first, and the button for it.
+export const Empty = ({ title, text, action, onAction, plus = true }) => (
+  <section className="empty"><h2>{title}</h2><p>{text}</p><button type="button" className={plus ? 'add' : 'pill go'} onClick={onAction}>{action}</button></section>
+);

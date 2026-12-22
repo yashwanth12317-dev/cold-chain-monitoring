@@ -2,7 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import FleetMap from './FleetMap.jsx';
 import Detail from './Detail.jsx';
-import { TruckCard, AlertCard, Status, Summary } from './Parts.jsx';
+import { TruckCard, AlertCard, Empty, Status, Summary } from './Parts.jsx';
 import { useFleet, levelOf, etaText, fmtT } from '../lib/fleet.js';
 import { GlideTabs, Magnetic, HoldButton, ProgressButton, OriginPop, SearchExpand, VelocityTilt, Handoff, handItem, Skel, downloadWithProgress } from './motion.jsx';
 import Trips from './Trips.jsx';
@@ -38,15 +38,15 @@ function Profile({ me }) {
   return (
     <div className="profile" ref={ref}>
       <Magnetic strength={0.35}>
-        <button ref={btn} className="avatar" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label={me.waiting > 0 ? `Account menu, ${me.waiting} waiting for approval` : 'Account menu'}>{(name || 'U')[0].toUpperCase()}{me.waiting > 0 && <i className="av-dot" aria-hidden="true" />}</button>
+        <button ref={btn} className="avatar" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="Account menu">{(name || 'U')[0].toUpperCase()}</button>
       </Magnetic>
       <AnimatePresence>
         {open && (
           <OriginPop className="menu" role="menu" origin={origin}>
             <div className="menu-who"><b>{name || 'Operator'}</b><span>{me.role}</span></div>
-            {me.is_owner && <a role="menuitem" href="/people">People{me.waiting > 0 && <b className="badge">{me.waiting} waiting</b>}</a>}
-            <ProgressButton className="menu-btn" done="Saved" run={(set) => downloadWithProgress('/api/export/csv', 'kongu_fleet_cold_chain_telemetry.csv', set)}>Export telemetry CSV</ProgressButton>
-            <a role="menuitem" href="/classic">Classic console</a>
+            {me.is_owner && <a role="menuitem" href="/people">People</a>}
+            <ProgressButton className="menu-btn" done="Saved" run={(set) => downloadWithProgress('/api/export/csv', 'frostguard_telemetry.csv', set)}>Export telemetry CSV</ProgressButton>
+            {me.is_owner && <a role="menuitem" href="/classic">Classic console</a>}
             <HoldButton tone="danger" className="menu-hold" label="Hold to sign out" holding="Hold to sign out…" done="Signing out" ms={900} onConfirm={() => { window.location.assign('/logout'); }}>Sign out</HoldButton>
           </OriginPop>
         )}
@@ -74,7 +74,7 @@ export default function Console() {
   const [sel, setSel] = useState(null);           // truck open in the detail drawer (every view but Live)
   const [pin, setPin] = useState(null);           // { id, pt } truck picked on the live map
   const [layer, setLayer] = useState('light');
-  const [me, setMe] = useState({ name: '', role: '', is_owner: false, waiting: 0 });
+  const [me, setMe] = useState({ name: '', role: '', is_owner: false });
   const [form, setForm] = useState(null);         // { kind: 'truck' | 'trip', truck, start } while a form is open
   const [saves, setSaves] = useState(0);          // counts saved forms, so the warehouse view reloads too
   const [arrive] = useState(() => { try { const a = sessionStorage.getItem('fg-arrive'); sessionStorage.removeItem('fg-arrive'); return !!a; } catch (e) { return false; } });
@@ -112,6 +112,11 @@ export default function Console() {
     return true;
   };
 
+  // A new account has no trucks yet: say what to add first instead of showing an empty page.
+  const empty = fleet && !list.length && (places.length
+    ? <Empty title="Add your first truck" text="Give it a number plate and a name, and choose the warehouse where it is parked." action="Add truck" onAction={() => setForm({ kind: 'truck' })} />
+    : <Empty title="Start with a warehouse" text="This is your own private space. Add a warehouse first, then a truck to park there." plus={false} action="Go to Warehouses" onAction={() => setView('warehouses')} />);
+
   const pv = pin && fleet?.[pin.id];
   const mapEl = useRef(null);
   const pinOrigin = useCallback(() => {
@@ -142,6 +147,7 @@ export default function Console() {
               onSelect={(id, pt) => setPin((p) => (p?.id === id ? null : { id, pt }))} onBackground={() => setPin(null)} />}
             <AnimatePresence>{!fleet && <motion.div key="mskel" className="map-skel" exit={{ opacity: 0, transition: { duration: 0.3 } }} aria-label="Loading map"><Skel className="map-skel-in" /></motion.div>}</AnimatePresence>
             <div className="layer-tog"><GlideTabs id="layer" className="sm" label="Map style" items={[['light', 'Map'], ['satellite', 'Satellite']]} value={layer} onChange={setLayer} /></div>
+            {empty && <div className="empty-map">{empty}</div>}
             <AnimatePresence>
               {pv && (
                 <OriginPop key={pv.vehicle_id} className={`pin-card ${levelOf(pv)}`} origin={pinOrigin} role="dialog" aria-label={`${pv.vehicle_id} on the map`}>
@@ -158,7 +164,7 @@ export default function Console() {
         {view === 'fleet' && (
           <main className="page">
             <div className="page-head row">
-              <div><span className="kicker">Fleet · {list.length || '–'} refrigerated trucks</span><h1>Every truck. Every degree.</h1></div>
+              <div><span className="kicker">Fleet · {fleet ? list.length : '–'} refrigerated {list.length === 1 ? 'truck' : 'trucks'}</span><h1>Every truck. Every degree.</h1></div>
               <div className="head-acts">
                 <SearchExpand value={q} onChange={setQ} placeholder="Find a truck, driver, route or cargo" />
                 <button type="button" className="add" disabled={!fleet} onClick={() => setForm({ kind: 'truck' })}>Add truck</button>
@@ -172,18 +178,19 @@ export default function Console() {
                 </motion.div>
               ))}
             </Handoff>
-            {fleet && shown.length === 0 && <p className="calm">No truck matches “{q}”.</p>}
+            {empty}
+            {list.length > 0 && shown.length === 0 && <p className="calm">No truck matches “{q}”.</p>}
           </main>
         )}
 
         {view === 'trips' && (
-          <Trips list={list} past={data?.past_trips || []} ready={!!fleet} refresh={refresh} onOpen={(id) => setSel(sel === id ? null : id)}
+          <Trips empty={empty} list={list} past={data?.past_trips || []} ready={!!fleet} refresh={refresh} onOpen={(id) => setSel(sel === id ? null : id)}
             onStart={(start) => setForm({ kind: 'trip', start })} onEdit={(truck) => setForm({ kind: 'trip', truck })} />
         )}
 
         {view === 'warehouses' && (
           <Suspense fallback={<main className="page"><Skel style={{ width: '60%', height: 76, marginTop: 40 }} /></main>}>
-            <Warehouse kicker={kicker} canRemove={me.is_owner} saves={saves} onForm={setForm} onOpen={(id) => setSel(sel === id ? null : id)} onSaved={refresh} />
+            <Warehouse kicker={kicker} saves={saves} onForm={setForm} onOpen={(id) => setSel(sel === id ? null : id)} onSaved={refresh} />
           </Suspense>
         )}
 
@@ -200,7 +207,7 @@ export default function Console() {
                 ))}
               </AnimatePresence>
             </Handoff>
-            {data && alerts.length === 0 && <p className="calm">No open alerts. Every truck is holding temperature.</p>}
+            {data && alerts.length === 0 && <p className="calm">No open alerts.{list.length > 0 && ' Every truck is holding temperature.'}</p>}
             <div className="sub-row">
               <h2 className="sub">Resolved</h2>
               {log.length > 0 && <HoldButton tone="danger" label="Hold to delete resolved history" holding="Hold to delete…" done="Deleted" ms={1400} onConfirm={clearLog}>Hold to delete history</HoldButton>}
@@ -226,7 +233,7 @@ export default function Console() {
         </AnimatePresence>
         {form?.kind === 'trip' && <TripForm truck={form.truck} start={form.start} places={places} onClose={() => setForm(null)} onSaved={saved} />}
         {form?.kind === 'truck' && (
-          <TruckForm truck={form.truck} start={form.start} places={places} canRemove={me.is_owner} onClose={() => setForm(null)}
+          <TruckForm truck={form.truck} start={form.start} places={places} onClose={() => setForm(null)}
             onSaved={(id) => { saved(); setQ(''); setSel(id); }} />
         )}
       </div>

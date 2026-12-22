@@ -46,6 +46,7 @@
 
 /* plus buttons that open a form */
 .add { display: inline-flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 20px 0 16px; border: 0; border-radius: 18px; background: var(--brand); color: var(--ink); font: 700 15px Inter, sans-serif; cursor: pointer; white-space: nowrap; } .add:hover { filter: brightness(.96); }
+.add:disabled { opacity: .5; cursor: default; }
 .add::before { content: '+'; font-size: 22px; line-height: 1; font-weight: 700; }
 .add.sm { min-height: 38px; padding: 0 13px 0 10px; border-radius: 12px; font-size: 13.5px; } .add.sm::before { font-size: 18px; } .add.quiet { background: rgba(0,0,0,.06); }
 
@@ -70,6 +71,5 @@
 .ppl-list { background: #fff; border-radius: 22px; padding: 4px 20px; margin: 0; list-style: none; }
 .ppl-list li { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--hair); } .ppl-list li:last-child { border-bottom: 0; }
 .ppl-list .who { flex: 1; min-width: 0; display: flex; flex-direction: column; } .ppl-list .who b { font: 700 17px var(--display); } .ppl-list .who span { font-size: 13px; color: #5E5E63; overflow-wrap: anywhere; }
-.ppl-none { color: #5E5E63; font-size: 15px; margin: 0; }
 @media (max-width: 600px) { .ppl-list li { flex-wrap: wrap; } .ppl-list .who { flex-basis: 100%; } }
 @media (max-width: 420px) { .fg-colours { gap: 0; justify-content: space-between; } }

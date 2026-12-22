@@ -1,10 +1,13 @@
 """Permanent storage for what people enter in the browser: trucks, trips, warehouses and accounts.
 
+Each account's records are kept apart by the code in front of their id (see `Scope` and spaces.py).
+
 On Render the rows live in Supabase (see supabase_app_records.sql) and need APP_STORE_SECRET.
 On a laptop without Supabase they go to a local file, app_data.json (git-ignored).
 Everything is read once at start-up and kept in memory; each change is saved before it is shown.
 """
 import json
+from concurrent.futures import ThreadPoolExecutor
 import os
 import threading
 import time
@@ -20,6 +23,32 @@ class StoreError(Exception):
     """Saving failed; nothing was changed."""
 
 
+class Scope:
+    """The records of one space. The owner's ids are plain; a member's are saved as "<code>/<id>"."""
+    KINDS = ("truck", "trip", "warehouse")
+
+    def __init__(self, store, code):
+        self.store, self.code, self.prefix = store, code, f"{code}/" if code else ""
+        self.read()
+
+    def read(self):
+        mine = (lambda rid: rid.startswith(self.prefix)) if self.code else (lambda rid: "/" not in rid)
+        self.records = {kind: {rid[len(self.prefix):]: data for rid, data in list(self.store.records[kind].items()) if mine(rid)}
+                        for kind in self.KINDS}
+
+    def put(self, kind, rid, data):
+        self.store.put(kind, self.prefix + rid, data)
+        self.records[kind][rid] = data
+
+    def delete_all(self):
+        for kind, rows in self.records.items():
+            for rid in list(rows):
+                self.store.delete(kind, self.prefix + rid)
+                del rows[rid]
+        if self.store.mode == "supabase":
+            self.store._rpc("space_readings_delete", p_space=self.code)
+
+
 class Store:
     def __init__(self):
         self.url = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
@@ -32,6 +61,10 @@ class Store:
         self.records = {"truck": {}, "trip": {}, "warehouse": {}, "account": {}}
         self.loaded = False
         self._lock = threading.Lock()
+        self._saver = ThreadPoolExecutor(2)   # readings are saved without making the device wait
+
+    def scope(self, code):
+        return Scope(self, code)
 
     def _rpc(self, name, query=None, **params):
         try:
@@ -59,6 +92,22 @@ class Store:
     def new_readings(self, after, max_age_sec):
         """Readings that devices wrote straight to Supabase, oldest first (see supabase_sensor_readings.sql)."""
         return self._rpc("sensor_readings_new", p_after=after, p_max_age_sec=max_age_sec)
+
+    def save_reading(self, space, v):
+        """Keep one real sensor reading of a member's truck (see supabase_spaces.sql)."""
+        if self.mode == "supabase":
+            self._saver.submit(self._rpc, "space_readings_add", p_space=space, p_vehicle=v["vehicle_id"], p_data={
+                **{k: v[k] for k in ("temp_front", "temp_mid", "temp_rear", "speed_kmh", "alert_level")},
+                "lat": v["gps_lat"], "lng": v["gps_lng"]})
+
+    def readings(self, space, vid, minutes):
+        """A member truck's saved readings, oldest first; empty when there are none or they can't be read."""
+        if self.mode != "supabase":
+            return []
+        try:
+            return self._rpc("space_readings_list", p_space=space, p_vehicle=vid, p_minutes=minutes)
+        except StoreError:
+            return []
 
     def load(self, on_ready):
         """Read every record, then call on_ready(). Keeps retrying in the background if that fails."""

@@ -72,7 +72,9 @@ _login_lock = threading.Lock()
 from supabase_db import db
 import accounts
 import entries
+import spaces
 import warehouse
+from spaces import get_route_position, state_lock
 from store import StoreError, store
 
 # ---------------------------------------------------------------------------
@@ -362,70 +364,14 @@ FLEET_LORRIES = {
     }
 }
 
-VEHICLE_HISTORY = {vid: [] for vid in FLEET_LORRIES}
-ACTIVE_ALERTS = []
-AUDIT_LOG = []
+# The owner's space: the fleet above and everything the owner adds. Other accounts have their own (spaces.py).
+OWNER = spaces.Space("", FLEET_LORRIES, KONGU_HUBS, warehouse.WAREHOUSE_ROOMS)
 
-state_lock = threading.Lock()
-ACTIVE_VEHICLE_ID = "TN-33-CC-204"
+def _load_spaces():
+    OWNER.entries.apply_all()
+    accounts.open_spaces()
 
-def get_route_position(waypoints, progress):
-    n = len(waypoints) - 1
-    p = max(0.0, min(1.0, progress)) * n
-    idx = int(p)
-    frac = p - idx
-    if idx >= n:
-        return waypoints[-1][0], waypoints[-1][1]
-    p1 = waypoints[idx]
-    p2 = waypoints[idx + 1]
-    lat = p1[0] + frac * (p2[0] - p1[0])
-    lng = p1[1] + frac * (p2[1] - p1[1])
-    return round(lat, 5), round(lng, 5)
-
-def seed_vehicle(v):
-    """Fill in the derived values and 30 past readings for one lorry (call with state_lock held)."""
-    now_ts = datetime.now()
-    v["gps_lat"], v["gps_lng"] = get_route_position(v["waypoints"], v["progress"])
-    v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
-    v["temp_avg"] = round((v["temp_front"] + v["temp_mid"] + v["temp_rear"]) / 3.0, 2)
-    v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
-    history = []
-    for i in range(30, 0, -1):
-        jitter = (random.random() - 0.5) * 0.2
-        tf = round(v["temp_front"] + jitter, 1)
-        tm = round(v["temp_mid"] + jitter, 1)
-        tr = round(v["temp_rear"] + jitter * 1.5, 1)
-        t_avg = round((tf + tm + tr) / 3.0, 1)
-        history.append({
-            "timestamp": (now_ts - timedelta(seconds=i * 2)).strftime("%H:%M:%S"),
-            "temp_front": tf,
-            "temp_mid": tm,
-            "temp_rear": tr,
-            "temp_avg": t_avg,
-            "deviation": round(t_avg - (-18.0), 1),
-            "gradient": round(tr - tf, 1),
-            "humidity": round(v["humidity"] + (random.random() - 0.5) * 1.0, 1),
-            "door_status": v["door_status"],
-            "battery": round(v["battery_percent"], 1)
-        })
-    VEHICLE_HISTORY[v["vehicle_id"]] = history
-
-with state_lock:
-    for _v in FLEET_LORRIES.values():
-        seed_vehicle(_v)
-
-def _add_vehicle(vid, v):
-    seed_vehicle(v)
-    FLEET_LORRIES[vid] = v
-
-def _drop_vehicle(vid):
-    FLEET_LORRIES.pop(vid, None)
-    VEHICLE_HISTORY.pop(vid, None)
-    ACTIVE_ALERTS[:] = [a for a in ACTIVE_ALERTS if a["vehicle_id"] != vid]
-
-# Trucks and warehouses that people added or changed in the browser
-ENTRIES = entries.Entries(FLEET_LORRIES, KONGU_HUBS, state_lock, _add_vehicle, _drop_vehicle)
-store.load(ENTRIES.apply_all)
+store.load(_load_spaces)
 
 # Seconds a lorry stays on real sensor data after its last /api/telemetry post;
 # after that it falls back to the simulation (e.g. if the Arduino loses Wi-Fi).
@@ -447,113 +393,116 @@ def classify_alert(v):
         v["alert_level"] = "No Alert"
         v["condition"] = "Safe"
 
+def tick(space, ts_str):
+    """Move one space on by a step: positions, simulated temperatures, history and alerts (call with state_lock held)."""
+    for vid, v in space.fleet.items():
+        # A lorry with a real sensor (Arduino/ESP32) that reported recently is
+        # left alone: no simulated movement or temperature drift. Derived
+        # metrics, history and alerts below still run on its real readings.
+        sensor_live = (time.time() - v.get("sensor_last_seen", 0)) < SENSOR_TIMEOUT_SEC
+        v["data_source"] = "sensor" if sensor_live else "simulated"
+
+        gps_live = (time.time() - v.get("gps_seen", 0)) < SENSOR_TIMEOUT_SEC
+
+        if not v["trip_id"] or v["trip_started"]:
+            # Parked, or on a trip someone started: the position follows the clock unless a sensor sends GPS
+            if v["trip_id"]:
+                entries.trip_clock(v, time.time())
+            if not gps_live:
+                v["gps_lat"], v["gps_lng"] = get_route_position(v["waypoints"], v["progress"])
+            if not sensor_live:
+                moving = v["trip_id"] and v["progress"] < 1
+                v["speed_kmh"] = round(random.uniform(44.0, 56.0), 1) if moving else 0.0
+        elif sensor_live:
+            pass
+        elif v["door_status"] == "Closed":
+            v["progress"] += 0.004
+            if v["progress"] > 1.0:
+                v["progress"] = 0.02 # Loop along highway
+            lat, lng = get_route_position(v["waypoints"], v["progress"])
+            v["gps_lat"] = lat
+            v["gps_lng"] = lng
+            v["speed_kmh"] = round(random.uniform(44.0, 56.0), 1)
+        else:
+            v["speed_kmh"] = 0.0 # Halted while door open
+
+        # Dynamics of 3 Temperature Detectors per Transport Lorry
+        if sensor_live:
+            pass
+        elif space is OWNER and vid == "TN-33-CC-204":
+            # Lorry 2: Incident near Salem Bypass (Rear Door Open)
+            if v["door_status"] == "Open":
+                v["temp_rear"] = min(-6.8, v["temp_rear"] + round(random.uniform(0.04, 0.15), 2))
+                v["temp_mid"]  = min(-13.0, v["temp_mid"]  + round(random.uniform(0.02, 0.08), 2))
+                v["temp_front"]= min(-15.8, v["temp_front"]+ round(random.uniform(0.01, 0.04), 2))
+                v["humidity"]  = min(93.0, v["humidity"]  + round(random.uniform(0.1, 0.3), 1))
+            else:
+                v["temp_rear"] = max(-19.5, v["temp_rear"] - 0.15)
+                v["temp_mid"]  = max(-20.5, v["temp_mid"]  - 0.10)
+                v["temp_front"]= max(-22.0, v["temp_front"]- 0.08)
+                v["humidity"]  = max(71.0, v["humidity"]  - 0.3)
+        else:
+            jitter = (random.random() - 0.5) * 0.15
+            v["temp_front"] = round(v["temp_front"] + jitter, 1)
+            v["temp_mid"]   = round(v["temp_mid"]   + jitter * 0.8, 1)
+            v["temp_rear"]  = round(v["temp_rear"]  + jitter * 1.2, 1)
+            v["humidity"]   = round(v["humidity"]   + (random.random() - 0.5) * 0.3, 1)
+
+        v["temp_avg"] = round((v["temp_front"] + v["temp_mid"] + v["temp_rear"]) / 3.0, 2)
+        v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
+        v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
+        v["battery_percent"] = max(10.0, round(v["battery_percent"] - 0.002, 2))
+
+        classify_alert(v)
+
+        new_point = {
+            "timestamp": ts_str,
+            "temp_front": v["temp_front"],
+            "temp_mid": v["temp_mid"],
+            "temp_rear": v["temp_rear"],
+            "temp_avg": v["temp_avg"],
+            "deviation": v["deviation"],
+            "gradient": v["thermal_gradient"],
+            "humidity": v["humidity"],
+            "door_status": v["door_status"],
+            "battery": v["battery_percent"]
+        }
+        space.history[vid].append(new_point)
+        if len(space.history[vid]) > 60:
+            space.history[vid].pop(0)
+
+        if v["alert_level"] != "No Alert" or v["door_status"] == "Open":
+            alert_id = f"ALT-{vid[-3:]}-{int(time.time()) % 10000}"
+            if not any(a["vehicle_id"] == vid and (time.time() - a["raw_time"]) < 20 for a in space.alerts):
+                space.alerts.insert(0, {
+                    "id": alert_id,
+                    "vehicle_id": vid,
+                    "route": v["route_name"],
+                    "timestamp": ts_str,
+                    "raw_time": time.time(),
+                    "alert_level": v["alert_level"],
+                    "condition": v["condition"],
+                    "temp_front": v["temp_front"],
+                    "temp_mid": v["temp_mid"],
+                    "temp_rear": v["temp_rear"],
+                    "gradient": v["thermal_gradient"],
+                    "door_status": v["door_status"],
+                    "event_class": "Spatially Localised (Rear Door Heat Influx)" if v["door_status"] == "Open" else "Thermal Disparity"
+                })
+                if len(space.alerts) > 25:
+                    space.alerts.pop()
+
 # Background Real-Time Generator & Streamer
 def live_stream_engine():
     while True:
         time.sleep(1.5) # Live tick every 1.5 seconds
         with state_lock:
             ts_str = datetime.now().strftime("%H:%M:%S")
-            
-            for vid, v in FLEET_LORRIES.items():
-                # A lorry with a real sensor (Arduino/ESP32) that reported recently is
-                # left alone: no simulated movement or temperature drift. Derived
-                # metrics, history and alerts below still run on its real readings.
-                sensor_live = (time.time() - v.get("sensor_last_seen", 0)) < SENSOR_TIMEOUT_SEC
-                v["data_source"] = "sensor" if sensor_live else "simulated"
+            for space in (OWNER, *spaces.MEMBERS.values()):
+                tick(space, ts_str)
+            snapshots = [dict(v) for v in OWNER.fleet.values()]
 
-                gps_live = (time.time() - v.get("gps_seen", 0)) < SENSOR_TIMEOUT_SEC
-
-                if not v["trip_id"] or v["trip_started"]:
-                    # Parked, or on a trip someone started: the position follows the clock unless a sensor sends GPS
-                    if v["trip_id"]:
-                        entries.trip_clock(v, time.time())
-                    if not gps_live:
-                        v["gps_lat"], v["gps_lng"] = get_route_position(v["waypoints"], v["progress"])
-                    if not sensor_live:
-                        moving = v["trip_id"] and v["progress"] < 1
-                        v["speed_kmh"] = round(random.uniform(44.0, 56.0), 1) if moving else 0.0
-                elif sensor_live:
-                    pass
-                elif v["door_status"] == "Closed":
-                    v["progress"] += 0.004
-                    if v["progress"] > 1.0:
-                        v["progress"] = 0.02 # Loop along highway
-                    lat, lng = get_route_position(v["waypoints"], v["progress"])
-                    v["gps_lat"] = lat
-                    v["gps_lng"] = lng
-                    v["speed_kmh"] = round(random.uniform(44.0, 56.0), 1)
-                else:
-                    v["speed_kmh"] = 0.0 # Halted while door open
-
-                # Dynamics of 3 Temperature Detectors per Transport Lorry
-                if sensor_live:
-                    pass
-                elif vid == "TN-33-CC-204":
-                    # Lorry 2: Incident near Salem Bypass (Rear Door Open)
-                    if v["door_status"] == "Open":
-                        v["temp_rear"] = min(-6.8, v["temp_rear"] + round(random.uniform(0.04, 0.15), 2))
-                        v["temp_mid"]  = min(-13.0, v["temp_mid"]  + round(random.uniform(0.02, 0.08), 2))
-                        v["temp_front"]= min(-15.8, v["temp_front"]+ round(random.uniform(0.01, 0.04), 2))
-                        v["humidity"]  = min(93.0, v["humidity"]  + round(random.uniform(0.1, 0.3), 1))
-                    else:
-                        v["temp_rear"] = max(-19.5, v["temp_rear"] - 0.15)
-                        v["temp_mid"]  = max(-20.5, v["temp_mid"]  - 0.10)
-                        v["temp_front"]= max(-22.0, v["temp_front"]- 0.08)
-                        v["humidity"]  = max(71.0, v["humidity"]  - 0.3)
-                else:
-                    jitter = (random.random() - 0.5) * 0.15
-                    v["temp_front"] = round(v["temp_front"] + jitter, 1)
-                    v["temp_mid"]   = round(v["temp_mid"]   + jitter * 0.8, 1)
-                    v["temp_rear"]  = round(v["temp_rear"]  + jitter * 1.2, 1)
-                    v["humidity"]   = round(v["humidity"]   + (random.random() - 0.5) * 0.3, 1)
-
-                v["temp_avg"] = round((v["temp_front"] + v["temp_mid"] + v["temp_rear"]) / 3.0, 2)
-                v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
-                v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
-                v["battery_percent"] = max(10.0, round(v["battery_percent"] - 0.002, 2))
-
-                classify_alert(v)
-
-                new_point = {
-                    "timestamp": ts_str,
-                    "temp_front": v["temp_front"],
-                    "temp_mid": v["temp_mid"],
-                    "temp_rear": v["temp_rear"],
-                    "temp_avg": v["temp_avg"],
-                    "deviation": v["deviation"],
-                    "gradient": v["thermal_gradient"],
-                    "humidity": v["humidity"],
-                    "door_status": v["door_status"],
-                    "battery": v["battery_percent"]
-                }
-                VEHICLE_HISTORY[vid].append(new_point)
-                if len(VEHICLE_HISTORY[vid]) > 60:
-                    VEHICLE_HISTORY[vid].pop(0)
-
-                if v["alert_level"] != "No Alert" or v["door_status"] == "Open":
-                    alert_id = f"ALT-{vid[-3:]}-{int(time.time()) % 10000}"
-                    if not any(a["vehicle_id"] == vid and (time.time() - a["raw_time"]) < 20 for a in ACTIVE_ALERTS):
-                        ACTIVE_ALERTS.insert(0, {
-                            "id": alert_id,
-                            "vehicle_id": vid,
-                            "route": v["route_name"],
-                            "timestamp": ts_str,
-                            "raw_time": time.time(),
-                            "alert_level": v["alert_level"],
-                            "condition": v["condition"],
-                            "temp_front": v["temp_front"],
-                            "temp_mid": v["temp_mid"],
-                            "temp_rear": v["temp_rear"],
-                            "gradient": v["thermal_gradient"],
-                            "door_status": v["door_status"],
-                            "event_class": "Spatially Localised (Rear Door Heat Influx)" if v["door_status"] == "Open" else "Thermal Disparity"
-                        })
-                        if len(ACTIVE_ALERTS) > 25:
-                            ACTIVE_ALERTS.pop()
-
-            snapshots = [dict(v) for v in FLEET_LORRIES.values()]
-
-        # Save every lorry to Supabase (non-blocking; at most once a minute per lorry;
+        # Save every lorry of the owner to Supabase (non-blocking; at most once a minute per lorry;
         # real sensor readings are saved instantly in /api/telemetry instead).
         # Runs whether or not anyone has the dashboard open.
         for snap in snapshots:
@@ -581,6 +530,13 @@ def _session_valid():
             and session.get("v") == SESSION_VERSION
             and time.time() - session.get("login_at", 0) < SESSION_MAX_AGE_SEC
             and accounts.session_allowed(DASHBOARD_USERNAME))
+
+def _sign_in(user):
+    session.clear()
+    accounts.start_session(user)
+    session["v"] = SESSION_VERSION
+    session["login_at"] = time.time()
+    session.permanent = False  # cookie is deleted when the browser closes
 
 def _safe_next(target):
     # Only allow redirects back into this site (blocks //evil.com and https://…)
@@ -619,11 +575,21 @@ def explorer():
         return send_file(SPA_INDEX)
     return redirect(url_for("index"))
 
-def _fleet_snapshot():
-    with state_lock:
-        return [dict(v) for v in FLEET_LORRIES.values()]
+def my_space():
+    """The only trucks, trips, warehouses, sensors and alerts the signed-in person may see or change."""
+    if accounts.is_owner(DASHBOARD_USERNAME):
+        return OWNER
+    return spaces.open_member(accounts.space_code(store.records["account"][session["user"]]))
 
-app.register_blueprint(warehouse.create_blueprint(KONGU_HUBS, _fleet_snapshot))
+def owner_only():
+    if not accounts.is_owner(DASHBOARD_USERNAME):
+        raise entries.EntryError("Only the owner can use this.", status=403)
+
+def _fleet_snapshot(space):
+    with state_lock:
+        return [dict(v) for v in space.fleet.values()]
+
+app.register_blueprint(warehouse.create_blueprint(my_space, _fleet_snapshot))
 
 @app.route('/warehouse')
 @app.route('/warehouse/<wid>')
@@ -631,12 +597,12 @@ def warehouse_page(wid=None):
     """FrostGuard Warehouse (React build): the Warehouses tab of the dashboard, open at one warehouse."""
     if not _spa_ready():
         return redirect(url_for("index"))
-    if wid is not None and wid not in warehouse.WAREHOUSE_ROOMS:
+    if wid is not None and wid not in my_space().rooms:
         return redirect(url_for("warehouse_page"))
     return send_file(SPA_INDEX)
 
-app.register_blueprint(accounts.create_blueprint(DASHBOARD_USERNAME, _client_ip))
-app.register_blueprint(entries.create_blueprint(ENTRIES, lambda: accounts.is_owner(DASHBOARD_USERNAME)))
+app.register_blueprint(accounts.create_blueprint(DASHBOARD_USERNAME, _client_ip, _sign_in))
+app.register_blueprint(entries.create_blueprint(my_space))
 
 @app.errorhandler(entries.EntryError)
 def entry_error(e):
@@ -654,7 +620,7 @@ def signup_page():
 
 @app.route('/people')
 def people_page():
-    """The owner approves and removes accounts here (React build)."""
+    """The owner sees and removes accounts here (React build)."""
     if not _spa_ready() or not accounts.is_owner(DASHBOARD_USERNAME):
         return redirect(url_for("index"))
     return send_file(SPA_INDEX)
@@ -694,30 +660,20 @@ def login():
             error = f"Too many attempts. Try again in {int(locked_until - now) // 60 + 1} min."
             status = 429
         else:
-            user, problem = accounts.verify(username, password, DASHBOARD_USERNAME, DASHBOARD_PASSWORD_HASH)
+            user = accounts.verify(username, password, DASHBOARD_USERNAME, DASHBOARD_PASSWORD_HASH)
             if user:
                 with _login_lock:
                     _login_fails.pop(ip, None)
-                session.clear()
-                accounts.start_session(user)
-                session["v"] = SESSION_VERSION
-                session["login_at"] = time.time()
-                session.permanent = False  # cookie is deleted when the browser closes
+                _sign_in(user)
                 if as_json:
                     return jsonify({"ok": True, "next": next_url})
                 return redirect(next_url)
-            if problem == "waiting":  # the password was right, so this is not a failed guess
-                message = "Your account is waiting for the owner's approval."
-                if as_json:
-                    return jsonify({"ok": False, "message": message}), 403
-                return render_template("login.html", error=message, info=None, username=username, next_url=next_url,
-                                       configured=configured, fleet_count=len(FLEET_LORRIES)), 403
             fails += 1
             locked_until = now + LOGIN_LOCK_SEC if fails >= LOGIN_MAX_FAILS else 0
             with _login_lock:
                 _login_fails[ip] = [0 if locked_until else fails, locked_until]
             error = ("Too many attempts. Try again in 5 min." if locked_until
-                     else "Incorrect login ID or password.")
+                     else "Incorrect Gmail, login ID or password.")
             status = 429 if locked_until else 401
         time.sleep(0.4)  # slow down guessing a little
         if as_json:
@@ -745,6 +701,9 @@ def index():
 
 @app.route('/classic')
 def classic():
+    """The older dashboard, for the owner: it expects the built-in fleet."""
+    if not accounts.is_owner(DASHBOARD_USERNAME):
+        return redirect(url_for("index")) if _spa_ready() else ("Build the frontend first.", 503)
     me = accounts.me(DASHBOARD_USERNAME)
     return render_template('index.html', current_user={
         "name": me["name"],
@@ -754,28 +713,30 @@ def classic():
 
 @app.route('/api/fleet/state', methods=['GET'])
 def get_fleet_state():
+    space = my_space()
     with state_lock:
-        active_vid = request.args.get('vehicle_id', ACTIVE_VEHICLE_ID)
-        if active_vid not in FLEET_LORRIES:
-            active_vid = list(FLEET_LORRIES.keys())[0]
+        fleet = space.fleet
+        active_vid = request.args.get('vehicle_id', space.active)
+        if active_vid not in fleet:
+            active_vid = next(iter(fleet), None)   # None while the space has no trucks
 
-        total_lorries = len(FLEET_LORRIES)
-        lorries_safe = sum(1 for v in FLEET_LORRIES.values() if v["alert_level"] == "No Alert")
-        lorries_warn = sum(1 for v in FLEET_LORRIES.values() if v["alert_level"] == "Warning")
-        lorries_crit = sum(1 for v in FLEET_LORRIES.values() if v["alert_level"] == "Critical")
-        door_open_count = sum(1 for v in FLEET_LORRIES.values() if v["door_status"] == "Open")
+        total_lorries = len(fleet)
+        lorries_safe = sum(1 for v in fleet.values() if v["alert_level"] == "No Alert")
+        lorries_warn = sum(1 for v in fleet.values() if v["alert_level"] == "Warning")
+        lorries_crit = sum(1 for v in fleet.values() if v["alert_level"] == "Critical")
+        door_open_count = sum(1 for v in fleet.values() if v["door_status"] == "Open")
 
-        active_v = FLEET_LORRIES[active_vid]
-        active_hist = VEHICLE_HISTORY[active_vid][-45:]
+        active_v = fleet.get(active_vid)
+        active_hist = space.history.get(active_vid, [])[-45:]
 
         # Return full history dict for all vehicles so Graph 3 plots real multi-lorry curves!
-        all_hist = {vid: hist[-45:] for vid, hist in VEHICLE_HISTORY.items()}
+        all_hist = {vid: hist[-45:] for vid, hist in space.history.items()}
 
         return jsonify({
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "server_time": time.time(),
             "sensor_timeout_sec": SENSOR_TIMEOUT_SEC,
-            "region": "Kongu Region, Tamil Nadu",
+            "region": "Kongu Region, Tamil Nadu" if space is OWNER else "Your fleet",
             "fleet_summary": {
                 "total_transports": total_lorries,
                 "safe_count": lorries_safe,
@@ -783,26 +744,27 @@ def get_fleet_state():
                 "critical_count": lorries_crit,
                 "door_open_count": door_open_count
             },
-            "hubs": KONGU_HUBS,
-            "fleet": FLEET_LORRIES,
+            "hubs": space.hubs,
+            "fleet": fleet,
             "active_vehicle_id": active_vid,
             "active_vehicle": active_v,
             "active_history": active_hist,
             "fleet_history": all_hist,
             "geoapify_api_key": GEOAPIFY_API_KEY,
-            "past_trips": ENTRIES.past_trips(),
-            "active_alerts": ACTIVE_ALERTS[:8],
-            "audit_log": AUDIT_LOG[:10]
+            "past_trips": space.entries.past_trips(),
+            "active_alerts": space.alerts[:8],
+            "audit_log": space.audit[:10]
         })
 
 HISTORY_RANGES_MIN = {15, 60, 360, 1440}
 
 @app.route('/api/telemetry/history', methods=['GET'])
 def get_telemetry_history():
-    """Zone temperatures for one lorry over a time range, read from Supabase telemetry_logs.
-    Falls back to the in-memory live window when Supabase isn't reachable."""
-    vid = request.args.get('vehicle_id', ACTIVE_VEHICLE_ID)
-    if vid not in FLEET_LORRIES:
+    """Zone temperatures for one lorry over a time range, read from Supabase: telemetry_logs for the
+    owner, space_readings (real sensor readings only) for other accounts. Falls back to the in-memory live window when Supabase isn't reachable."""
+    space = my_space()
+    vid = request.args.get('vehicle_id', space.active)
+    if vid not in space.fleet:
         return jsonify({"status": "error", "message": "Unknown vehicle_id"}), 404
     try:
         minutes = int(request.args.get('minutes', 60))
@@ -812,7 +774,8 @@ def get_telemetry_history():
         minutes = 60
 
     since = datetime.utcnow() - timedelta(minutes=minutes)
-    rows = db.fetch_history(vid, since.isoformat() + "+00:00", limit=1000)
+    rows = (db.fetch_history(vid, since.isoformat() + "+00:00", limit=1000) if space is OWNER
+            else store.readings(space.code, vid, minutes) or None)
     if rows is not None:
         points = [{
             "t": r.get("recorded_at"),
@@ -825,7 +788,7 @@ def get_telemetry_history():
                         "minutes": minutes, "truncated": len(rows) >= 1000, "points": points})
 
     with state_lock:
-        hist = list(VEHICLE_HISTORY[vid])
+        hist = list(space.history.get(vid, []))
     return jsonify({"status": "ok", "source": "memory", "vehicle_id": vid, "minutes": minutes,
                     "truncated": False,
                     "points": [{"t": p["timestamp"], "temp_front": p["temp_front"],
@@ -833,6 +796,7 @@ def get_telemetry_history():
 
 @app.route('/api/db/status', methods=['GET'])
 def get_db_status():
+    owner_only()
     return jsonify(db.status())
 
 
@@ -840,6 +804,7 @@ def get_db_status():
 def config_geoapify():
     global GEOAPIFY_API_KEY
     if request.method == 'POST':
+        owner_only()   # one key for the whole site
         data = request.get_json() or {}
         key = data.get("api_key", "").strip()
         GEOAPIFY_API_KEY = key
@@ -867,28 +832,31 @@ def config_geoapify():
 
 @app.route('/api/vehicle/select', methods=['POST'])
 def select_vehicle():
-    global ACTIVE_VEHICLE_ID
     data = request.get_json() or {}
     vid = data.get("vehicle_id")
     alias_map = {"TN-38-CC-101": "TN-38-CC-181", "TN-28-CC-415": "TN-41-CC-276"}
-    vid = vid if vid in FLEET_LORRIES else alias_map.get(vid, vid)
+    space = my_space()
+    vid = vid if vid in space.fleet else alias_map.get(vid, vid)
     with state_lock:
-        if vid in FLEET_LORRIES:
-            ACTIVE_VEHICLE_ID = vid
-            return jsonify({"status": "ok", "active_vehicle_id": ACTIVE_VEHICLE_ID})
+        if vid in space.fleet:
+            space.active = vid
+            return jsonify({"status": "ok", "active_vehicle_id": vid})
         return jsonify({"status": "error", "message": "Vehicle not found"}), 404
 
 @app.route('/api/ai/diagnose', methods=['POST'])
 def ai_diagnose():
+    space = my_space()
     data = request.get_json() or {}
-    vid = data.get("vehicle_id", ACTIVE_VEHICLE_ID)
+    vid = data.get("vehicle_id", space.active)
     with state_lock:
-        v = dict(FLEET_LORRIES.get(vid, list(FLEET_LORRIES.values())[0]))
+        if vid not in space.fleet:
+            return jsonify({"status": "error", "message": "Unknown vehicle_id"}), 404
+        v = dict(space.fleet[vid])
     if not v["trip_id"]:  # parked: there is no driver or cargo to talk about
         v.update(driver="not assigned", driver_phone="truck is parked", product="None (parked)")
 
     prompt = f"""You are the Boomerang Cold Chain Fleet Intelligence Officer.
-Analyze live telemetry for Refrigerated Transport Lorry {v['vehicle_id']} on route {v['route_name']} in the Kongu region, Tamil Nadu:
+Analyze live telemetry for Refrigerated Transport Lorry {v['vehicle_id']} on route {v['route_name']} in India:
 - Product: {v['product']} (Safe setpoint <= -18.0 C)
 - Cargo Value: Rs. {v['cargo_val_inr']:,} ({v['cargo_load_kg']} kg)
 - Detector 1 (Front/Chiller Air Delivery): {v['temp_front']} C
@@ -920,7 +888,7 @@ Provide a 4-point executive advisory for the fleet owner:
         if v['temp_rear'] >= -10.0 or v['door_status'] == 'Open':
             ai_text = f"""1. ROOT-CAUSE DIAGNOSIS: Thermal breach in rear zone (+{v['thermal_gradient']}°C gradient). Rear detector heated to {v['temp_rear']}°C while front evaporator is at {v['temp_front']}°C. Direct warm air & moisture influx via unsecured rear door on {v['route_name']}.
 2. QUALITY & TEXTURE RISK: High thawing hazard. Bulk core ({v['temp_mid']}°C) is softening. Re-cooling will cause Ostwald ripening (coarse ice crystal lattices), causing gritty mouthfeel and irreversible shelf life reduction.
-3. IMMEDIATE DISPATCHER DIRECTIVE: Call driver {v['driver']} ({v['driver_phone']}) immediately. Secure rear door latches, switch Thermo King refrigeration to continuous maximum cooling override, and divert to Perundurai SIPCOT Cold Vault if temp remains above -15°C after 15 min.
+3. IMMEDIATE DISPATCHER DIRECTIVE: Call driver {v['driver']} ({v['driver_phone']}) immediately. Secure rear door latches, switch Thermo King refrigeration to continuous maximum cooling override, and divert to the nearest cold warehouse if temp remains above -15°C after 15 min.
 4. FINANCIAL EXPOSURE: High risk on total shipment value of ₹ {v['cargo_val_inr']:,}. Immediate intervention preserves core cargo."""
         else:
             ai_text = f"""1. ROOT-CAUSE DIAGNOSIS: Normal deep freeze operations. Chamber thermal gradient is balanced at +{v['thermal_gradient']}°C, indicating uniform airflow from front evaporator ({v['temp_front']}°C) across cargo core ({v['temp_mid']}°C) to rear ({v['temp_rear']}°C).
@@ -939,7 +907,8 @@ def apply_reading(sensor, payload, seen_at):
     """Show one real reading on the truck this sensor was chosen for, and save it.
 
     Returns (sensor, truck's vehicle_id), with None when the sensor is in no truck yet.
-    A sensor names itself. Which truck it is in is chosen on the website, not in the sensor.
+    A sensor names itself. Which truck it is in is chosen on the website, not in the sensor. A member's
+    sensor starts with the code of their space, so it can only reach that space; the rest are the owner's.
     """
     alias_map = {"TN-38-CC-101": "TN-38-CC-181", "TN-28-CC-415": "TN-41-CC-276"}
 
@@ -957,11 +926,12 @@ def apply_reading(sensor, payload, seen_at):
         tf, tm, tr = base_t - 1.2, base_t, base_t + 1.4
 
     with state_lock:
-        if not ENTRIES.truck_with_sensor(sensor):
+        space = spaces.for_sensor(sensor) or OWNER
+        if space is OWNER and not space.entries.truck_with_sensor(sensor):
             sensor = alias_map.get(sensor, sensor)
-        ENTRIES.hear(sensor, round(tm if tm is not None else tf if tf is not None else tr, 1)
+        space.entries.hear(sensor, round(tm if tm is not None else tf if tf is not None else tr, 1)
                      if (tf, tm, tr) != (None, None, None) else None)
-        v = ENTRIES.truck_with_sensor(sensor)
+        v = space.entries.truck_with_sensor(sensor)
         if not v:
             return sensor, None
         # Only overwrite what the device actually sent; keep the rest as-is
@@ -987,7 +957,10 @@ def apply_reading(sensor, payload, seen_at):
         snapshot = dict(v)
 
     # Store every real sensor reading in Supabase right away (no throttle)
-    db.sync_vehicle_and_telemetry(snapshot, force=True)
+    if space is OWNER:
+        db.sync_vehicle_and_telemetry(snapshot, force=True)
+    else:
+        store.save_reading(space.code, snapshot)
     return sensor, snapshot["vehicle_id"]
 
 # Devices can also write straight to Supabase (supabase_sensor_readings.sql); fetch what is new there.
@@ -1040,24 +1013,26 @@ def ack_alert():
     op = str(data.get("operator_name") or "Fleet Dispatcher")[:60]
     note = str(data.get("action_note") or "Secured rear door & verified cooling.")[:200]
 
+    space = my_space()
     with state_lock:
-        for i, a in enumerate(ACTIVE_ALERTS):
+        for i, a in enumerate(space.alerts):
             if a["id"] == aid:
                 a["acknowledged"] = True
                 a["responder"] = op
                 a["action_taken"] = note
                 a["ack_time"] = datetime.now().strftime("%H:%M:%S")
-                AUDIT_LOG.insert(0, a)
-                ACTIVE_ALERTS.pop(i)
+                space.audit.insert(0, a)
+                space.alerts.pop(i)
                 return jsonify({"status": "acknowledged", "alert": a})
         return jsonify({"status": "not_found"}), 404
 
 @app.route('/api/alerts/history/clear', methods=['POST'])
 def clear_alert_history():
     """Delete the resolved-alerts log (hold-to-delete on the Alerts page)."""
+    space = my_space()
     with state_lock:
-        n = len(AUDIT_LOG)
-        AUDIT_LOG.clear()
+        n = len(space.audit)
+        space.audit.clear()
     return jsonify({"status": "cleared", "removed": n})
 
 @app.route('/manifest.json')
@@ -1093,13 +1068,14 @@ def serve_sitemap():
 
 @app.route('/api/export/csv', methods=['GET'])
 def export_csv():
+    space = my_space()
     with state_lock:
         rows = []
-        for vid, history in VEHICLE_HISTORY.items():
+        for vid, history in space.history.items():
             for pt in history:
                 rows.append({
                     "Vehicle_ID": vid,
-                    "Route": FLEET_LORRIES[vid]["route_name"],
+                    "Route": space.fleet[vid]["route_name"],
                     "Timestamp": pt["timestamp"],
                     "Temp_Detector_1_Front_C": pt["temp_front"],
                     "Temp_Detector_2_Mid_C": pt["temp_mid"],
@@ -1110,10 +1086,9 @@ def export_csv():
                     "Door_Status": pt["door_status"],
                     "Battery_Percent": pt["battery"]
                 })
-        df = pd.DataFrame(rows)
-        csv_path = os.path.join('static', 'kongu_fleet_cold_chain_telemetry.csv')
-        df.to_csv(csv_path, index=False)
-        return send_file(csv_path, as_attachment=True, download_name="kongu_fleet_cold_chain_telemetry.csv")
+    # Built in memory: a file in static/ could be opened by every other account
+    body = pd.DataFrame(rows).to_csv(index=False)
+    return app.response_class(body, mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=frostguard_telemetry.csv"})
 
 if __name__ == '__main__':
     port = int(os.environ.get('PORT', 5050))

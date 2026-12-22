@@ -15,7 +15,6 @@ import time
 from flask import Blueprint, jsonify, request
 
 import warehouse
-from store import store
 
 BLOCKED = re.compile(r'[<>"`\\\x00-\x1f]')   # never needed in a name, and unsafe in older pages' HTML
 PLATE = re.compile(r"([A-Z]{2})(\d{1,2})([A-Z]{1,3})(\d{1,4})")
@@ -24,7 +23,9 @@ PHONE = re.compile(r"\+?[0-9][0-9 ()-]{6,18}")
 # Stripe colours that have a matching truck picture
 COLOURS = {"#6366f1", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"}
 ROAD_FACTOR, AVG_KMH = 1.3, 45.0             # straight line -> road distance, average truck speed
-MAX_TRUCKS, MAX_WAREHOUSES, MAX_ROOMS = 200, 60, 8
+MAX_ROOMS = 8
+MAX_TRUCKS, MAX_WAREHOUSES = 200, 60                # in the owner's space
+MEMBER_TRUCKS, MEMBER_WAREHOUSES = 50, 20           # in each other account's space
 MAX_HEARD = 50          # unknown sensors remembered; anyone can post to /api/telemetry
 PAST_TRIPS_SHOWN = 50
 TRIP_KEYS = ("driver", "driver_phone", "product", "cargo_load_kg", "cargo_val_inr")
@@ -111,12 +112,15 @@ def _km(a, b):
 
 
 class Entries:
-    def __init__(self, fleet, hubs, state_lock, add_vehicle, drop_vehicle):
-        self.fleet, self.hubs, self.state_lock = fleet, hubs, state_lock
-        self.add_vehicle, self.drop_vehicle = add_vehicle, drop_vehicle
+    """What people change in one space (see spaces.py). `saved` holds that space's records."""
+    def __init__(self, space, saved, state_lock):
+        self.code, self.fleet, self.hubs, self.rooms = space.code, space.fleet, space.hubs, space.rooms
+        self.add_vehicle, self.drop_vehicle = space.add_vehicle, space.drop_vehicle
+        self.saved, self.state_lock = saved, state_lock
+        self.max_trucks, self.max_warehouses = (MEMBER_TRUCKS, MEMBER_WAREHOUSES) if self.code else (MAX_TRUCKS, MAX_WAREHOUSES)
         self.lock = threading.Lock()     # one change at a time
         self.trips, self.base, self.heard = {}, {}, {}
-        for vid, v in fleet.items():
+        for vid, v in self.fleet.items():
             v["from_hub"], v["to_hub"] = self._hub_at(v["waypoints"][0]), self._hub_at(v["waypoints"][-1])
             towns = re.sub(r"\(.*\)", "", v["route_name"]).split("->")
             v.update(trip_id=first_trip(vid), trip_started=None, trip_minutes=None, sensor_id=vid, at_hub=None, at_city=None)
@@ -126,7 +130,7 @@ class Entries:
                 **{k: v[k] for k in ("from_hub", "to_hub")}, "from_city": self._city(v["from_hub"], towns[0].strip()),
                 "to_city": self._city(v["to_hub"], towns[-1].strip()), "started_at": None, "ended_at": None}
         # Known highway routes, reused when a trip runs between the same two places
-        self.roads = {(v["from_hub"], v["to_hub"]): v["waypoints"] for v in fleet.values() if v["from_hub"] and v["to_hub"]}
+        self.roads = {(v["from_hub"], v["to_hub"]): v["waypoints"] for v in self.fleet.values() if v["from_hub"] and v["to_hub"]}
 
     def _city(self, hub, other=""):
         return self.hubs[hub]["city"] if hub in self.hubs else other
@@ -136,22 +140,23 @@ class Entries:
 
     # ------------------------------------------------------------ apply saved records to memory
     def apply_all(self):
+        self.saved.read()
         with self.state_lock:
-            for wid, data in store.records["warehouse"].items():
+            for wid, data in self.saved.records["warehouse"].items():
                 self._apply_warehouse(wid, data)
-            for vid, data in store.records["truck"].items():
+            for vid, data in self.saved.records["truck"].items():
                 self._apply_truck(vid, data)
             # Ended trips first, so a truck is free before its running trip is put on it
-            for tid, data in sorted(store.records["trip"].items(), key=lambda t: t[1]["ended_at"] is None):
+            for tid, data in sorted(self.saved.records["trip"].items(), key=lambda t: t[1]["ended_at"] is None):
                 self._apply_trip(tid, data)
 
     def _apply_warehouse(self, wid, data):
         if data.get("removed"):
             self.hubs.pop(wid, None)
-            warehouse.WAREHOUSE_ROOMS.pop(wid, None)
+            self.rooms.pop(wid, None)
             return
         self.hubs[wid] = {**self.hubs.get(wid, {"type": "Warehouse"}), **{k: data[k] for k in ("name", "city", "lat", "lng")}}
-        warehouse.WAREHOUSE_ROOMS[wid] = data["rooms"]
+        self.rooms[wid] = data["rooms"]
 
     def _route(self, start, end):
         if (start, end) in self.roads:
@@ -163,7 +168,7 @@ class Entries:
     def _apply_truck(self, vid, data):
         if data.get("removed"):
             self.drop_vehicle(vid)
-            if first_trip(vid) not in store.records["trip"]:
+            if first_trip(vid) not in self.saved.records["trip"]:
                 self.trips.pop(first_trip(vid), None)
             return
         v = self.fleet.get(vid)
@@ -183,7 +188,7 @@ class Entries:
             v["sensor_id"], v["sensor_last_seen"], v["gps_seen"] = sensor, 0, 0
         v.update(name=data["name"], route_color=data["route_color"])
         if old_style:
-            if first_trip(vid) not in store.records["trip"]:
+            if first_trip(vid) not in self.saved.records["trip"]:
                 self._apply_trip(first_trip(vid), {
                     "vehicle_id": vid, "truck_name": data["name"], **{k: data[k] for k in TRIP_KEYS + ("from_hub", "to_hub")},
                     "from_city": self._town(vid, data, "from"), "to_city": self._town(vid, data, "to"),
@@ -197,7 +202,7 @@ class Entries:
         return h and {"hub": hub, "city": h["city"], "lat": h["lat"], "lng": h["lng"]}
 
     def _saved_place(self, v):
-        return store.records["truck"].get(v["vehicle_id"], {}).get("at") or self._place(v["at_hub"] or v["from_hub"])
+        return self.saved.records["truck"].get(v["vehicle_id"], {}).get("at") or self._place(v["at_hub"] or v["from_hub"])
 
     def _town(self, vid, data, end):
         return self._city(data[f"{end}_hub"], self.trips.get(first_trip(vid), {}).get(f"{end}_city", ""))
@@ -223,7 +228,7 @@ class Entries:
             return
         if data["ended_at"]:
             if v["trip_id"] == tid:
-                self._park(v, store.records["truck"].get(data["vehicle_id"], {}).get("at"))
+                self._park(v, self.saved.records["truck"].get(data["vehicle_id"], {}).get("at"))
             return
         start, end = data["from_hub"], data["to_hub"]
         base = self.base.get(data["vehicle_id"])
@@ -284,6 +289,8 @@ class Entries:
             sensor = clean_sensor(body["sensor_id"])
             if not sensor:
                 raise EntryError("A sensor ID is 2 to 40 letters, numbers, dots or dashes, like FG-SENSOR-01.", "sensor_id")
+            if self.code and not sensor.startswith(f"{self.code}-"):
+                raise EntryError(f"Your sensor IDs start with {self.code}-, like {self.code}-01. Set the same ID in the device.", "sensor_id")
         return {"name": name, "route_color": colour, "sensor_id": sensor, "at": at}
 
     def _trip_fields(self, body, current):
@@ -322,7 +329,7 @@ class Entries:
         rows = body.get("rooms")
         if not isinstance(rows, list) or not 1 <= len(rows) <= MAX_ROOMS or not all(isinstance(r, dict) for r in rows):
             raise EntryError(f"Add 1 to {MAX_ROOMS} rooms.", "rooms")
-        before = {r["id"]: r for r in warehouse.WAREHOUSE_ROOMS.get(wid, [])}
+        before = {r["id"]: r for r in self.rooms.get(wid, [])}
         rooms, taken = [], set()
         for i, r in enumerate(rows):
             at = f"rooms.{i}."
@@ -355,9 +362,9 @@ class Entries:
     def _put_truck(self, vid, data):
         """Save a truck and show it. An old-style record's trip is saved on its own first, or it would be lost."""
         tid = first_trip(vid)
-        if "driver" in store.records["truck"].get(vid, {}) and tid not in store.records["trip"] and tid in self.trips:
-            store.put("trip", tid, self.trips[tid])
-        store.put("truck", vid, data)
+        if "driver" in self.saved.records["truck"].get(vid, {}) and tid not in self.saved.records["trip"] and tid in self.trips:
+            self.saved.put("trip", tid, self.trips[tid])
+        self.saved.put("truck", vid, data)
         with self.state_lock:
             self._apply_truck(vid, data)
 
@@ -374,8 +381,8 @@ class Entries:
                 vid = clean_plate(body.get("vehicle_id"))
                 if vid in self.fleet:
                     raise EntryError(f"{vid} is already in the fleet.", "vehicle_id", 409)
-                if len(self.fleet) >= MAX_TRUCKS:
-                    raise EntryError(f"The fleet is full ({MAX_TRUCKS} trucks).")
+                if len(self.fleet) >= self.max_trucks:
+                    raise EntryError(f"The fleet is full ({self.max_trucks} trucks).")
             data = self._truck_fields(body, current)
             other = data["sensor_id"] and self.truck_with_sensor(data["sensor_id"])
             if other and other["vehicle_id"] != vid:   # a sensor sits in one truck, so it moves here
@@ -384,7 +391,7 @@ class Entries:
             return vid
 
     def _put_trip(self, tid, data):
-        store.put("trip", tid, data)
+        self.saved.put("trip", tid, data)
         with self.state_lock:
             self._apply_trip(tid, data)
 
@@ -428,13 +435,13 @@ class Entries:
 
     def save_warehouse(self, body, wid=None):
         with self.lock:
-            if wid and wid not in warehouse.WAREHOUSE_ROOMS:
+            if wid and wid not in self.rooms:
                 raise EntryError("That warehouse no longer exists.", status=404)
-            if not wid and len(warehouse.WAREHOUSE_ROOMS) >= MAX_WAREHOUSES:
-                raise EntryError(f"There can be at most {MAX_WAREHOUSES} warehouses.")
+            if not wid and len(self.rooms) >= self.max_warehouses:
+                raise EntryError(f"There can be at most {self.max_warehouses} warehouses.")
             data = self._warehouse_fields(body, wid)
-            wid = wid or unique(slug(data["city"]), set(warehouse.WAREHOUSE_ROOMS) | set(store.records["warehouse"]))
-            store.put("warehouse", wid, data)
+            wid = wid or unique(slug(data["city"]), set(self.rooms) | set(self.saved.records["warehouse"]))
+            self.saved.put("warehouse", wid, data)
             with self.state_lock:
                 self._apply_warehouse(wid, data)
             return wid
@@ -443,7 +450,7 @@ class Entries:
         with self.lock:
             if vid not in self.fleet:
                 raise EntryError("That truck no longer exists.", status=404)
-            if len(self.fleet) == 1:
+            if not self.code and len(self.fleet) == 1:   # the classic console needs one
                 raise EntryError("This is the last truck. Add another one before removing it.")
             if self.fleet[vid]["trip_id"]:
                 self._end_trip(self.fleet[vid]["trip_id"])
@@ -451,67 +458,63 @@ class Entries:
 
     def remove_warehouse(self, wid):
         with self.lock:
-            if wid not in warehouse.WAREHOUSE_ROOMS:
+            if wid not in self.rooms:
                 raise EntryError("That warehouse no longer exists.", status=404)
             users = [v["vehicle_id"] for v in self.fleet.values() if wid in (v["from_hub"], v["to_hub"], v["at_hub"])]
             if users:
                 raise EntryError(f"Trucks still use this warehouse: {', '.join(users)}. End their trips or park them somewhere else first.")
-            if len(warehouse.WAREHOUSE_ROOMS) == 1:
+            if not self.code and len(self.rooms) == 1:
                 raise EntryError("This is the last warehouse. Add another one before removing it.")
-            store.put("warehouse", wid, {"removed": True})
+            self.saved.put("warehouse", wid, {"removed": True})
             with self.state_lock:
                 self._apply_warehouse(wid, {"removed": True})
 
 
-def create_blueprint(entries, is_owner):
+def create_blueprint(my_space):
+    """`my_space` returns the space of whoever is signed in; nothing here can reach another one."""
     bp = Blueprint("entries", __name__)
-
-    def owner_only():
-        if not is_owner():
-            raise EntryError("Only the owner can remove this.", status=403)
 
     @bp.route("/api/trucks", methods=["POST"])
     def add_truck():
-        return jsonify({"ok": True, "id": entries.save_truck(json_body())}), 201
+        return jsonify({"ok": True, "id": my_space().entries.save_truck(json_body())}), 201
 
     @bp.route("/api/trucks/<vid>", methods=["PUT", "DELETE"])
     def change_truck(vid):
         if request.method == "DELETE":
-            owner_only()
-            entries.remove_truck(vid)
+            my_space().entries.remove_truck(vid)
         else:
-            entries.save_truck(json_body(), vid)
+            my_space().entries.save_truck(json_body(), vid)
         return jsonify({"ok": True, "id": vid})
 
     @bp.route("/api/trips", methods=["POST"])
     def start_trip():
-        return jsonify({"ok": True, "id": entries.save_trip(json_body())}), 201
+        return jsonify({"ok": True, "id": my_space().entries.save_trip(json_body())}), 201
 
     @bp.route("/api/trips/<tid>", methods=["PUT"])
     def change_trip(tid):
-        return jsonify({"ok": True, "id": entries.save_trip(json_body(), tid)})
+        return jsonify({"ok": True, "id": my_space().entries.save_trip(json_body(), tid)})
 
     @bp.route("/api/trips/<tid>/end", methods=["POST"])
     def end_trip(tid):
-        entries.end_trip(tid)
+        my_space().entries.end_trip(tid)
         return jsonify({"ok": True, "id": tid})
 
     @bp.route("/api/sensors")
     def list_sensors():
+        entries = my_space().entries
         with entries.state_lock:
-            return jsonify({"sensors": entries.sensors()})
+            return jsonify({"sensors": entries.sensors(), "prefix": f"{entries.code}-" if entries.code else ""})
 
     @bp.route("/api/warehouses", methods=["POST"])
     def add_warehouse():
-        return jsonify({"ok": True, "id": entries.save_warehouse(json_body())}), 201
+        return jsonify({"ok": True, "id": my_space().entries.save_warehouse(json_body())}), 201
 
     @bp.route("/api/warehouses/<wid>", methods=["PUT", "DELETE"])
     def change_warehouse(wid):
         if request.method == "DELETE":
-            owner_only()
-            entries.remove_warehouse(wid)
+            my_space().entries.remove_warehouse(wid)
         else:
-            entries.save_warehouse(json_body(), wid)
+            my_space().entries.save_warehouse(json_body(), wid)
         return jsonify({"ok": True, "id": wid})
 
     return bp

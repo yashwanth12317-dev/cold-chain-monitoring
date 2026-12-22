@@ -79,7 +79,7 @@ export default function Explorer() {
     <div className="xp">
       <header className="xp-top">
         <a className="xp-back" href="/">← Dashboard</a>
-        <div className="xp-title"><b>Truck Explorer</b><span>{entry ? `${vid} · ${entry.name || ''}` : 'Loading fleet…'}</span></div>
+        <div className="xp-title"><b>Truck Explorer</b><span>{entry ? `${vid} · ${entry.name || ''}` : fleet ? 'No trucks yet' : 'Loading fleet…'}</span></div>
         <button className="xp-menu-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>Fleet</button>
       </header>
 

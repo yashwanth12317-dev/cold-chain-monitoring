@@ -8,7 +8,7 @@ let n = 0;
 const blank = (kind) => ({ key: `new-${n++}`, kind, name: PLAIN[kind], stock: kind === 'dock' ? 'Goods in and out' : '', pallets_used: 0, pallets_capacity: kind === 'dock' ? 16 : 60 });
 
 // Add a warehouse, or edit `site`, including its rooms and how full they are.
-export default function WarehouseForm({ site, all, canRemove, onClose, onSaved }) {
+export default function WarehouseForm({ site, all, onClose, onSaved }) {
   const f = useForm({
     city: site?.city || '', name: site?.name || '', lat: '', lng: '',
     rooms: site ? site.rooms.map((r) => ({ key: r.id, id: r.id, kind: r.kind, name: r.name, stock: r.stock, pallets_used: r.pallets_used, pallets_capacity: r.pallets_capacity })) : [blank('frozen'), blank('chiller'), blank('dock')],
@@ -23,7 +23,7 @@ export default function WarehouseForm({ site, all, canRemove, onClose, onSaved }
   };
   return (
     <Sheet title={site ? `Edit ${site.city} warehouse` : 'Add a warehouse'} form={f} onClose={onClose} onSubmit={save} save={site ? 'Save changes' : 'Add warehouse'}
-      remove={site && canRemove && { label: 'remove warehouse', note: 'Takes this warehouse and its rooms off the site.', run: async () => { await send('DELETE', `/api/warehouses/${site.id}`); onSaved(null); } }}>
+      remove={site && { label: 'remove warehouse', note: 'Takes this warehouse and its rooms off the site.', run: async () => { await send('DELETE', `/api/warehouses/${site.id}`); onSaved(null); } }}>
       <div className="fg-2">
         <Field label="Place" placeholder="Hosur" autoFocus={!site} {...f.bind('city')} />
         <Field label="Full name" placeholder="Hosur Cold Store" {...f.bind('name')} />

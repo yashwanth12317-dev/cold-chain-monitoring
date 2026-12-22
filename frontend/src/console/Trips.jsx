@@ -5,7 +5,7 @@ import { tripTowns, truckImg } from '../lib/fleet.js';
 const when = (t) => (t ? new Date(t * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 
 // Running trips, trucks that are free for a new one, and trips that have ended.
-export default function Trips({ list, past, ready, onStart, onEdit, onOpen, refresh }) {
+export default function Trips({ empty, list, past, ready, onStart, onEdit, onOpen, refresh }) {
   const byName = [...list].sort((a, b) => a.name.localeCompare(b.name));
   const running = byName.filter((v) => v.trip_id), parked = byName.filter((v) => !v.trip_id);
   const end = async (v) => { try { await send('POST', `/api/trips/${encodeURIComponent(v.trip_id)}/end`); setTimeout(refresh, 450); return true; } catch (e) { refresh(); return false; } };
@@ -14,9 +14,10 @@ export default function Trips({ list, past, ready, onStart, onEdit, onOpen, refr
     <main className="page">
       <div className="page-head row tr-head">
         <h1>{!ready ? 'Loading…' : running.length === 1 ? '1 trip running.' : `${running.length || 'No'} trips running.`}</h1>
-        <div className="head-acts"><button type="button" className="add" disabled={!ready} onClick={() => onStart({})}>Start trip</button></div>
+        <div className="head-acts"><button type="button" className="add" disabled={!list.length} onClick={() => onStart({})}>Start trip</button></div>
       </div>
       {!ready && <Skel style={{ width: '100%', height: 220 }} />}
+      {empty}
       {running.length > 0 && (
         <ul className="tr-list">
           {running.map((v) => {

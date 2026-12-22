@@ -1,5 +1,5 @@
 // FrostGuard Cold Chain Service Worker (Command Centre)
-const CACHE_NAME = 'frostguard-command-v5';
+const CACHE_NAME = 'frostguard-command-v6';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/static/manifest.json',
@@ -43,25 +43,12 @@ self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
 
-  // API calls: Network-first, fallback to cache
+  // API answers are never kept: several people can sign in on one computer, and each may only see their own data
   if (url.pathname.startsWith('/api/')) {
     event.respondWith(
-      fetch(req)
-        .then((response) => {
-          if (response && response.status === 200) {
-            const copy = response.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
-          }
-          return response;
-        })
-        .catch(() => {
-          return caches.match(req).then((cached) => {
-            if (cached) return cached;
-            return new Response(JSON.stringify({ offline: true, message: "Offline mode: Showing cached telemetry" }), {
-              headers: { 'Content-Type': 'application/json' }
-            });
-          });
-        })
+      fetch(req).catch(() => new Response(JSON.stringify({ offline: true, message: "You are offline." }), {
+        status: 503, headers: { 'Content-Type': 'application/json' }
+      }))
     );
     return;
   }
