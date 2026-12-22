@@ -180,7 +180,7 @@ class Entries:
             self.add_vehicle(vid, v)
         sensor = data.get("sensor_id", vid)   # before sensors could be chosen, a sensor sent the truck's plate
         if sensor != v["sensor_id"]:
-            v["sensor_id"], v["sensor_last_seen"], v["gps_seen"], v["sensor_fields"] = sensor, 0, 0, []
+            v["sensor_id"], v["sensor_last_seen"], v["gps_seen"] = sensor, 0, 0
         v.update(name=data["name"], route_color=data["route_color"])
         if old_style:
             if first_trip(vid) not in store.records["trip"]:

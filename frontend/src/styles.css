@@ -8,18 +8,18 @@
   --green: #1F9D55; --amber: #B26A00; --red: #E0352B; --red-text: #C4261D;
   --ok: #30D158; --warn: #FF9F0A; --crit: #FF3B30;
   --border: rgba(0,0,0,.1); --glow: rgba(255,210,31,.45); --on-primary: #fff;
-  --display: "IBM Plex Sans", system-ui, sans-serif;
-  --monof: "IBM Plex Sans", sans-serif;
+  --display: "Inter Tight", Inter, system-ui, sans-serif;
+  --monof: "JetBrains Mono", ui-monospace, Menlo, monospace;
   --glass: rgba(255,255,255,.72);
   --shadow: 0 1px 2px rgba(0,0,0,.05), 0 14px 40px -14px rgba(0,0,0,.22);
   color-scheme: light;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); }
-body { font: 400 16px/1.55 "IBM Plex Sans", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+body { font: 400 16px/1.55 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 a { color: var(--primary-text); }
 :focus-visible { outline: 2px solid var(--primary-text); outline-offset: 3px; border-radius: 4px; }
-.mono { font-family: "IBM Plex Sans", sans-serif; }
+.mono { font-family: "JetBrains Mono", ui-monospace, monospace; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 22px; border-radius: 10px; font-weight: 600; font-size: 15px; text-decoration: none; border: 1px solid transparent; cursor: pointer; transition: transform .15s ease, box-shadow .2s ease, background .2s ease; }
@@ -29,6 +29,7 @@ a { color: var(--primary-text); }
 .btn-ghost { background: transparent; color: var(--text); border-color: var(--border); }
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; }
 
+.theme-toggle { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: 500 13px Inter, sans-serif; cursor: pointer; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -36,6 +37,6 @@ a { color: var(--primary-text); }
 
 h1, h2, h3 { font-family: var(--display); letter-spacing: -.02em; }
 .kicker { font: 500 11px/1 var(--monof); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
-.boot { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); color: var(--muted); }
-
-button, input, select { font-family: inherit; }
+.boot { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); }
+.boot span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--brand); color: var(--ink); font-size: 22px; animation: breathe 1.4s ease-in-out infinite; }
+@keyframes breathe { 50% { transform: scale(.92); opacity: .7; } }
