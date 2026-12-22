@@ -1,6 +1,7 @@
 """Run with: python -m unittest discover tests"""
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -32,6 +33,19 @@ HOUSE = {"city": "Hosur", "name": "Hosur Cold Store", "lat": 12.74, "lng": 77.82
 def login(username="boss", password="owner-pass"):
     c = site.app.test_client()
     return c, c.post("/login", json={"username": username, "password": password})
+
+
+class CachingTest(unittest.TestCase):
+    def test_browsers_keep_website_files_but_never_data(self):
+        c, _ = login()
+        page = c.get("/").get_data(as_text=True)
+        script = re.search(r'src="(/static/app/assets/[^"]+)"', page).group(1)
+        for path, keep in ((script, "immutable"), ("/static/app/intro/truck_wide.mp4", "max-age=604800"),
+                           ("/", "no-store"), ("/static/app/index.html", "no-store"), ("/api/me", "no-store"),
+                           ("/static/app/assets/missing.js", "no-store")):
+            with self.subTest(path), c.get(path) as r:
+                self.assertIn(keep, r.headers["Cache-Control"])
+                self.assertNotEqual((keep, "Pragma" in r.headers), ("no-store", False))
 
 
 class EntriesTest(unittest.TestCase):
