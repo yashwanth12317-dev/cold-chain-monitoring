@@ -61,7 +61,9 @@ SESSION_VERSION = 2
 
 # Paths reachable without logging in. /api/telemetry stays open so ESP32/Arduino
 # sensors can keep posting readings.
-PUBLIC_PATHS = {"/login", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico"}
+PUBLIC_PATHS = {"/login", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico",
+                "/robots.txt", "/sitemap.xml"}
+SITE_URL = "https://frostguard.onrender.com"  # keep in step with frontend/index.html
 PUBLIC_PREFIXES = ("/static/icons/", "/static/app/")  # built React assets hold no data
 
 LOGIN_MAX_FAILS = 5
@@ -568,6 +570,8 @@ def require_login():
     session.clear()
     if path.startswith("/api/"):
         return jsonify({"status": "error", "message": "Login required"}), 401
+    if request.full_path == "/?":
+        return redirect(url_for("login"))  # clean address for search engines; login goes to / anyway
     return redirect(url_for("login", next=request.full_path.rstrip("?")))
 
 @app.route('/healthz')
@@ -954,6 +958,20 @@ def serve_sw():
 @app.route('/favicon.ico')
 def serve_favicon():
     return send_from_directory('static/icons', 'favicon.png', mimetype='image/png')
+
+@app.route('/robots.txt')
+def serve_robots():
+    body = f"User-agent: *\nDisallow: /api/\n\nSitemap: {SITE_URL}/sitemap.xml\n"
+    return app.response_class(body, mimetype='text/plain')
+
+@app.route('/sitemap.xml')
+def serve_sitemap():
+    # The sign-in page is the only page visitors can open without an account
+    body = ('<?xml version="1.0" encoding="UTF-8"?>\n'
+            '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+            f'  <url><loc>{SITE_URL}/login</loc></url>\n'
+            '</urlset>\n')
+    return app.response_class(body, mimetype='application/xml')
 
 @app.route('/api/export/csv', methods=['GET'])
 def export_csv():
