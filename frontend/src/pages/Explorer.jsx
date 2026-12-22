@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { describePoint, nearestSensor, sensorLayout, statusOf, STATUS_HEX, STATUS_TEXT, heatRGB, rgbCss } from '../three/tempField.js';
+import { num, describePoint, nearestSensor, sensorLayout, statusOf, STATUS_HEX, STATUS_TEXT, heatRGB, rgbCss } from '../three/tempField.js';
 import { variantFor } from '../three/variant.js';
+import { oneProbe, sensorState } from '../lib/fleet.js';
 
 const TruckScene = lazy(() => import('../three/Scene.jsx'));
 const STATUS_LABEL = { ok: 'Safe', warn: 'Warning', crit: 'Critical', none: 'No data' };
@@ -48,7 +49,9 @@ export default function Explorer() {
   const entry = fleet?.[vid];
   const variant = useMemo(() => (vid ? variantFor(vid, entry) : null), [vid, entry?.route_color, entry?.product]);
   const sensors = useMemo(() => (variant ? sensorLayout(variant.Lb) : []), [variant]);
-  const temps = entry ? { rear: +entry.temp_rear, mid: +entry.temp_mid, front: +entry.temp_front } : null;
+  const temps = entry ? { rear: num(entry.temp_rear), mid: num(entry.temp_mid), front: num(entry.temp_front) } : null;
+  const full = !!temps && Number.isFinite(temps.rear + temps.mid + temps.front); // all three points measured
+  const lack = entry && sensorState(entry);
 
   useEffect(() => { setPicked(null); }, [vid]);
   useEffect(() => {
@@ -56,7 +59,7 @@ export default function Explorer() {
   }, [vid]);
 
   const onPick = useCallback(({ point, temp }) => {
-    if (!variant) return;
+    if (!variant || temp == null) return; // nothing measured, so nothing to read there
     const info = describePoint(point, variant.Lb);
     const near = nearestSensor(point, sensors);
     const measured = near && near.d < 0.6;
@@ -73,7 +76,7 @@ export default function Explorer() {
 
   const hold = (axis, v) => ({ onDown: () => { moveRef.current[axis] = v; }, onUp: () => { moveRef.current[axis] = 0; } });
   const inside = mode === 'inside';
-  const st = entry ? statusOf(temps.mid) : 'none';
+  const st = entry ? statusOf(num(entry.temp_mid ?? entry.temp_avg)) : 'none';
 
   return (
     <div className="xp">
@@ -86,12 +89,12 @@ export default function Explorer() {
       <aside className={`xp-fleet ${menu ? 'open' : ''}`} aria-label="Fleet trucks">
         <h2>Fleet <small>tap a truck to open it</small></h2>
         {fleet && Object.entries(fleet).map(([id, v]) => {
-          const s = statusOf(+v.temp_mid);
+          const t = num(v.temp_mid ?? v.temp_avg), s = statusOf(t);
           return (
             <button key={id} className={`xp-card ${id === vid ? 'on' : ''}`} onClick={() => { setVid(id); setMode('orbit'); setDoors(false); setMenu(false); }}>
               <span className="dot" style={{ background: STATUS_HEX[s] }} />
               <span className="xp-card-main"><b className="mono">{id}</b><em>{v.name || v.driver || ''}</em></span>
-              <span className="xp-card-t mono" style={{ color: STATUS_HEX[s] }}>{Number.isFinite(+v.temp_mid) ? `${(+v.temp_mid).toFixed(1)}°` : '—'}</span>
+              <span className="xp-card-t mono" style={{ color: STATUS_HEX[s] }}>{Number.isFinite(t) ? `${t.toFixed(1)}°` : '—'}</span>
             </button>
           );
         })}
@@ -102,7 +105,7 @@ export default function Explorer() {
       <main className="xp-stage">
         {vid && entry && (
           <Suspense fallback={<div className="xp-loading">Building truck…</div>}>
-            <TruckScene key={vid} vid={vid} entry={entry} mode={mode} doorsOpen={doors} heat={heat} cutaway={cut} picked={picked} onPick={onPick} moveRef={moveRef} autoRotate={!picked && mode === 'orbit'} fov={inside ? 70 : 38} />
+            <TruckScene key={vid} vid={vid} entry={entry} mode={mode} doorsOpen={doors} heat={heat && full} cutaway={cut} picked={picked} onPick={onPick} moveRef={moveRef} autoRotate={!picked && mode === 'orbit'} fov={inside ? 70 : 38} />
           </Suspense>
         )}
 
@@ -110,12 +113,12 @@ export default function Explorer() {
           <button className={`chip ${inside ? 'on' : ''}`} onClick={() => { setMode(inside ? 'orbit' : 'inside'); setPicked(null); }}>{inside ? 'Exit cargo' : 'Enter cargo area'}</button>
           <button className={`chip ${doors ? 'on' : ''}`} onClick={() => setDoors((d) => !d)} disabled={inside}>{doors || inside ? 'Close doors' : 'Open doors'}</button>
           <button className={`chip ${cut ? 'on' : ''}`} onClick={() => { setCut((c) => !c); setPicked(null); }} disabled={inside}>Cutaway</button>
-          <button className={`chip ${heat ? 'on' : ''}`} onClick={() => setHeat((h) => !h)}>Heat map</button>
+          {full && <button className={`chip ${heat ? 'on' : ''}`} onClick={() => setHeat((h) => !h)}>Heat map</button>}
         </div>
 
         <div className="xp-hint" role="status">
-          {inside ? 'Drag to look · W A S D to walk · Q / E to go down / up · tap any surface or box for its temperature'
-            : cut ? 'Cutaway on — tap anywhere inside the cargo area to read its temperature'
+          {inside ? 'Drag to look · W A S D to walk · Q / E to go down / up' + (full ? ' · tap any surface or box for its temperature' : '')
+            : cut && full ? 'Cutaway on — tap anywhere inside the cargo area to read its temperature'
             : 'Drag to rotate · scroll to zoom · tap “Enter cargo area” to step inside'}
         </div>
 
@@ -151,16 +154,18 @@ export default function Explorer() {
             ) : (
               <>
                 <div className="rd-head"><span className="dot" style={{ background: STATUS_HEX[st] }} /><b>{vid}</b></div>
+                {lack && <p className="rd-note"><b>{lack.title}.</b> {lack.text}</p>}
                 <div className="rd-sens">
-                  {sensors.map((s) => { const t = temps[s.key]; return (
+                  {oneProbe(entry) ? <div className="rd-s"><span className="mono">Temperature</span><b className="mono" style={{ color: STATUS_HEX[st] }}>{temps.mid.toFixed(1)}°C</b></div>
+                    : sensors.filter((s) => Number.isFinite(temps[s.key])).map((s) => { const t = temps[s.key]; return (
                     <div key={s.key} className="rd-s"><span className="mono">{s.code} · {s.label}</span><b className="mono" style={{ color: STATUS_HEX[statusOf(t)] }}>{Number.isFinite(t) ? `${t.toFixed(1)}°C` : '—'}</b></div>
                   ); })}
                 </div>
-                <p className="rd-note">{inside || cut ? 'Tap a point in the cargo area to read its temperature.' : 'Enter the cargo area or switch on Cutaway, then tap any point.'}</p>
+                {full && <p className="rd-note">{inside || cut ? 'Tap a point in the cargo area to read its temperature.' : 'Enter the cargo area or switch on Cutaway, then tap any point.'}</p>}
               </>
             )}
-            <div className="rd-legend" aria-label="Temperature scale"><i style={{ background: `linear-gradient(90deg, ${[-28, -22, -18, -16.5, -15, -12].map((t) => rgbCss(heatRGB(t))).join(',')})` }} /><span>−28°</span><span>−18° limit</span><span>−12°</span></div>
-            <p className="rd-foot">Sensors measure 3 points (T1 front, T2 middle, T3 rear). Other points are estimated between them.</p>
+            {full && <><div className="rd-legend" aria-label="Temperature scale"><i style={{ background: `linear-gradient(90deg, ${[-28, -22, -18, -16.5, -15, -12].map((t) => rgbCss(heatRGB(t))).join(',')})` }} /><span>−28°</span><span>−18° limit</span><span>−12°</span></div>
+            <p className="rd-foot">Sensors measure 3 points (T1 front, T2 middle, T3 rear). Other points are estimated between them.</p></>}
           </section>
         )}
       </main>

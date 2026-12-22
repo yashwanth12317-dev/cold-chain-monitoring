@@ -4,6 +4,9 @@ The owner's space holds the built-in fleet and everything saved before accounts 
 Every other account starts empty and is reached only through spaces.py's `Space` objects, so a page or
 API that works on "my space" cannot show another account's data.
 
+Only the owner's space shows made-up readings. In every other space (`real_only`) a value stays None until a
+real sensor sends it, and nothing is filled in or worked out from a guess.
+
 Each member space has a code, like K7QF2MXA. It starts the ids of its saved records (K7QF2MXA/TN-38-CC-1)
 and of its sensors (K7QF2MXA-01), so a reading can only ever reach the account whose code it carries.
 """
@@ -17,6 +20,12 @@ from store import store
 state_lock = threading.Lock()   # held while reading or changing any space's live values
 _open_lock = threading.Lock()
 MEMBERS = {}                    # code -> Space
+
+
+# What a truck shows while no sensor has reported on it
+NO_READINGS = {**dict.fromkeys(("temp_front", "temp_mid", "temp_rear", "temp_avg", "thermal_gradient", "deviation", "humidity",
+                                "door_status", "battery_percent", "speed_kmh", "refreezing_detected")),
+               "alert_level": "No Data", "condition": "No sensor", "data_source": "none", "sensor_last_seen": 0, "gps_seen": 0}
 
 
 def get_route_position(waypoints, progress):
@@ -36,6 +45,7 @@ def get_route_position(waypoints, progress):
 class Space:
     def __init__(self, code="", fleet=None, hubs=None, rooms=None):
         self.code = code        # "" for the owner's space
+        self.real_only = bool(code)
         self.fleet = {} if fleet is None else fleet
         self.hubs = {} if hubs is None else hubs
         self.rooms = {} if rooms is None else rooms
@@ -47,8 +57,18 @@ class Space:
         self.entries = Entries(self, store.scope(code), state_lock)
 
     def add_vehicle(self, vid, v):
-        self._seed(v)
+        if self.real_only:
+            v.update(NO_READINGS)
+            self.history[vid] = []
+        else:
+            self._seed(v)
         self.fleet[vid] = v
+
+    def forget_readings(self, v):
+        """The truck got another sensor: what the old one sent is no longer about this truck."""
+        if self.real_only:
+            v.update(NO_READINGS)
+            self.history[v["vehicle_id"]] = []
 
     def drop_vehicle(self, vid):
         self.fleet.pop(vid, None)
@@ -56,7 +76,7 @@ class Space:
         self.alerts[:] = [a for a in self.alerts if a["vehicle_id"] != vid]
 
     def _seed(self, v):
-        """Fill in the derived values and 30 past readings for one lorry."""
+        """Fill in the derived values and 30 made-up past readings for one of the owner's lorries."""
         now_ts = datetime.now()
         v["gps_lat"], v["gps_lng"] = get_route_position(v["waypoints"], v["progress"])
         v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)

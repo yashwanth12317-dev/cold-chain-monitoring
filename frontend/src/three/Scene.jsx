@@ -4,7 +4,7 @@ import { Environment, Lightformer, ContactShadows, OrbitControls } from '@react-
 import * as THREE from 'three';
 import ReeferTruck, { palletBoxes } from './ReeferTruck.jsx';
 import { makeHeatUniforms } from './heat.js';
-import { sensorLayout, statusOf, FLOOR_Y, CEIL_Y, tempAt } from './tempField.js';
+import { num, sensorLayout, statusOf, FLOOR_Y, CEIL_Y, tempAt } from './tempField.js';
 import { variantFor } from './variant.js';
 
 const ORBIT_START = [-9.5, 4.6, 8.5];
@@ -85,7 +85,7 @@ export default function TruckScene({
   const variant = useMemo(() => variantFor(vid, entry), [vid, entry?.route_color, entry?.product]);
   const sensors = useMemo(() => sensorLayout(variant.Lb), [variant.Lb]);
   const heatU = useMemo(() => makeHeatUniforms(), []);
-  const temps = useMemo(() => ({ rear: Number(entry?.temp_rear), mid: Number(entry?.temp_mid), front: Number(entry?.temp_front) }), [entry?.temp_rear, entry?.temp_mid, entry?.temp_front]);
+  const temps = useMemo(() => ({ rear: num(entry?.temp_rear), mid: num(entry?.temp_mid), front: num(entry?.temp_front) }), [entry?.temp_rear, entry?.temp_mid, entry?.temp_front]);
   const status = useMemo(() => ({ rear: statusOf(temps.rear), mid: statusOf(temps.mid), front: statusOf(temps.front) }), [temps]);
   const doorsRef = useRef(0); const cutRef = useRef({ on: false });
   const lookRef = useRef({ yaw: -Math.PI / 2, pitch: 0, enabled: false });
@@ -99,7 +99,7 @@ export default function TruckScene({
   useEffect(() => {
     heatU.uHeat.value = heat ? 1 : 0;
     heatU.uX.value.set(sensors[0].pos[0], sensors[1].pos[0], sensors[2].pos[0]);
-    heatU.uT.value.set(temps.rear, temps.mid, temps.front);
+    if (Number.isFinite(temps.rear + temps.mid + temps.front)) heatU.uT.value.set(temps.rear, temps.mid, temps.front);
   }, [heat, temps, sensors, heatU]);
 
   const pickedColor = picked ? { ok: '#12A36A', warn: '#C98100', crit: '#D92D3F', none: '#8497A8' }[picked.status] : '#12A36A';
@@ -138,7 +138,7 @@ export default function TruckScene({
         const xs = { rear: sensors[0].pos[0], mid: sensors[1].pos[0], front: sensors[2].pos[0] };
         onPick?.({ point: p, temp: tempAt(p[0], temps, xs) });
       }}>
-        <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} />
+        <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors.filter((s) => Number.isFinite(temps[s.key]))} heatU={heatU} doorsRef={doorsRef} cutRef={cutRef} quality={quality} />
       </group>
       <Rig variant={variant} mode={mode} moveRef={mv} lookRef={lookRef} controlsRef={controlsRef} autoRotate={autoRotate} />
     </Canvas>

@@ -116,6 +116,7 @@ class Entries:
     def __init__(self, space, saved, state_lock):
         self.code, self.fleet, self.hubs, self.rooms = space.code, space.fleet, space.hubs, space.rooms
         self.add_vehicle, self.drop_vehicle = space.add_vehicle, space.drop_vehicle
+        self.forget_readings, self.real_only = space.forget_readings, space.real_only
         self.saved, self.state_lock = saved, state_lock
         self.max_trucks, self.max_warehouses = (MEMBER_TRUCKS, MEMBER_WAREHOUSES) if self.code else (MAX_TRUCKS, MAX_WAREHOUSES)
         self.lock = threading.Lock()     # one change at a time
@@ -186,6 +187,7 @@ class Entries:
         sensor = data.get("sensor_id", vid)   # before sensors could be chosen, a sensor sent the truck's plate
         if sensor != v["sensor_id"]:
             v["sensor_id"], v["sensor_last_seen"], v["gps_seen"] = sensor, 0, 0
+            self.forget_readings(v)
         v.update(name=data["name"], route_color=data["route_color"])
         if old_style:
             if first_trip(vid) not in self.saved.records["trip"]:
@@ -218,8 +220,11 @@ class Entries:
         else:
             hub, city, point = None, self.trips.get(v["trip_id"], {}).get("to_city", ""), v["waypoints"][-1]
         v.update(NO_TRIP, trip_id=None, trip_started=None, trip_minutes=None, from_hub=None, to_hub=None, waypoints=[point, point],
-                 progress=0.0, speed_kmh=0.0, eta="", status_label="Parked", route_name=f"Parked at {city}", at_hub=hub, at_city=city,
-                 gps_lat=point[0], gps_lng=point[1])
+                 progress=0.0, eta="", status_label="Parked", route_name=f"Parked at {city}", at_hub=hub, at_city=city)
+        if not self.real_only:
+            v["speed_kmh"] = 0.0
+        if not (self.real_only and v.get("gps_seen")):   # a real position beats the place that was typed in
+            v["gps_lat"], v["gps_lng"] = point
 
     def _apply_trip(self, tid, data):
         self.trips[tid] = data
@@ -243,7 +248,11 @@ class Entries:
             v.update(progress=0.02, trip_minutes=minutes, eta=f"{minutes // 60}h {minutes % 60:02d}m", status_label="On Route")
         v.update({k: data[k] for k in TRIP_KEYS}, trip_id=tid, trip_started=data["started_at"], from_hub=start, to_hub=end,
                  waypoints=points, route_name=name, at_hub=None, at_city=None)
-        if v["trip_started"]:
+        if self.real_only:       # progress and arrival time would be guesses
+            v.update(progress=None, eta=None)
+            if not v["gps_seen"]:
+                v["gps_lat"] = v["gps_lng"] = None
+        elif v["trip_started"]:
             trip_clock(v, time.time())
 
     def past_trips(self):

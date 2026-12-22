@@ -21,13 +21,13 @@ export default function Trips({ empty, list, past, ready, onStart, onEdit, onOpe
       {running.length > 0 && (
         <ul className="tr-list">
           {running.map((v) => {
-            const [from, to] = tripTowns(v), pct = Math.round((v.progress || 0) * 100);
+            const [from, to] = tripTowns(v), pct = v.progress == null ? null : Math.round(v.progress * 100);
             return (
               <li key={v.trip_id}>
                 <Truck v={v} />
                 <div className="tr-main"><b>{from} to {to}</b><span>{v.name} <span className="plate">{v.vehicle_id}</span></span></div>
                 <div className="tr-who"><b>{v.driver}</b><span>{v.product}</span></div>
-                <div className="tr-go"><span>{v.eta === 'Arrived' ? 'Arrived' : `${v.eta} left`}</span><div className="tc-prog" role="img" aria-label={`${pct}% of route`}><i style={{ width: `${pct}%` }} /></div></div>
+                <div className="tr-go">{pct == null ? <span>{v.gps_seen ? 'Live on the map' : 'No GPS sensor'}</span> : <><span>{v.eta === 'Arrived' ? 'Arrived' : `${v.eta} left`}</span><div className="tc-prog" role="img" aria-label={`${pct}% of route`}><i style={{ width: `${pct}%` }} /></div></>}</div>
                 <div className="tr-acts"><button type="button" className="pill" onClick={() => onEdit(v)} aria-label={`Edit trip for ${v.name}`}>Edit</button>
                   <HoldButton tone="danger" label={`Hold to end trip for ${v.name}`} holding="Keep holding…" done="Ended" onConfirm={() => end(v)}>Hold to end trip</HoldButton></div>
               </li>

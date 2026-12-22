@@ -29,10 +29,10 @@ export function usePolled(url, ms) {
   return { data: state.url === url ? state.data : null, error: state.error, refresh };
 }
 
-export const RANK = { crit: 0, warn: 1, ok: 2 };
-export const LEVEL = { ok: 'In range', warn: 'Warning', crit: 'Critical' };
-export const LEVEL_HEX = { ok: '#30D158', warn: '#FF9F0A', crit: '#FF3B30' };
-export const deg = (t) => `${(+t).toFixed(1).replace('-', '−')}°`;
+export const RANK = { crit: 0, warn: 1, ok: 2, none: 3 };
+export const LEVEL = { ok: 'In range', warn: 'Warning', crit: 'Critical', none: 'No sensor' };
+export const LEVEL_HEX = { ok: '#30D158', warn: '#FF9F0A', crit: '#FF3B30', none: '#9A9A94' };
+export const deg = (t) => (t == null ? 'No sensor' : `${(+t).toFixed(1).replace('-', '−')}°`);
 const whole = (t) => `${Math.round(t)}°`.replace('-', '−');
 export const rangeText = (r) => (r.kind === 'frozen' || r.kind === 'blast' ? `Keep below ${whole(r.max)}` : `Keep ${whole(r.min)} to ${whole(r.max)}`);
 export const problem = (r) => `${r.off_by.toFixed(1)}° too ${r.temp > r.max ? 'warm' : 'cold'}${r.door_open ? ', door open' : ''}`;

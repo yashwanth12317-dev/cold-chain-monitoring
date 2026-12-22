@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { levelOf, fmtT } from '../lib/fleet.js';
+import { levelOf, fmtT, sensorState } from '../lib/fleet.js';
 
 // Full-bleed live map. Light vector-style basemap (Geoapify if a key is set, otherwise CARTO Positron),
 // optional satellite. Trucks glide between updates.
@@ -17,7 +17,7 @@ function pinHtml(v, selected) {
   return `<div class="fm-pin ${lv} ${selected ? 'sel' : ''}">
     <span class="fm-dot"></span>
     <span class="fm-plate">${v.vehicle_id}</span>
-    <span class="fm-temp">${fmtT(v.temp_avg)}</span>
+    <span class="fm-temp">${v.temp_avg == null ? sensorState(v)?.chip || '—' : fmtT(v.temp_avg)}</span>
   </div>`;
 }
 
@@ -77,8 +77,9 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, onBackground
         r.halo.setStyle(isSel ? { color: '#FFD21F', opacity: 1, weight: 11 } : { color: '#fff', opacity: selected ? 0.3 : 0.8, weight: 7 });
         if (isSel) { r.halo.bringToFront(); r.line.bringToFront(); }
       }
-      const ll = [v.gps_lat, v.gps_lng];
       let mk = marks.current[id];
+      if (v.gps_lat == null) { mk?.remove(); delete marks.current[id]; return; } // on the road without GPS: nobody knows where it is
+      const ll = [v.gps_lat, v.gps_lng];
       const icon = L.divIcon({ className: 'fm-icon', html: pinHtml(v, isSel), iconSize: [0, 0] });
       if (!mk) {
         mk = L.marker(ll, { icon, riseOnHover: true, keyboard: true, title: `${id} ${v.name}` }).addTo(m);
@@ -91,7 +92,7 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, onBackground
     });
     if (!fitted.current && (ids.length || Object.keys(hubs || {}).length)) {
       fitted.current = true;
-      const b = L.latLngBounds(ids.map((id) => [fleet[id].gps_lat, fleet[id].gps_lng]));
+      const b = L.latLngBounds(ids.filter((id) => fleet[id].gps_lat != null).map((id) => [fleet[id].gps_lat, fleet[id].gps_lng]));
       Object.values(hubs || {}).forEach((h) => b.extend([h.lat, h.lng]));
       const pad = window.innerWidth < 900 ? [150, 24, 60, 24] : padding;
       m.fitBounds(b, { paddingTopLeft: [pad[3], pad[0]], paddingBottomRight: [pad[1], pad[2]], maxZoom: 9 });
@@ -99,7 +100,7 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, onBackground
   }, [fleet, selected, hubs]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    const m = map.current; if (!m || !selected || !fleet?.[selected]) return;
+    const m = map.current; if (!m || !selected || fleet?.[selected]?.gps_lat == null) return;
     const v = fleet[selected];
     m.flyTo([v.gps_lat, v.gps_lng], Math.max(m.getZoom(), 10), { duration: 1.1, easeLinearity: 0.2 });
   }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps

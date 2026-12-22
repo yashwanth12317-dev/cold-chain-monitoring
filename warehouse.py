@@ -3,7 +3,8 @@
 Each hub in KONGU_HUBS is one warehouse with its own temperature-controlled rooms. People can add and
 edit warehouses in the browser; entries.py puts those on top of the ones below.
 
-SAMPLE DATA: there are no warehouse sensors yet. Room readings are a pure function of the
+There are no warehouse sensors yet. Only the owner sees SAMPLE DATA; for everyone else a room has no
+readings and the page says that no sensor is installed. The sample readings are a pure function of the
 clock, so the live value and the history chart always agree, survive a restart and need no
 background thread or database. To go live, replace `reading()` with real sensor rows.
 The trucks listed for a warehouse are the same ones shown on the truck dashboard.
@@ -133,7 +134,7 @@ def trucks_for(wid, fleet):
                                        "progress", "status_label", "route_color",
                                        "temp_front", "temp_mid", "temp_rear", "driver", "driver_phone",
                                        "cargo_load_kg", "cargo_val_inr", "route_name", "from_hub", "to_hub",
-                                       "trip_id", "at_hub", "at_city", "sensor_id")}
+                                       "trip_id", "at_hub", "at_city", "sensor_id", "data_source", "sensor_last_seen")}
         if v["to_hub"] == wid:
             incoming.append(entry)
         elif v["from_hub"] == wid:
@@ -143,18 +144,21 @@ def trucks_for(wid, fleet):
     return {"incoming": incoming, "outgoing": outgoing, "parked": parked}
 
 
-def warehouse_state(wid, hub, room_defs, fleet, t):
+def warehouse_state(wid, hub, room_defs, fleet, t, sample):
     rooms = []
     for r in room_defs:
         kind = ROOM_KINDS[r["kind"]]
-        now = reading(wid, r, t)
-        level, off = room_level(r["kind"], now["temp"])
+        if sample:
+            now = reading(wid, r, t)
+            level, off = room_level(r["kind"], now["temp"])
+        else:
+            now, level, off = {"temp": None, "humidity": None, "door_open": None}, "none", None
         rooms.append({**{k: r[k] for k in ("id", "kind", "name", "stock", "pallets_used", "pallets_capacity")},
                       "min": kind["min"], "max": kind["max"], "level": level, "off_by": off, **now})
     levels = [r["level"] for r in rooms]
     return {
         "id": wid, "name": hub["name"], "city": hub["city"], "lat": hub["lat"], "lng": hub["lng"], "rooms": rooms,
-        "level": "crit" if "crit" in levels else "warn" if "warn" in levels else "ok",
+        "level": "crit" if "crit" in levels else "warn" if "warn" in levels else "ok" if "ok" in levels else "none",
         "pallets_used": sum(r["pallets_used"] for r in rooms),
         "pallets_capacity": sum(r["pallets_capacity"] for r in rooms),
         "trucks": trucks_for(wid, fleet),
@@ -169,14 +173,16 @@ def create_blueprint(my_space, get_fleet):
     def state():
         space, t = my_space(), time.time()
         fleet, hubs = get_fleet(space), space.hubs
-        return jsonify({"server_time": t, "sample_data": True,
-                        "warehouses": [warehouse_state(wid, hubs[wid], rooms, fleet, t)
+        sample = not space.real_only
+        return jsonify({"server_time": t, "sample_data": sample,
+                        "warehouses": [warehouse_state(wid, hubs[wid], rooms, fleet, t, sample)
                                        for wid, rooms in list(space.rooms.items()) if wid in hubs]})
 
     @bp.route("/api/warehouse/history")
     def history():
         wid = request.args.get("warehouse", "")
-        room = next((r for r in my_space().rooms.get(wid, []) if r["id"] == request.args.get("room")), None)
+        space = my_space()
+        room = next((r for r in space.rooms.get(wid, []) if r["id"] == request.args.get("room")), None)
         if room is None:
             return jsonify({"status": "error", "message": "Unknown warehouse or room"}), 404
         hours = request.args.get("hours", 6, type=int)
@@ -184,7 +190,7 @@ def create_blueprint(my_space, get_fleet):
             hours = 6
         now, step = time.time(), hours * 3600 / HISTORY_POINTS
         times = [now - step * i for i in range(HISTORY_POINTS, -1, -1)]
-        return jsonify({"status": "ok", "sample_data": True, "warehouse": wid, "room": room["id"], "hours": hours,
-                        "points": [{"t": round(t), "temp": reading(wid, room, t)["temp"]} for t in times]})
+        return jsonify({"status": "ok", "sample_data": not space.real_only, "warehouse": wid, "room": room["id"], "hours": hours,
+                        "points": [{"t": round(t), "temp": reading(wid, room, t)["temp"]} for t in ([] if space.real_only else times)]})
 
     return bp

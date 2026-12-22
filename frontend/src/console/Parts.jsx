@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { levelOf, tripTowns, LEVEL_TEXT, fmtT, truckImg } from '../lib/fleet.js';
+import { levelOf, oneProbe, sensorState, tripTowns, LEVEL_TEXT, fmtT, truckImg } from '../lib/fleet.js';
 import { HoldButton, GlideTabs, Magnetic, Skel } from './motion.jsx';
 
 export function TruckImage({ v, className = '' }) {
@@ -11,28 +11,30 @@ export function TruckImage({ v, className = '' }) {
 
 export function Status({ v }) {
   const lv = levelOf(v);
-  return <span className={`st ${lv}`}><i />{LEVEL_TEXT[lv]}</span>;
+  return <span className={`st ${lv}`}><i />{LEVEL_TEXT[lv] || sensorState(v)?.chip}</span>;
 }
 
 // The yellow totals panel at the top of Fleet, Warehouses and Alerts.
-export function Summary({ kicker, what = 'Trucks', fine = 'Nominal', total, ok, warn, crit }) {
+export function Summary({ kicker, what = 'Trucks', fine = 'Nominal', total, ok, warn, crit, none = 0 }) {
   return (
     <div className="panel status">
       <span className="kicker">{kicker}</span>
-      <div className="nums">
+      <div className={`nums ${none ? 'five' : ''}`}>
         <div><b>{total ?? '–'}</b><span>{what}</span></div>
         <div className="ok"><b>{ok ?? '–'}</b><span>{fine}</span></div>
         <div className="warn"><b>{warn ?? '–'}</b><span>Warning</span></div>
         <div className="crit"><b>{crit ?? '–'}</b><span>Critical</span></div>
+        {none > 0 && <div><b>{none}</b><span>No data</span></div>}
       </div>
-      {total != null && <div className="mix" aria-hidden="true"><i className="ok" style={{ flex: ok }} /><i className="warn" style={{ flex: warn }} /><i className="crit" style={{ flex: crit }} /></div>}
+      {total != null && <div className="mix" aria-hidden="true"><i className="ok" style={{ flex: ok }} /><i className="warn" style={{ flex: warn }} /><i className="crit" style={{ flex: crit }} />{none > 0 && <i className="none" style={{ flex: none }} />}</div>}
     </div>
   );
 }
 
-// Three-zone bar: rear → middle → front, scaled −26…−10 °C, with the −18 limit marked.
+// Three-zone bar: rear → middle → front, scaled −26…−10 °C, with the −18 limit marked. Zones without a sensor are left out.
 export function Zones({ v, labels = false }) {
-  const zs = [['Rear', v.temp_rear], ['Mid', v.temp_mid], ['Front', v.temp_front]];
+  const zs = [['Rear', v.temp_rear], ['Mid', v.temp_mid], ['Front', v.temp_front]].filter(([, t]) => t != null);
+  if (!zs.length || oneProbe(v)) return null;
   const pct = (t) => Math.max(0, Math.min(100, ((+t + 26) / 16) * 100));
   return (
     <div className={`zones ${labels ? 'lab' : ''}`}>
@@ -57,16 +59,18 @@ export function TruckCard({ v, selected, onClick, big = false }) {
       <div className="tc-top"><span className="plate">{v.vehicle_id}</span><Status v={v} /></div>
       <TruckImage v={v} />
       <div className="tc-name">{v.name}</div>
-      <div className="tc-row">
-        <div className="tc-temp"><b>{fmtT(v.temp_avg)}</b><span>C avg</span></div>
-        <div className="tc-specs">
-          <span><em>Door</em>{v.door_status}</span>
-          <span><em>Speed</em>{Math.round(v.speed_kmh)} km/h</span>
-          {v.trip_id ? <span><em>ETA</em>{v.eta}</span> : <span><em>Trip</em>None</span>}
+      {v.data_source === 'none' ? <div className="tc-none"><b>{sensorState(v).title}</b><span>{sensorState(v).text}</span></div> : (
+        <div className="tc-row">
+          <div className="tc-temp"><b>{fmtT(v.temp_avg)}</b><span>{oneProbe(v) ? 'C' : 'C avg'}</span></div>
+          <div className="tc-specs">
+            {v.door_status != null && <span><em>Door</em>{v.door_status}</span>}
+            {v.speed_kmh != null && <span><em>Speed</em>{Math.round(v.speed_kmh)} km/h</span>}
+            {!v.trip_id ? <span><em>Trip</em>None</span> : v.eta != null && <span><em>ETA</em>{v.eta}</span>}
+          </div>
         </div>
-      </div>
+      )}
       <Zones v={v} />
-      <div className="tc-prog" aria-label={`${Math.round((v.progress || 0) * 100)}% of route`}><i style={{ width: `${(v.progress || 0) * 100}%` }} /></div>
+      {v.progress != null && <div className="tc-prog" aria-label={`${Math.round(v.progress * 100)}% of route`}><i style={{ width: `${v.progress * 100}%` }} /></div>}
       {big && <div className="tc-foot">{v.trip_id && <span>{v.product}</span>}<span>{v.trip_id ? tripTowns(v).join(' to ') : v.route_name}</span></div>}
     </button>
   );
@@ -83,8 +87,9 @@ export function AlertCard({ a, onAck, onOpen, more = 0 }) {
       {more > 0 && <div className="more">+{more} earlier alert{more > 1 ? 's' : ''} on this truck</div>}
       <dl>
         <div><dt>Vehicle</dt><dd className="mono">{a.vehicle_id}</dd></div>
-        <div><dt>Rear / Mid / Front</dt><dd className="mono">{fmtT(a.temp_rear)} · {fmtT(a.temp_mid)} · {fmtT(a.temp_front)}</dd></div>
-        <div><dt>Door</dt><dd>{a.door_status}</dd></div>
+        {oneProbe(a) ? <div><dt>Temperature</dt><dd className="mono">{fmtT(a.temp_mid)}</dd></div>
+          : <div><dt>Rear / Mid / Front</dt><dd className="mono">{fmtT(a.temp_rear)} · {fmtT(a.temp_mid)} · {fmtT(a.temp_front)}</dd></div>}
+        {a.door_status != null && <div><dt>Door</dt><dd>{a.door_status}</dd></div>}
       </dl>
       <input className="ack-note" type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you do? (optional)" aria-label={`What did you do about ${a.vehicle_id}?`} />
       <div className="acts">
@@ -102,7 +107,7 @@ export function HistoryChart({ vid }) {
   useEffect(() => {
     let alive = true;
     const load = () => fetch(`/api/telemetry/history?vehicle_id=${encodeURIComponent(vid)}&minutes=${mins}`, { credentials: 'same-origin' })
-      .then((r) => r.json()).then((j) => { if (alive) setPts(j.points || []); }).catch(() => alive && setPts([]));
+      .then((r) => r.json()).then((j) => { if (alive) setPts((j.points || []).filter((p) => p.temp_front != null || p.temp_mid != null || p.temp_rear != null)); }).catch(() => alive && setPts([]));
     load(); const t = setInterval(load, 10000);
     return () => { alive = false; clearInterval(t); };
   }, [vid, mins]);
@@ -112,8 +117,8 @@ export function HistoryChart({ vid }) {
     const all = pts.flatMap((p) => [p.temp_front, p.temp_mid, p.temp_rear]).filter((x) => x != null);
     const lo = Math.min(-24, ...all) - 0.5, hi = Math.max(-14, ...all) + 0.5;
     const x = (i) => P + (i / (pts.length - 1)) * (W - 2 * P), y = (t) => P + ((hi - t) / (hi - lo)) * (H - 2 * P);
-    const line = (k) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`).join(' ');
-    return { front: line('temp_front'), mid: line('temp_mid'), rear: line('temp_rear'), lim: y(-18), lo, hi, first: pts[0].t, last: pts[pts.length - 1].t };
+    const line = (k) => pts.map((p, i) => (p[k] == null ? '' : `${i && pts[i - 1][k] != null ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`)).join(' ');
+    return { one: pts.every(oneProbe), front: line('temp_front'), mid: line('temp_mid'), rear: line('temp_rear'), lim: y(-18), lo, hi, first: pts[0].t, last: pts[pts.length - 1].t };
   }, [pts]);
   return (
     <div className="hist">
@@ -128,7 +133,7 @@ export function HistoryChart({ vid }) {
           <path d={geo.rear} className="l rear" /><path d={geo.mid} className="l mid" /><path d={geo.front} className="l front" />
         </svg>
       ) : pts ? <div className="hist-empty">Not enough data yet</div> : <Skel className="hist-skel" />}
-      <div className="hist-leg"><span><i className="rear" />Rear</span><span><i className="mid" />Middle</span><span><i className="front" />Front</span>{geo && <span className="mono t">{geo.first} → {geo.last}</span>}</div>
+      <div className="hist-leg">{geo?.one ? <span><i className="mid" />Temperature</span> : <><span><i className="rear" />Rear</span><span><i className="mid" />Middle</span><span><i className="front" />Front</span></>}{geo && <span className="mono t">{geo.first} → {geo.last}</span>}</div>
     </div>
   );
 }

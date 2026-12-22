@@ -8,7 +8,7 @@ let n = 0;
 const blank = (kind) => ({ key: `new-${n++}`, kind, name: PLAIN[kind], stock: kind === 'dock' ? 'Goods in and out' : '', pallets_used: 0, pallets_capacity: kind === 'dock' ? 16 : 60 });
 
 // Add a warehouse, or edit `site`, including its rooms and how full they are.
-export default function WarehouseForm({ site, all, onClose, onSaved }) {
+export default function WarehouseForm({ site, all, sample, onClose, onSaved }) {
   const f = useForm({
     city: site?.city || '', name: site?.name || '', lat: '', lng: '',
     rooms: site ? site.rooms.map((r) => ({ key: r.id, id: r.id, kind: r.kind, name: r.name, stock: r.stock, pallets_used: r.pallets_used, pallets_capacity: r.pallets_capacity })) : [blank('frozen'), blank('chiller'), blank('dock')],
@@ -55,7 +55,7 @@ export default function WarehouseForm({ site, all, onClose, onSaved }) {
         })}
       </div>
       {rooms.length < 8 && <button type="button" className="pill wide" onClick={() => f.set('rooms', (l) => [...l, blank('frozen')])}>Add a room</button>}
-      <p className="fg-note"><b>Sample data.</b> Temperature, humidity and door readings for rooms are made up until sensors are connected. Pallet numbers are what you enter here.</p>
+      <p className="fg-note">{sample ? <><b>Sample data.</b> Temperature, humidity and door readings for rooms are made up until sensors are connected.</> : <><b>No sensors yet.</b> Rooms show no temperature, humidity or door until a sensor is installed.</>} Pallet numbers are what you enter here.</p>
     </Sheet>
   );
 }

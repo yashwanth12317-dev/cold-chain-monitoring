@@ -24,12 +24,22 @@ export function useFleet(ms = 3000) {
   return { data, error, setData, refresh };
 }
 
-export const levelOf = (v) => (v?.alert_level === 'Critical' ? 'crit' : v?.alert_level === 'Warning' ? 'warn' : 'ok');
+export const levelOf = (v) => (v?.alert_level === 'Critical' ? 'crit' : v?.alert_level === 'Warning' ? 'warn' : v?.alert_level === 'No Data' ? 'none' : 'ok');
 export const LEVEL_TEXT = { ok: 'Nominal', warn: 'Warning', crit: 'Critical' };
+// Only the owner's demo fleet has made-up readings. For everyone else a value stays null until a real sensor sends it.
+export const ago = (s) => (s < 10 ? 'just now' : s < 90 ? `${s} seconds ago` : s < 5400 ? `${Math.round(s / 60)} minutes ago` : `${Math.round(s / 3600)} hours ago`);
+export function sensorState(v) {
+  if (v.data_source === 'simulated') return null;
+  if (!v.sensor_id) return { chip: 'No sensor', title: 'Sensor not installed', text: 'This truck has no sensor yet, so there are no readings to show.', action: 'Choose a sensor' };
+  if (v.data_source === 'none') return { chip: 'Waiting', title: 'Waiting for the sensor', text: `No reading from ${v.sensor_id} yet. Switch the sensor on and check that it has signal.`, action: 'Change sensor' };
+  if (v.data_source === 'offline') return { chip: 'Offline', title: 'Sensor is offline', text: `The last reading came ${ago(Math.max(0, Math.round(Date.now() / 1000 - v.sensor_last_seen)))}. Any values below are from then.` };
+  return v.temp_avg == null ? { chip: 'No temperature', title: 'No temperature sensor', text: `${v.sensor_id} is sending, but it sends no temperature.` } : null;
+}
+export const oneProbe = (v) => v.temp_front == null && v.temp_rear == null && v.temp_mid != null;
 // First and last town of a trip, from its route text ("Salem -> Attur -> Kallakurichi (SH-79)").
 export const tripTowns = (v) => { const p = (v.route_name || '').replace(/\(.*\)/, '').split('->').map((s) => s.trim()); return [p[0], p[p.length - 1]]; };
-export const etaText = (v) => (!v.trip_id ? v.route_name : v.eta === 'Arrived' ? 'Arrived' : `ETA ${v.eta}`);
-export const fmtT = (t) => (Number.isFinite(+t) ? `${(+t).toFixed(1)}°` : '—');
+export const etaText = (v) => (!v.trip_id ? v.route_name : v.eta == null ? v.status_label : v.eta === 'Arrived' ? 'Arrived' : `ETA ${v.eta}`);
+export const fmtT = (t) => (t != null && Number.isFinite(+t) ? `${(+t).toFixed(1)}°` : '—');
 // The truck pictures differ only in stripe colour, so any truck uses the picture with its own colour.
 export const TRUCK_COLOURS = [
   { hex: '#3b82f6', name: 'Blue', pic: 'TN-38-CC-181' }, { hex: '#10b981', name: 'Green', pic: 'TN-43-CC-309' },
