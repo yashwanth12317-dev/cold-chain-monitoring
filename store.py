@@ -56,6 +56,10 @@ class Store:
                 return [(kind, rid, data) for kind, rows in json.load(f).items() for rid, data in rows.items()]
         return []
 
+    def new_readings(self, after, max_age_sec):
+        """Readings that devices wrote straight to Supabase, oldest first (see supabase_sensor_readings.sql)."""
+        return self._rpc("sensor_readings_new", p_after=after, p_max_age_sec=max_age_sec)
+
     def load(self, on_ready):
         """Read every record, then call on_ready(). Keeps retrying in the background if that fails."""
         def attempt():

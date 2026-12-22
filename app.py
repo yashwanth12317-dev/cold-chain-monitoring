@@ -935,20 +935,12 @@ Provide a 4-point executive advisory for the fleet owner:
         "generated_at": datetime.now().strftime("%H:%M:%S")
     })
 
-@app.route('/api/telemetry', methods=['POST'])
-def ingest_telemetry():
-    payload = request.get_json(force=True, silent=True)
-    if not payload:
-        return jsonify({"status": "error", "message": "Invalid JSON"}), 400
+def apply_reading(sensor, payload, seen_at):
+    """Show one real reading on the truck this sensor was chosen for, and save it.
 
-    if not isinstance(payload, dict):
-        return jsonify({"status": "error", "message": "Send one JSON object"}), 400
-
-    # A sensor names itself. Which truck it is in is chosen on the website, not in the sensor.
-    # Sensors set up before that send a truck's number plate as vehicle_id; that is their ID.
-    sensor = entries.clean_sensor(payload.get("sensor_id") or payload.get("vehicle_id", "TN-33-CC-204"))
-    if not sensor:
-        return jsonify({"status": "error", "message": "sensor_id must be 2 to 40 letters, numbers, dots or dashes"}), 400
+    Returns (sensor, truck's vehicle_id), with None when the sensor is in no truck yet.
+    A sensor names itself. Which truck it is in is chosen on the website, not in the sensor.
+    """
     alias_map = {"TN-38-CC-101": "TN-38-CC-181", "TN-28-CC-415": "TN-41-CC-276"}
 
     def num(key):
@@ -971,9 +963,7 @@ def ingest_telemetry():
                      if (tf, tm, tr) != (None, None, None) else None)
         v = ENTRIES.truck_with_sensor(sensor)
         if not v:
-            return jsonify({"status": "waiting", "sensor_id": sensor,
-                            "message": "Reading received. Choose this sensor for a truck on the website to use it."}), 202
-        vid = v["vehicle_id"]
+            return sensor, None
         # Only overwrite what the device actually sent; keep the rest as-is
         if tf is not None: v["temp_front"] = round(tf, 1)
         if tm is not None: v["temp_mid"] = round(tm, 1)
@@ -983,7 +973,7 @@ def ingest_telemetry():
         if num("gps_lat") is not None and num("gps_lng") is not None:
             v["gps_lat"] = round(num("gps_lat"), 5)
             v["gps_lng"] = round(num("gps_lng"), 5)
-            v["gps_seen"] = time.time()
+            v["gps_seen"] = seen_at
         if num("speed_kmh") is not None: v["speed_kmh"] = round(num("speed_kmh"), 1)
         if payload.get("door_status") is not None:
             v["door_status"] = str(payload["door_status"]).capitalize()
@@ -992,13 +982,54 @@ def ingest_telemetry():
         v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
         v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
         classify_alert(v)
-        v["sensor_last_seen"] = time.time()
+        v["sensor_last_seen"] = seen_at
         v["data_source"] = "sensor"
         snapshot = dict(v)
 
     # Store every real sensor reading in Supabase right away (no throttle)
     db.sync_vehicle_and_telemetry(snapshot, force=True)
+    return sensor, snapshot["vehicle_id"]
 
+# Devices can also write straight to Supabase (supabase_sensor_readings.sql); fetch what is new there.
+READINGS_POLL_SEC = 3
+READINGS_RETRY_SEC = 30
+
+def pull_readings(after):
+    """Apply the readings that devices wrote to Supabase after row `after`; returns the last row seen."""
+    for r in store.new_readings(after, SENSOR_TIMEOUT_SEC):
+        after = r["id"]
+        apply_reading(entries.clean_sensor(r["sensor_id"]), r, time.time() - float(r["age_sec"]))
+    return after
+
+def readings_engine():
+    after = 0
+    while True:
+        try:
+            after = pull_readings(after)
+            time.sleep(READINGS_POLL_SEC)
+        except StoreError:
+            time.sleep(READINGS_RETRY_SEC)
+
+if store.mode == "supabase":
+    threading.Thread(target=readings_engine, daemon=True).start()
+
+@app.route('/api/telemetry', methods=['POST'])
+def ingest_telemetry():
+    payload = request.get_json(force=True, silent=True)
+    if not payload:
+        return jsonify({"status": "error", "message": "Invalid JSON"}), 400
+
+    if not isinstance(payload, dict):
+        return jsonify({"status": "error", "message": "Send one JSON object"}), 400
+
+    # Sensors set up before sensor_id existed send a truck's number plate as vehicle_id; that is their ID.
+    sensor = entries.clean_sensor(payload.get("sensor_id") or payload.get("vehicle_id", "TN-33-CC-204"))
+    if not sensor:
+        return jsonify({"status": "error", "message": "sensor_id must be 2 to 40 letters, numbers, dots or dashes"}), 400
+    sensor, vid = apply_reading(sensor, payload, time.time())
+    if not vid:
+        return jsonify({"status": "waiting", "sensor_id": sensor,
+                        "message": "Reading received. Choose this sensor for a truck on the website to use it."}), 202
     return jsonify({"status": "success", "vehicle_id": vid, "sensor_id": sensor,
                     "sensor_timeout_sec": SENSOR_TIMEOUT_SEC}), 201
 
