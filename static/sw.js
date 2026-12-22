@@ -1,5 +1,5 @@
 // FrostGuard Cold Chain Service Worker (Command Centre)
-const CACHE_NAME = 'frostguard-command-v5';
+const CACHE_NAME = 'frostguard-command-v6';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/static/manifest.json',
@@ -42,6 +42,9 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
+
+  // The dashboard shows its own "connection lost" message, so it must never get old readings from the cache
+  if (req.headers.get('X-Live')) return;
 
   // API calls: Network-first, fallback to cache
   if (url.pathname.startsWith('/api/')) {

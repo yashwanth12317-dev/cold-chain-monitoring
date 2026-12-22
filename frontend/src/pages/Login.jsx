@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import SatMap from '../story/SatMap.jsx';
 import Film from '../story/Film.jsx';
 import '../story/story.css';
+import { Icon } from '../ops/ui.jsx';
 
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const seg = (p, a, b) => clamp((p - a) / (b - a));
@@ -97,7 +98,7 @@ export default function Login() {
           </>
         )}
         <header className="login-top story-top" ref={ref('top')}>
-          <a href="/login" className="brand"><span className="brand-mark" aria-hidden="true">❄</span><span>Frost<b>Guard</b></span></a>
+          <a href="/login" className="brand"><span className="brand-mark" aria-hidden="true"><Icon name="brand" size={20} /></span><span>Frost<b>Guard</b></span></a>
           <div className="story-actions">{!reduced && <button type="button" className="skip" onClick={skip}>Skip intro</button>}</div>
         </header>
         <div className="layer login-layer" ref={ref('login')} style={reduced ? { opacity: 1 } : { opacity: 0, visibility: 'hidden' }}>
@@ -114,7 +115,6 @@ function LoginBody({ final }) {
   const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [leaving, setLeaving] = useState(false);
   const [mode, setMode] = useState(() => (location.pathname === '/signup' ? 'signup' : 'login')); // login | signup | asked
   const go = (m) => { setMode(m); setError(''); setPw(''); history.replaceState(null, '', m === 'signup' ? '/signup' : '/login'); };
 
@@ -124,17 +124,14 @@ function LoginBody({ final }) {
     if (!id.trim() || !pw) { setError('Enter your login ID and password.'); return; }
     setBusy(true);
     try {
-      const res = await fetch('/login', {
+      const res = await fetch('/login' + location.search, { // keeps ?next=, the page that asked for sign-in
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
         body: JSON.stringify({ username: id.trim(), password: pw }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {
-        const go = () => window.location.assign(data.next || '/');
-        if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { go(); return; }
-        try { sessionStorage.setItem('fg-arrive', '1'); } catch (err) { /* private mode */ }
-        setLeaving(true); setTimeout(go, 700); return;
+        window.location.assign(data.next || '/'); return;
       }
       setError(data.message || 'Sign-in failed. Try again.');
     } catch (err) {
@@ -146,7 +143,6 @@ function LoginBody({ final }) {
 
   return (
     <div className="login-page login-inner">
-      {leaving && <div className="warp-out" aria-hidden="true"><span>❄</span></div>}
       <main className="login-grid">
         <section className="login-visual" aria-label="Truck preview">
           <img className="login-hero" src="/static/app/intro/hero.webp" alt="FrostGuard refrigerated truck on a night highway" decoding="async" loading={final ? 'eager' : 'lazy'} />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Field, send } from './Sheet.jsx';
-import { fmtT } from '../lib/fleet.js';
+import { deg } from '../ops/facts.js';
 
 const TYPE = '__type';
 const ago = (s) => (s < 10 ? 'just now' : s < 90 ? `${s} seconds ago` : s < 5400 ? `${Math.round(s / 60)} minutes ago` : `${Math.round(s / 3600)} hours ago`);
@@ -18,10 +18,10 @@ export default function SensorField({ form, vid }) {
   const known = list.find((s) => s.id === id);
   const shown = list.filter((s) => s.seconds_ago != null && s.id !== first);
   const elsewhere = (s) => s?.vehicle_id && s.vehicle_id !== vid;
-  const hint = !id ? (typing ? 'The ID set inside the sensor.' : 'Temperatures are simulated until you choose a sensor.')
+  const hint = !id ? (typing ? 'The ID set inside the sensor.' : 'This truck shows sample data until you choose a sensor.')
     : elsewhere(known) ? `This sensor is in ${known.truck_name} now. Saving moves it to this truck.`
-      : known?.seconds_ago != null ? `Last reading ${known.temp == null ? '' : `${fmtT(known.temp)}C, `}${ago(known.seconds_ago)}.`
-        : 'No reading from this sensor yet. Temperatures are simulated until it sends one.';
+      : known?.seconds_ago != null ? `Last reading ${known.temp == null ? '' : `${deg(known.temp)}, `}${ago(known.seconds_ago)}.`
+        : 'No reading from this sensor yet. The truck shows sample data until it sends one.';
   const bound = form.bind('sensor_id');
   return (
     <>
