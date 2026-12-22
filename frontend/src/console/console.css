@@ -1,7 +1,7 @@
 /* FrostGuard console: ride-hailing style. Map first, bold yellow on black, white cards, big tap targets. */
 .console { position: fixed; inset: 0; background: var(--bg); color: var(--ink); font-family: Inter, system-ui, sans-serif; overflow: hidden; }
-.console.v-fleet, .console.v-alerts { overflow-y: auto; position: absolute; min-height: 100vh; }
-.mono, .plate, .clock { font-family: var(--monof); font-feature-settings: "zero" 1, "tnum" 1; }
+.console.v-fleet, .console.v-trips, .console.v-alerts { overflow-y: auto; position: absolute; min-height: 100vh; }
+.mono, .plate { font-family: var(--monof); font-feature-settings: "zero" 1, "tnum" 1; }
 button { font: inherit; color: inherit; }
 
 /* ---------------------------------------------------------------- top bar (black pill) */
@@ -23,7 +23,6 @@ button { font: inherit; color: inherit; }
 .live i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 0 0 rgba(48,209,88,.6); animation: ping 2s infinite; }
 .live.off { color: var(--brand); background: rgba(255,210,31,.14); } .live.off i { background: var(--brand); }
 @keyframes ping { 70% { box-shadow: 0 0 0 7px rgba(48,209,88,0); } 100% { box-shadow: 0 0 0 0 rgba(48,209,88,0); } }
-.clock { font-size: 13px; color: rgba(255,255,255,.6); }
 .profile { position: relative; }
 .avatar { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--brand); color: var(--ink); font: 800 16px var(--display); cursor: pointer; }
 .menu { position: absolute; right: 0; top: 50px; width: 240px; background: #fff; color: var(--ink); border-radius: 18px; box-shadow: 0 24px 60px -20px rgba(0,0,0,.45); padding: 6px; z-index: 40; }
@@ -172,7 +171,7 @@ button { font: inherit; color: inherit; }
 .page-head h1::after { content: ''; display: block; width: 88px; height: 10px; margin-top: 18px; border-radius: 5px; background: var(--brand); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 18px; }
 .tcard.big { width: auto; padding: 18px 20px; } .tcard.big .tc-name { font-size: 19px; } .tcard.big .truck-img { margin: 0 0 -6px; }
-.agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.agrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 14px; }
 .sub { font-size: 26px; margin: 48px 0 14px; font-weight: 800; }
 .table-wrap { overflow-x: auto; background: #fff; border-radius: 22px; box-shadow: var(--shadow); }
 .log { width: 100%; border-collapse: collapse; font-size: 13.5px; } .log th { text-align: left; font: 600 10px var(--monof); letter-spacing: .12em; text-transform: uppercase; color: var(--ink); background: var(--brand); padding: 14px 18px; }
@@ -182,7 +181,6 @@ button { font: inherit; color: inherit; }
 @media (max-width: 900px) {
   .bar { grid-template-columns: auto 1fr; top: 8px; left: 8px; right: 8px; height: auto; padding: 8px 8px 8px 10px; row-gap: 8px; border-radius: 18px; }
   .bar nav { grid-column: 1 / -1; grid-row: 2; } .bar .seg { flex: 1; display: flex; } .bar .seg .mag { flex: 1; } .bar .seg button { flex: 1; width: 100%; justify-content: center; padding: 0 10px; }
-  .clock { display: none; }
   .leaflet-control-zoom { display: none; }
   .layer-tog { top: 132px; right: 10px !important; }
 
@@ -303,10 +301,9 @@ button { font: inherit; color: inherit; }
   .sx.open { width: 100%; }
 }
 
-/* link to the warehouse division */
+/* link back from the People page */
 .to-wh { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px; background: rgba(255,255,255,.12); color: #fff; font-weight: 700; font-size: 14px; text-decoration: none; }
 .to-wh:hover { background: rgba(255,255,255,.2); }
-@media (max-width: 1100px) { .to-wh { padding: 0 11px; } .to-wh span { display: none; } }
 
 /* entry points on the console */
 .head-acts { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 1; min-width: 0; }
@@ -314,3 +311,6 @@ button { font: inherit; color: inherit; }
 .ack-note { width: 100%; min-height: 44px; margin: 0 0 12px; padding: 0 12px; border: 1.5px solid transparent; border-radius: 12px; background: #F2F1EB; color: var(--ink); font: 500 14px Inter, sans-serif; }
 .ack-note:focus { outline: 0; background: #fff; border-color: var(--ink); box-shadow: 0 0 0 4px rgba(255,210,31,.55); } .ack-note::placeholder { color: #6E6D67; }
 @media (max-width: 900px) { .head-acts { justify-content: flex-start; } .head-acts .sx { flex: 0 1 auto; } }
+/* five tabs on narrow phones */
+@media (max-width: 400px) { .bar .seg { gap: 0; padding: 3px; } .bar .seg button { padding: 0 6px; font-size: 13px; } .bar .badge { min-width: 17px; height: 17px; padding: 0 4px; font-size: 10px; line-height: 17px; } }
+@media (max-width: 345px) { .bar .seg button { padding: 0 4px; font-size: 12px; } .bar .seg .glide-t { gap: 3px; } }

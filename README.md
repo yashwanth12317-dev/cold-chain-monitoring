@@ -72,7 +72,8 @@ The Waveshare ESP32-S3 SIM7670G device ([arduino/frostguard_supabase](arduino/fr
 
 ## 5. Warehouse section
 
-* Opens at `/warehouse` (one page per warehouse, for example `/warehouse/salem`) in its own browser tab. Same login as the trucks.
+* The **Warehouses** tab of the dashboard, next to Live, Fleet, Trips and Alerts. Every warehouse also has its own address, for example `/warehouse/salem`.
+* Click a truck there to open its details, the same panel as in Fleet.
 * Add and edit warehouses, rooms, trucks and trips from the page itself. Only the owner can remove them.
 * Room temperature, humidity and door readings are **sample data** made in `warehouse.py`; there are no warehouse sensors yet. The arriving and departing trucks come from the same live fleet as the truck dashboard.
 

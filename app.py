@@ -628,7 +628,7 @@ app.register_blueprint(warehouse.create_blueprint(KONGU_HUBS, _fleet_snapshot))
 @app.route('/warehouse')
 @app.route('/warehouse/<wid>')
 def warehouse_page(wid=None):
-    """FrostGuard Warehouse (React build): its own page, opened in its own browser tab."""
+    """FrostGuard Warehouse (React build): the Warehouses tab of the dashboard, open at one warehouse."""
     if not _spa_ready():
         return redirect(url_for("index"))
     if wid is not None and wid not in warehouse.WAREHOUSE_ROOMS:

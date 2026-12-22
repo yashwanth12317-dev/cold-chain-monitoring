@@ -34,7 +34,8 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, onBackground
     let zt; m.on('zoomstart movestart', () => { clearTimeout(zt); el.current?.classList.add('fm-zooming'); });
     m.on('zoomend moveend', () => { clearTimeout(zt); zt = setTimeout(() => el.current?.classList.remove('fm-zooming'), 80); });
     map.current = m;
-    return () => { m.remove(); map.current = null; marks.current = {}; routes.current = {}; fitted.current = false; };
+    // Leaving the map in the middle of a zoom: tell Leaflet to skip the end of that animation.
+    return () => { m.stop(); m._animatingZoom = false; m.remove(); map.current = null; marks.current = {}; routes.current = {}; fitted.current = false; };
   }, []);
 
   useEffect(() => {
