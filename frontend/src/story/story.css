@@ -1,121 +1,38 @@
-.story { position: relative; height: 700vh; background: #eaf0f5; }
-.story-flat { height: 100vh; }
-.story-stage { position: sticky; top: 0; height: 100vh; height: 100dvh; overflow: hidden; background: linear-gradient(180deg, #f4f8fb 0%, #dbe6ef 100%); }
+/* The login page: the intro film fills the screen, then the sign-in card fades in over its last picture. */
+.story { position: relative; height: 100vh; height: 100dvh; overflow: hidden; background: #05070b; }
+.story-stage { position: absolute; inset: 0; overflow: hidden; background: #05070b; }
 .layer { position: absolute; inset: 0; }
-.map-layer { inset: -30%; opacity: 0; will-change: transform, opacity; }
-.phone-layer { display: grid; place-items: center; perspective: 1500px; pointer-events: none; }
-.phone-wrap { position: absolute; left: 50%; top: 50%; width: 300px; height: 610px; transform-style: preserve-3d; will-change: transform, opacity; }
-.phone { position: absolute; inset: 0; border-radius: 48px; background: linear-gradient(145deg, #1b2733, #0a1219); padding: 12px; box-shadow: 0 60px 90px -30px rgba(11,26,46,.55), inset 0 0 0 2px #3a4a5a, inset 0 0 0 5px #0a1219; transform-style: preserve-3d; }
-.phone-btn { position: absolute; width: 4px; background: #2a3947; border-radius: 3px; } .b1 { left: -4px; top: 110px; height: 40px; } .b2 { left: -4px; top: 165px; height: 62px; } .b3 { right: -4px; top: 150px; height: 84px; }
-.phone-screen { position: relative; width: 100%; height: 100%; border-radius: 37px; overflow: hidden; background: #f6f9fc; }
-.phone-notch { position: absolute; top: 9px; left: 50%; width: 92px; height: 26px; margin-left: -46px; background: #05090d; border-radius: 16px; }
-.phone-app, .phone-map { position: absolute; inset: 0; }
-.phone-app { padding: 14px 18px; display: flex; flex-direction: column; gap: 12px; color: #0B1A2E; font-family: Inter, system-ui, sans-serif; }
-.pa-status { display: flex; justify-content: space-between; font-size: 12px; font-weight: 700; padding: 0 6px; }
-.pa-head { display: flex; justify-content: space-between; align-items: center; margin-top: 24px; } .pa-head b { font-size: 17px; } .pa-head span { font-size: 10px; font-weight: 700; color: #0b6b44; background: #e1f6ec; padding: 3px 8px; border-radius: 999px; }
-.pa-big { background: #fff; border-radius: 18px; padding: 14px; box-shadow: 0 10px 24px -16px rgba(11,26,46,.4); display: flex; flex-direction: column; }
-.pa-big small { font-size: 10px; letter-spacing: .12em; color: #4A6078; } .pa-big b { font-size: 30px; line-height: 1.15; } .pa-big em { font-style: normal; font-size: 12px; color: #4A6078; }
-.pa-tiles { display: flex; flex-direction: column; gap: 8px; } .pa-tile { display: flex; align-items: center; gap: 8px; background: #fff; padding: 10px 12px; border-radius: 14px; font-size: 12px; box-shadow: 0 8px 18px -14px rgba(11,26,46,.45); } .pa-tile b { flex: 1; font-family: "JetBrains Mono", monospace; } .pa-tile i { font-style: normal; font-weight: 800; font-size: 14px; }
-.pa-chart { width: 100%; height: 70px; background: #fff; border-radius: 14px; }
-.pa-tabs { margin-top: auto; display: flex; justify-content: space-around; font-size: 12px; font-weight: 600; color: #6b8197; padding: 10px 0 6px; border-top: 1px solid #e0e8ef; } .pa-tabs .on { color: #0A8FB8; } .pa-tabs .tapme { color: #0A8FB8; background: #e8f6fb; padding: 2px 12px; border-radius: 999px; animation: tap 1.6s infinite; }
-@keyframes tap { 50% { box-shadow: 0 0 0 8px rgba(10,143,184,.18); } }
-.phone-map { opacity: 0; } .pm-bar { position: absolute; top: 44px; left: 14px; right: 14px; display: flex; justify-content: space-between; background: rgba(255,255,255,.95); padding: 10px 14px; border-radius: 14px; font-size: 12px; box-shadow: 0 8px 20px -12px rgba(0,0,0,.4); } .pm-bar span { color: #4A6078; }
-.float-chip { position: absolute; background: rgba(255,255,255,.96); border-radius: 16px; padding: 10px 14px; box-shadow: 0 24px 40px -20px rgba(11,26,46,.5); display: flex; flex-direction: column; font-family: Inter, sans-serif; will-change: transform, opacity; }
-.float-chip b { font-size: 18px; color: #0b6b44; } .float-chip span { font-size: 11px; color: #4A6078; } .float-chip.warn b { color: #D92D3F; }
-.fc1 { left: -150px; top: 90px; transform: translateZ(80px); } .fc2 { right: -160px; top: 250px; } .fc3 { left: -130px; bottom: 90px; }
-.truck-layer { opacity: 0; pointer-events: none; } .truck-layer canvas { width: 100% !important; height: 100% !important; display: block; }
-.flare { background: radial-gradient(circle at 50% 50%, #fff 0%, #e8f6fb 55%, #cfe9f5 100%); opacity: 0; pointer-events: none; }
-.caption { position: absolute; left: clamp(20px, 5vw, 72px); bottom: clamp(70px, 12vh, 120px); max-width: min(560px, 86vw); opacity: 0; pointer-events: none; text-shadow: 0 0 18px rgba(255,255,255,.9), 0 0 4px rgba(255,255,255,.9); }
-.caption h2 { margin: 0; font-size: clamp(28px, 4.6vw, 58px); line-height: 1.05; letter-spacing: -.02em; color: #0B1A2E; } .caption p { margin: 10px 0 0; font-size: clamp(14px, 1.5vw, 18px); color: #2c4157; }
-.scroll-hint { position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: #2c4157; pointer-events: none; }
-.scroll-hint i { width: 18px; height: 30px; border: 2px solid #2c4157; border-radius: 12px; position: relative; } .scroll-hint i::after { content: ''; position: absolute; left: 50%; top: 5px; width: 3px; height: 6px; margin-left: -1.5px; border-radius: 2px; background: #2c4157; animation: wheel 1.4s infinite; }
-@keyframes wheel { to { transform: translateY(10px); opacity: 0; } }
-.story-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; background: rgba(10,143,184,.15); z-index: 9; } .story-bar i { display: block; height: 100%; background: #0A8FB8; transform-origin: left; transform: scaleX(0); }
-.story-top { position: absolute; left: 0; right: 0; top: 0; z-index: 8; } .story-actions { display: flex; gap: 10px; align-items: center; }
-.skip { min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--border); background: rgba(255,255,255,.85); color: #0B1A2E; font: 600 13px Inter, sans-serif; cursor: pointer; }
-.login-layer { z-index: 7; padding-top: 64px; background: radial-gradient(1100px 600px at 20% 30%, rgba(79,195,247,.16), transparent 70%); overflow: auto; }
-.login-layer .login-page { background: transparent; min-height: 0; } .login-inner .login-grid { min-height: calc(100vh - 80px); }
-.story-flat .login-layer { position: relative; }
-.story-top .brand { color: #0B1A2E; } .story-top .theme-toggle { background: rgba(255,255,255,.9); color: #0B1A2E; }
-
-/* ---------- cinematic pass ---------- */
-.story-stage { background: #05090d; }
-.story-bg { background: url(/static/app/hdr/bg_phone.jpg) center / cover; filter: blur(9px) brightness(.75) saturate(.9); opacity: 1; }
-.story-bg::after { content: ''; position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, rgba(120,170,200,.18), rgba(3,8,12,.82) 75%); }
-.sat { position: absolute; inset: 0; overflow: hidden; background: #26352b; }
-.sat-inner { position: absolute; left: 50%; top: 50%; transform-origin: 0 0; }
-.sat-tiles { display: grid; } .sat-tiles img { display: block; width: 256px; height: 256px; background: #2a3a2e; }
-.sat-hi { position: absolute; -webkit-mask-image: radial-gradient(closest-side, #000 68%, transparent 100%); mask-image: radial-gradient(closest-side, #000 68%, transparent 100%); }
-.sat-svg { position: absolute; left: 0; top: 0; }
-.phone { background: linear-gradient(135deg, #8a9097 0%, #3a4047 18%, #1a1e22 50%, #4b525a 82%, #9aa0a6 100%); box-shadow: 0 70px 110px -30px rgba(0,0,0,.85), 0 0 0 1px rgba(255,255,255,.18), inset 0 0 0 2px rgba(255,255,255,.12), inset 0 0 0 6px #050709; }
-.phone-glare { position: absolute; inset: -20%; background: linear-gradient(115deg, transparent 38%, rgba(255,255,255,.22) 46%, rgba(255,255,255,.05) 52%, transparent 60%); pointer-events: none; mix-blend-mode: screen; will-change: transform; }
-.float-chip { background: rgba(14,22,30,.55); border: 1px solid rgba(255,255,255,.2); backdrop-filter: blur(16px) saturate(1.3); -webkit-backdrop-filter: blur(16px) saturate(1.3); box-shadow: 0 30px 50px -24px rgba(0,0,0,.8); }
-.float-chip b { color: #4ff0a8; } .float-chip span { color: rgba(255,255,255,.72); } .float-chip.warn b { color: #ff7a85; }
-.caption { text-shadow: 0 2px 28px rgba(0,0,0,.75), 0 1px 3px rgba(0,0,0,.6); }
-.caption h2 { color: #fff; } .caption p { color: rgba(255,255,255,.88); }
-.scroll-hint { color: rgba(255,255,255,.85); } .scroll-hint i { border-color: rgba(255,255,255,.85); } .scroll-hint i::after { background: #fff; }
-.story-top { color: #fff; } .story-top .brand { color: inherit !important; text-shadow: 0 1px 12px rgba(0,0,0,.5); }
-.skip, .story-top .theme-toggle { background: rgba(10,16,22,.45) !important; color: #fff !important; border-color: rgba(255,255,255,.25) !important; backdrop-filter: blur(10px); }
-.grain { position: absolute; inset: -50%; z-index: 6; pointer-events: none; opacity: .09; mix-blend-mode: overlay; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='200' height='200'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); animation: grain 0.9s steps(6) infinite; }
-@keyframes grain { 0% { transform: translate(0,0); } 20% { transform: translate(-3%,2%); } 40% { transform: translate(2%,-3%); } 60% { transform: translate(-2%,-1%); } 80% { transform: translate(3%,3%); } 100% { transform: translate(0,0); } }
-.cine-vignette { position: absolute; inset: 0; z-index: 5; pointer-events: none; background: radial-gradient(ellipse at center, transparent 55%, rgba(0,0,0,.38) 100%); }
-.attribution { position: absolute; right: 10px; bottom: 6px; z-index: 6; font-size: 10px; color: rgba(255,255,255,.55); pointer-events: none; }
-.flare { background: radial-gradient(circle at 50% 50%, #fff 0%, #eaf4fa 50%, #bcd6e6 100%); }
-.login-layer { background: rgba(236,243,248,.58); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
-.truck-layer canvas { display: block; }
-.login-visual { background: #0b1620; }
-
-.story-stage::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 48%; z-index: 4; pointer-events: none; background: linear-gradient(to top, rgba(2,6,10,.72), rgba(2,6,10,0)); }
-.caption { z-index: 6; }
-.login-layer { background: rgba(238,244,249,.74); }
-
-/* ---------- premium pass: Apple captions, Tesla buttons ---------- */
-.caption { left: 0; right: 0; margin: 0 auto; bottom: clamp(56px, 11vh, 120px); width: min(900px, 90vw); max-width: none; text-align: center; }
-.caption h2 { font-family: var(--display); font-weight: 700; font-size: clamp(34px, 6vw, 84px); letter-spacing: -.045em; line-height: .98; }
-.caption p { font-family: var(--monof); font-size: clamp(11px, 1.1vw, 13px); letter-spacing: .18em; text-transform: uppercase; margin-top: 16px; color: rgba(255,255,255,.8); }
-.cap-k { display: inline-block; font: 500 11px var(--monof); letter-spacing: .2em; color: rgba(255,255,255,.7); margin-bottom: 14px; padding: 5px 10px; border: 1px solid rgba(255,255,255,.3); border-radius: 999px; backdrop-filter: blur(8px); }
-.story-top .brand { font-family: var(--display); letter-spacing: -.02em; }
-.skip { border-radius: 999px !important; font-family: var(--monof) !important; font-size: 11px !important; letter-spacing: .14em; text-transform: uppercase; }
-.scroll-hint span { font-family: var(--monof); }
-.login-layer { background: rgba(245,245,247,.8); backdrop-filter: blur(18px) saturate(1.4); -webkit-backdrop-filter: blur(18px) saturate(1.4); }
-.login-layer .login-card { border: 0; border-radius: 28px; padding: 40px 36px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.04), 0 40px 80px -30px rgba(0,0,0,.3); }
-.login-layer .login-card h1 { font-size: 40px; letter-spacing: -.04em; font-weight: 700; }
-.login-layer .login-card label { font: 500 10.5px var(--monof); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
-.login-layer .field { border-radius: 14px; background: #F5F5F7; border: 1px solid transparent; min-height: 52px; }
-.login-layer .field:focus { background: #fff; border-color: var(--primary); box-shadow: 0 0 0 4px rgba(10,132,255,.15); }
-.login-layer .btn-primary { min-height: 52px; border-radius: 999px; font-size: 16px; }
-.login-layer .login-visual { border: 0; border-radius: 28px; box-shadow: 0 40px 80px -30px rgba(0,0,0,.4); }
-
-/* ---------- film pass: Blender night-drive film, yellow on black ---------- */
-.story { height: 100vh; height: 100dvh; overflow: hidden; }
-.story-stage { background: #05070b; }
-.film-layer { opacity: 1; will-change: transform, opacity; transform-origin: 50% 55%; }
 .film { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; background: #05070b; }
-.map-layer { background: #05070b; }
-.sweep { z-index: 6; pointer-events: none; opacity: 0; background: linear-gradient(90deg, transparent 0%, #FFD21F 30%, #FFD21F 70%, transparent 100%); width: 60%; left: 20%; transform: translateX(-110%) skewX(-14deg); mix-blend-mode: normal; }
-.story-bar { background: rgba(255,210,31,.18); } .story-bar i { background: #FFD21F; }
-.cap-k { color: #111; background: #FFD21F; border-color: #FFD21F; font-weight: 700; }
-.caption h2 { text-wrap: balance; }
-.story-top .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; color: #fff !important; }
+.film-shade { pointer-events: none; background: linear-gradient(to top, rgba(2,6,10,.8), rgba(2,6,10,0) 48%), linear-gradient(to bottom, rgba(2,6,10,.5), rgba(2,6,10,0) 22%); }
+
+.caption { position: absolute; left: 0; right: 0; bottom: clamp(76px, 10vh, 100px); margin: 0 auto; width: min(900px, 90vw); text-align: center; opacity: 0; pointer-events: none; text-shadow: 0 2px 28px rgba(0,0,0,.75), 0 1px 3px rgba(0,0,0,.6); }
+.caption h2 { margin: 0; color: #fff; font-family: var(--display); font-weight: 700; font-size: clamp(32px, 5vw, 68px); line-height: 1; letter-spacing: -.04em; text-wrap: balance; }
+.caption p { margin: 14px 0 0; color: rgba(255,255,255,.85); font-size: clamp(14px, 1.4vw, 18px); }
+
+.story-bar { position: absolute; left: 0; right: 0; top: 0; height: 3px; z-index: 9; background: rgba(255,210,31,.18); }
+.story-bar i { display: block; height: 100%; background: #FFD21F; transform-origin: left; transform: scaleX(0); }
+.story-top { position: absolute; left: 0; right: 0; top: 0; z-index: 8; color: #fff; }
+.story-top .brand { display: inline-flex; align-items: center; gap: 10px; font-family: var(--display); font-weight: 800; letter-spacing: -.02em; color: #fff; text-shadow: 0 1px 12px rgba(0,0,0,.5); }
+.story-top .brand > span:not(.brand-mark) { color: #fff; }
 .story-top .brand b { color: #FFD21F; font-weight: 800; }
 .brand-mark { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 11px; background: #FFD21F; color: #111; font-size: 18px; text-shadow: none; }
-.skip { background: rgba(0,0,0,.5) !important; border-color: rgba(255,210,31,.6) !important; color: #FFD21F !important; }
-.login-layer { background: rgba(5,7,11,.55); backdrop-filter: blur(14px) saturate(1.2); -webkit-backdrop-filter: blur(14px) saturate(1.2); }
-.login-layer .login-card { border-radius: 26px; border-top: 8px solid #FFD21F; }
-.login-layer .login-card h1 { font-weight: 800; }
-.login-layer .field:focus { border-color: #111; box-shadow: 0 0 0 4px rgba(255,210,31,.55); }
-.login-layer .btn-primary { border-radius: 16px; font-weight: 800; }
+.skip { min-height: 40px; padding: 0 16px; position: absolute; left: clamp(16px, 4vw, 48px); bottom: 20px; z-index: 8; border-radius: 999px; border: 1px solid rgba(255,210,31,.6); background: rgba(0,0,0,.82); color: #FFD21F; font: 600 14px var(--display); cursor: pointer; }
+
+.login-layer { z-index: 7; padding-top: 64px; overflow: auto; background: linear-gradient(#05070b 72px, rgba(5,7,11,.84) 150px); }
+.login-layer .login-page { background: transparent; min-height: 0; }
+.login-inner .login-grid { min-height: calc(100vh - 80px); }
+.login-layer .login-card { border: 0; border-top: 8px solid #FFD21F; border-radius: 26px; padding: 40px 36px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,.04), 0 40px 80px -30px rgba(0,0,0,.3); }
+.login-layer .login-card h1 { font-size: 40px; line-height: 1.08; letter-spacing: -.04em; font-weight: 800; }
+.login-layer .login-card label { font: 500 10.5px var(--monof); letter-spacing: .16em; text-transform: uppercase; color: var(--muted); }
+.login-layer .field { border-radius: 14px; background: #F5F5F7; border: 1px solid transparent; min-height: 52px; }
+.login-layer .field:focus { background: #fff; border-color: #111; box-shadow: 0 0 0 4px rgba(255,210,31,.55); }
+.login-layer .btn-primary { min-height: 52px; border-radius: 16px; font-size: 16px; font-weight: 800; }
 .login-links a { color: #111; font-weight: 600; }
-.login-layer .login-visual { background: #05070b; }
+.login-layer .login-visual { border: 0; border-radius: 28px; background: #05070b; box-shadow: 0 40px 80px -30px rgba(0,0,0,.4); }
 .login-hero { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 55% 50%; display: block; }
+
 .warp-out { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; pointer-events: none; }
 .warp-out::before { content: ''; position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px; border-radius: 50%; background: #FFD21F; animation: warp .7s cubic-bezier(.7,0,.3,1) forwards; }
 .warp-out span { position: relative; display: grid; place-items: center; width: 64px; height: 64px; border-radius: 18px; background: #111; color: #FFD21F; font-size: 30px; opacity: 0; animation: warpLogo .7s ease forwards; }
 @keyframes warp { to { transform: scale(90); } }
 @keyframes warpLogo { 40% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: scale(1); } }
-
-.story-top .brand > span:not(.brand-mark) { color: #fff; }
-
-/* lighter effects: the animated overlay noise and big blurs forced a full-screen repaint every frame */
-.grain { inset: 0; mix-blend-mode: normal; opacity: .05; animation: none; }
-.login-layer .login-card h1 { line-height: 1.08; }

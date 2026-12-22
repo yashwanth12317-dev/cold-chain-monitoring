@@ -515,6 +515,12 @@ stream_thread.start()
 
 @app.after_request
 def add_header(response):
+    # Files of the website hold no data, so browsers may keep them: a second visit then loads almost nothing.
+    if request.path.startswith("/static/app/") and not request.path.endswith(".html") and response.status_code in (200, 206, 304):
+        named_by_content = request.path.startswith("/static/app/assets/")  # a new build gets new names
+        response.headers['Cache-Control'] = ('public, max-age=31536000, immutable' if named_by_content
+                                             else 'public, max-age=604800')
+        return response
     response.headers['Cache-Control'] = 'no-store, no-cache, must-revalidate, post-check=0, pre-check=0, max-age=0'
     response.headers['Pragma'] = 'no-cache'
     response.headers['Expires'] = '-1'

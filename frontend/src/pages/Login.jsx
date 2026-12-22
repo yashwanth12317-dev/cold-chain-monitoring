@@ -1,114 +1,87 @@
 import { useEffect, useRef, useState } from 'react';
-import SatMap from '../story/SatMap.jsx';
 import Film from '../story/Film.jsx';
 import '../story/story.css';
 
-const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
-const seg = (p, a, b) => clamp((p - a) / (b - a));
+const clamp = (v) => Math.min(1, Math.max(0, v));
 const ease = (t) => t * t * (3 - 2 * t);
-const lerp = (a, b, t) => a + (b - a) * t;
-// Timeline: night drive film (0–0.6) → camera rises into the map (0.5–0.64) → live map (0.64–0.84) → sign in.
-const DRIVE_END = 0.6;
-const TOTAL = 19; // seconds for the whole autoplay intro (the film video fills 0 to DRIVE_END of it)
+const seg = (t, a, b) => ease(clamp((t - a) / (b - a)));
+// Timeline in seconds: truck at night, the camera rises into the live map (from MAP), the film ends (FILM), the form fades in.
+const MAP = 4.5, FILM = 8.75, END = 9.5;
+const WAIT = 7; // seconds without a moving picture (slow connection) before the form opens anyway
 const CAPTIONS = [
-  [0.0, 0.15, 'Your cold chain, on the move.', 'FrostGuard cold chain monitoring'],
-  [0.18, 0.32, 'Every degree. Every kilometre.', 'Front, middle and rear sensors, live'],
-  [0.36, 0.5, 'Sealed. Cold. All night.', 'Holding −18 °C, with instant alerts'],
-  [0.64, 0.82, 'Every truck. One live map.', 'Eight refrigerated trucks across Tamil Nadu'],
+  [0, 2, 'Your cold chain, on the move.', 'Refrigerated trucks, watched day and night'],
+  [2.2, 4.5, 'Every degree. Every kilometre.', 'Front, middle and rear sensors, live'],
 ];
 
 export default function Login() {
   // The create-account address opens straight on the form, without the film.
   const [reduced] = useState(() => location.pathname === '/signup' || !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
-  const [phase, setPhase] = useState({ intro: !reduced, final: reduced, live: reduced });
+  const [open, setOpen] = useState(reduced); // the form is up
   const R = useRef({});
   const videoRef = useRef(null);
-  const readyRef = useRef(false);
-  const vidOk = useRef(false);
-  const onReady = useRef(() => { readyRef.current = true; }).current;
-  const onPlaying = useRef((ok) => { vidOk.current = ok; }).current;
+  const skipped = useRef(false);
+  const skip = useRef(() => { skipped.current = true; }).current;
 
   useEffect(() => {
     if (reduced) return undefined;
-    let raf, cur = 0, last = '';
+    let raf, t = 0, stuck = 0, seen = -1, prev = performance.now();
     const set = (k, st) => { const el = R.current[k]; if (el) Object.assign(el.style, st); };
-    const apply = (p) => {
-      // night drive: the film follows the scroll; as its camera reaches the sky it dissolves into the map
-      const up = ease(seg(p, 0.52, 0.62));
-      set('truck', { opacity: 1 - up, transform: `scale(${lerp(1, 1.18, up)})` });
-      // map: starts zoomed in under the rising camera, settles flat, then tilts like a navigation view
-      const m = ease(seg(p, 0.52, 0.64)), tilt = ease(seg(p, 0.64, 0.84)), dive = ease(seg(p, 0.84, 0.93));
-      set('map', {
-        opacity: m,
-        transform: `perspective(1300px) rotateX(${lerp(0, 42, tilt) - lerp(0, 30, dive)}deg) scale(${lerp(3.4, 1.25, m) * lerp(1, 1.5, tilt) * lerp(1, 0.86, dive)})`,
-        filter: dive > 0.01 ? `brightness(${lerp(1, 0.6, dive)})` : 'none',
+    const apply = () => {
+      set('shade', { opacity: 1 - seg(t, MAP, MAP + 0.5) });
+      CAPTIONS.forEach(([from, to], i) => {
+        const up = from ? seg(t, from, from + 0.4) : 1;
+        set('cap' + i, { opacity: up * (1 - seg(t, to - 0.4, to)), transform: `translateY(${(1 - up) * 18}px)` });
       });
-      // a yellow sweep marks the hand-over to sign-in
-      const sw = seg(p, 0.84, 0.92);
-      set('sweep', { transform: `translateX(${lerp(-110, 110, ease(sw))}%) skewX(-14deg)`, opacity: sw > 0 && sw < 1 ? 1 : 0 });
-      CAPTIONS.forEach(([s, e], i) => {
-        const o = (s === 0 ? 1 : ease(seg(p, s, s + 0.03))) * (1 - ease(seg(p, e - 0.03, e)));
-        set('cap' + i, { opacity: o, transform: `translateY(${(s === 0 ? 0 : lerp(22, 0, ease(seg(p, s, s + 0.04)))) - lerp(0, 16, seg(p, e - 0.03, e))}px)` });
-      });
-      set('bar', { transform: `scaleX(${p})` });
-      const li = ease(seg(p, 0.88, 0.96));
-      set('login', { opacity: li, transform: `translateY(${lerp(40, 0, li)}px) scale(${lerp(0.98, 1, li)})`, pointerEvents: p > 0.92 ? 'auto' : 'none', visibility: li > 0.001 ? 'visible' : 'hidden' });
-      const ph = { intro: p < 0.66, final: p > 0.82, live: p > 0.92 };
-      const key = `${+ph.intro}${+ph.final}${+ph.live}`;
-      if (key !== last) { last = key; setPhase(ph); }
+      set('bar', { transform: `scaleX(${clamp(t / FILM)})` });
+      const form = seg(t, FILM, END);
+      // the film's map has its own FrostGuard bar, so ours steps aside for it
+      set('brand', { opacity: Math.max(1 - seg(t, MAP, MAP + 0.5), form) });
+      set('login', { opacity: form, transform: `translateY(${(1 - form) * 24}px)`, visibility: form > 0 ? 'visible' : 'hidden' });
     };
-    // Autoplay: no page scrolling. A clock drives the same timeline the scroll used to drive.
-    let elapsed = 0, prev = performance.now(), skipped = false;
-    const failsafe = setTimeout(() => { readyRef.current = true; }, 7000); // never wait forever on a slow connection
-    window.__fgSkip = () => { skipped = true; elapsed = TOTAL; videoRef.current?.pause(); };
     const loop = (now) => {
-      const v = videoRef.current;
-      if (readyRef.current && !skipped) {
-        if (v && vidOk.current && !v.ended && v.duration) elapsed = Math.max(elapsed, (v.currentTime / v.duration) * TOTAL * DRIVE_END); // the video is the clock while it plays
-        else elapsed = Math.min(TOTAL, elapsed + Math.min(0.05, (now - prev) / 1000));
-      }
+      const v = videoRef.current, dt = Math.min(0.1, (now - prev) / 1000);
       prev = now;
-      const target = elapsed / TOTAL;
-      cur += (target - cur) * 0.12;
-      if (Math.abs(target - cur) < 0.0004) cur = target;
-      apply(cur);
-      raf = requestAnimationFrame(loop);
+      if (skipped.current && t < FILM) { t = FILM; v?.pause(); }
+      if (t < FILM) {
+        // The film is the clock. If it stops for long, open the form instead of keeping people waiting.
+        const at = v?.ended ? FILM : v?.currentTime || 0;
+        stuck = at === seen ? stuck + dt : 0;
+        seen = at;
+        t = stuck > WAIT ? FILM : Math.max(t, at);
+      } else t += dt;
+      apply();
+      if (t < END) raf = requestAnimationFrame(loop);
+      else setOpen(true); // nothing moves after this, so the loop ends
     };
     raf = requestAnimationFrame(loop);
-    return () => { cancelAnimationFrame(raf); delete window.__fgSkip; clearTimeout(failsafe); };
+    return () => cancelAnimationFrame(raf);
   }, [reduced]);
 
   const ref = (k) => (el) => { R.current[k] = el; };
-  const skip = () => { readyRef.current = true; window.__fgSkip?.(); }
   return (
-    <div className={`story ${reduced ? 'story-flat' : ''}`}>
+    <div className="story">
       <div className="story-stage">
         {!reduced && (
           <>
-            <div className="layer map-layer" ref={ref('map')}><SatMap /></div>
-            <div className="layer truck-layer film-layer" ref={ref('truck')}>
-              {phase.intro && <Film videoRef={videoRef} onReady={onReady} onPlaying={onPlaying} />}
-            </div>
-            <div className="layer sweep" ref={ref('sweep')} />
-            {CAPTIONS.map(([, , h, s], i) => <div key={i} className="caption" ref={ref('cap' + i)}><span className="cap-k">{String(i + 1).padStart(2, '0')} / {String(CAPTIONS.length).padStart(2, '0')}</span><h2>{h}</h2>{s && <p>{s}</p>}</div>)}
-            <div className="grain" /><div className="cine-vignette" />
-            <div className="attribution">Imagery © Esri, Maxar, Earthstar Geographics</div>
-            <div className="story-bar"><i ref={ref('bar')} /></div>
+            <div className="layer"><Film videoRef={videoRef} onBlocked={skip} /></div>
+            <div className="layer film-shade" ref={ref('shade')} />
+            {CAPTIONS.map(([, , h, s], i) => <div key={h} className="caption" ref={ref('cap' + i)}><h2>{h}</h2><p>{s}</p></div>)}
+            {!open && <div className="story-bar"><i ref={ref('bar')} /></div>}
           </>
         )}
-        <header className="login-top story-top" ref={ref('top')}>
-          <a href="/login" className="brand"><span className="brand-mark" aria-hidden="true">❄</span><span>Frost<b>Guard</b></span></a>
-          <div className="story-actions">{!reduced && <button type="button" className="skip" onClick={skip}>Skip intro</button>}</div>
+        <header className="login-top story-top">
+          <a href="/login" className="brand" ref={ref('brand')}><span className="brand-mark" aria-hidden="true">❄</span><span>Frost<b>Guard</b></span></a>
         </header>
-        <div className="layer login-layer" ref={ref('login')} style={reduced ? { opacity: 1 } : { opacity: 0, visibility: 'hidden' }}>
-          <LoginBody final={phase.final} />
+        {!open && <button type="button" className="skip" onClick={skip}>Skip intro</button>}
+        <div className="layer login-layer" ref={ref('login')} style={reduced ? undefined : { opacity: 0, visibility: 'hidden' }}>
+          <LoginBody />
         </div>
       </div>
     </div>
   );
 }
 
-function LoginBody({ final }) {
+function LoginBody() {
   const [id, setId] = useState('');
   const [pw, setPw] = useState('');
   const [show, setShow] = useState(false);
@@ -151,7 +124,7 @@ function LoginBody({ final }) {
       {leaving && <div className="warp-out" aria-hidden="true"><span>❄</span></div>}
       <main className="login-grid">
         <section className="login-visual" aria-label="Truck preview">
-          <img className="login-hero" src="/static/app/intro/hero.webp" alt="FrostGuard refrigerated truck on a night highway" decoding="async" loading={final ? 'eager' : 'lazy'} />
+          <img className="login-hero" src="/static/app/intro/truck_login.webp" alt="FrostGuard refrigerated truck on a night highway" decoding="async" />
         </section>
         <section className="login-card-wrap">
           {mode !== 'login' ? <SignUp onDone={() => enter('/')} onLogin={() => go('login')} /> :

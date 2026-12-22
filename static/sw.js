@@ -1,5 +1,5 @@
 // FrostGuard Cold Chain Service Worker (Command Centre)
-const CACHE_NAME = 'frostguard-command-v6';
+const CACHE_NAME = 'frostguard-command-v7';
 const STATIC_ASSETS = [
   '/manifest.json',
   '/static/manifest.json',
@@ -42,6 +42,9 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   const url = new URL(req.url);
+
+  // The browser streams films itself, which is smoother than passing them through here
+  if (url.pathname.endsWith('.mp4')) return;
 
   // API answers are never kept: several people can sign in on one computer, and each may only see their own data
   if (url.pathname.startsWith('/api/')) {

@@ -1,30 +1,18 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 
-// Night-drive film: rendered in Blender (blender/cinematic_scene.py), encoded as one H.264 video.
-// A <video> is decoded by the GPU, so it stays smooth where drawing 96 stills in JavaScript stuttered.
+// Intro film: the truck at night, then the live map. H.264, because every phone and laptop decodes it in hardware.
+// An upright phone only ever sees the middle of a wide film, so it gets a copy cut to that part (less than half the size).
 const BASE = '/static/app/intro/';
-const pick = () => (typeof window !== 'undefined' && Math.max(window.innerWidth, window.innerHeight) * Math.min(window.devicePixelRatio || 1, 2) > 1500 ? 'film_720.mp4' : 'film_480.mp4');
+const pick = () => BASE + (window.innerWidth / window.innerHeight < 0.66 ? 'truck_tall' : 'truck_wide');
 
-export default function Film({ videoRef, onReady, onPlaying, label = 'FrostGuard reefer truck driving at night' }) {
+export default function Film({ videoRef, onBlocked }) {
+  const [file] = useState(pick);
   useEffect(() => {
-    const v = videoRef.current;
-    if (!v) return undefined;
-    let done = false;
-    const ready = () => { if (!done) { done = true; onReady?.(); } };
-    const playing = () => onPlaying?.(true);
-    const stalled = () => onPlaying?.(false);
-    v.addEventListener('canplaythrough', ready);
-    v.addEventListener('playing', playing);
-    v.addEventListener('waiting', stalled);
-    if (v.readyState >= 4) ready();
-    // Safari Low Power Mode can block autoplay; the page then falls back to its own clock.
-    const p = v.play();
-    if (p && p.catch) p.catch(() => { ready(); onPlaying?.(false); });
-    const t = setTimeout(ready, 6000); // never wait forever on a slow connection
-    return () => { clearTimeout(t); v.removeEventListener('canplaythrough', ready); v.removeEventListener('playing', playing); v.removeEventListener('waiting', stalled); };
-  }, [videoRef, onReady, onPlaying]);
+    // Low Power Mode on iPhone can refuse to autoplay
+    videoRef.current?.play()?.catch((e) => { if (e.name === 'NotAllowedError') onBlocked?.(); });
+  }, [videoRef, onBlocked]);
   return (
-    <video ref={videoRef} className="film" src={BASE + pick()} poster={BASE + 'poster.webp'}
-      muted playsInline preload="auto" disablePictureInPicture aria-label={label} />
+    <video ref={videoRef} className="film" src={`${file}.mp4`} poster={`${file}.webp`} onError={onBlocked}
+      muted playsInline preload="auto" disablePictureInPicture aria-label="A FrostGuard truck drives at night, then the live map opens" />
   );
 }
