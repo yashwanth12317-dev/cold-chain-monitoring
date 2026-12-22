@@ -14,6 +14,22 @@ export function Status({ v }) {
   return <span className={`st ${lv}`}><i />{LEVEL_TEXT[lv]}</span>;
 }
 
+// The yellow totals panel at the top of Fleet, Warehouses and Alerts.
+export function Summary({ kicker, what = 'Trucks', fine = 'Nominal', total, ok, warn, crit }) {
+  return (
+    <div className="panel status">
+      <span className="kicker">{kicker}</span>
+      <div className="nums">
+        <div><b>{total ?? '–'}</b><span>{what}</span></div>
+        <div className="ok"><b>{ok ?? '–'}</b><span>{fine}</span></div>
+        <div className="warn"><b>{warn ?? '–'}</b><span>Warning</span></div>
+        <div className="crit"><b>{crit ?? '–'}</b><span>Critical</span></div>
+      </div>
+      {total != null && <div className="mix" aria-hidden="true"><i className="ok" style={{ flex: ok }} /><i className="warn" style={{ flex: warn }} /><i className="crit" style={{ flex: crit }} /></div>}
+    </div>
+  );
+}
+
 // Three-zone bar: rear → middle → front, scaled −26…−10 °C, with the −18 limit marked.
 export function Zones({ v, labels = false }) {
   const zs = [['Rear', v.temp_rear], ['Mid', v.temp_mid], ['Front', v.temp_front]];

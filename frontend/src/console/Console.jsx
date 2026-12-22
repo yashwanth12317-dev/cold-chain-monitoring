@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import FleetMap from './FleetMap.jsx';
 import Detail from './Detail.jsx';
-import { TruckCard, AlertCard, Status } from './Parts.jsx';
+import { TruckCard, AlertCard, Status, Summary } from './Parts.jsx';
 import { useFleet, levelOf, etaText, fmtT } from '../lib/fleet.js';
 import { GlideTabs, Magnetic, HoldButton, ProgressButton, OriginPop, SearchExpand, VelocityTilt, Handoff, handItem, Skel, downloadWithProgress } from './motion.jsx';
 import Trips from './Trips.jsx';
@@ -10,15 +10,18 @@ import TruckForm from '../forms/TruckForm.jsx';
 import TripForm from '../forms/TripForm.jsx';
 import './console.css';
 
-const VIEWS = [['live', 'Live'], ['fleet', 'Fleet'], ['trips', 'Trips'], ['alerts', 'Alerts']];
+const Warehouse = lazy(() => import('../warehouse/Warehouse.jsx'));
+
+const VIEWS = [['live', 'Live'], ['fleet', 'Fleet'], ['trips', 'Trips'], ['warehouses', 'Warehouses'], ['alerts', 'Alerts']];
 const ORDER = { crit: 0, warn: 1, ok: 2 };
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 
-function Clock() {
-  const [t, setT] = useState(() => new Date());
-  useEffect(() => { const i = setInterval(() => setT(new Date()), 1000); return () => clearInterval(i); }, []);
-  return <span className="clock mono">{t.toLocaleTimeString('en-GB')}</span>;
-}
+// Warehouses have a real address (/warehouse/salem), the other views use a # after it.
+const viewFromUrl = () => {
+  if (/^\/warehouse(\/|$)/.test(location.pathname)) return 'warehouses';
+  const h = location.hash.slice(1);
+  return VIEWS.some(([k]) => k === h) ? h : 'live';
+};
 
 // Account menu: grows out of the avatar (origin-aware).
 function Profile({ me }) {
@@ -52,21 +55,6 @@ function Profile({ me }) {
   );
 }
 
-function Summary({ sum, kicker }) {
-  return (
-    <div className="panel status">
-      <span className="kicker">{kicker}</span>
-      <div className="nums">
-        <div><b>{sum?.total_transports ?? '–'}</b><span>Trucks</span></div>
-        <div className="ok"><b>{sum?.safe_count ?? '–'}</b><span>Nominal</span></div>
-        <div className="warn"><b>{sum?.warning_count ?? '–'}</b><span>Warning</span></div>
-        <div className="crit"><b>{sum?.critical_count ?? '–'}</b><span>Critical</span></div>
-      </div>
-      {sum && <div className="mix" aria-hidden="true"><i className="ok" style={{ flex: sum.safe_count }} /><i className="warn" style={{ flex: sum.warning_count }} /><i className="crit" style={{ flex: sum.critical_count }} /></div>}
-    </div>
-  );
-}
-
 const CardSkel = () => (
   <div className="tcard big skel-card">
     <div className="tc-top"><Skel style={{ width: 96, height: 22 }} /><Skel style={{ width: 70, height: 22 }} /></div>
@@ -82,17 +70,18 @@ const AlertSkel = () => (
 
 export default function Console() {
   const { data, error, setData, refresh } = useFleet(3000);
-  const [view, setView] = useState(() => (VIEWS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'live'));
-  const [sel, setSel] = useState(null);           // truck open in the detail drawer (Fleet / Alerts)
+  const [view, setView] = useState(viewFromUrl);
+  const [sel, setSel] = useState(null);           // truck open in the detail drawer (every view but Live)
   const [pin, setPin] = useState(null);           // { id, pt } truck picked on the live map
   const [layer, setLayer] = useState('light');
   const [me, setMe] = useState({ name: '', role: '', is_owner: false, waiting: 0 });
   const [form, setForm] = useState(null);         // { kind: 'truck' | 'trip', truck, start } while a form is open
+  const [saves, setSaves] = useState(0);          // counts saved forms, so the warehouse view reloads too
   const [arrive] = useState(() => { try { const a = sessionStorage.getItem('fg-arrive'); sessionStorage.removeItem('fg-arrive'); return !!a; } catch (e) { return false; } });
   const [q, setQ] = useState('');
-  useEffect(() => { window.name = 'frostguard-trucks'; }, []); // lets the warehouse page's link reuse this tab
   useEffect(() => { fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((j) => setMe(j)).catch(() => {}); }, []);
-  useEffect(() => { history.replaceState(null, '', view === 'live' ? location.pathname : `#${view}`); }, [view]);
+  useEffect(() => { if (viewFromUrl() !== view) history.replaceState(null, '', view === 'warehouses' ? '/warehouse' : view === 'live' ? '/' : `/#${view}`); }, [view]);
+  useEffect(() => { const back = () => setView(viewFromUrl()); window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, []);
   useEffect(() => { if (view === 'live') setSel(null); else setPin(null); }, [view]);
 
   const fleet = data?.fleet;
@@ -109,6 +98,7 @@ export default function Console() {
 
   const locate = useCallback((vid) => { setView('live'); setPin({ id: vid, pt: null }); }, []);
   const details = useCallback((vid) => { setView('fleet'); setTimeout(() => setSel(vid), 0); }, []);
+  const saved = () => { setForm(null); setSaves((n) => n + 1); refresh(); };
   const ack = async (a, note) => {
     const r = await post('/api/alerts/acknowledge', { alert_id: a.id, operator_name: me.name || 'Fleet Dispatcher', action_note: note || 'Acknowledged from FrostGuard console.' });
     if (!r.ok) return false;
@@ -140,12 +130,7 @@ export default function Console() {
               badge={(k) => k === 'alerts' && alerts.length > 0 && <b className="badge">{alerts.length}</b>} />
           </nav>
           <div className="bar-r">
-            <span className={`live ${error ? 'off' : ''}`}><i />{error ? 'Reconnecting' : 'Live'}</span>
-            <Clock />
-            {/* the warehouse division is its own page and keeps its own browser tab */}
-            <a className="to-wh" href="/warehouse" target="frostguard-warehouse" aria-label="Open warehouses in a new tab" title="Open warehouses in a new tab">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d="M3 21V9l9-5 9 5v12M7 21v-8h10v8M7 17h10" /></svg><span>Warehouses</span>
-            </a>
+            {error && <span className="live off" role="status"><i />Reconnecting</span>}
             <Profile me={me} />
           </div>
         </header>
@@ -179,7 +164,7 @@ export default function Console() {
                 <button type="button" className="add" disabled={!fleet} onClick={() => setForm({ kind: 'truck' })}>Add truck</button>
               </div>
             </div>
-            <Summary sum={sum} kicker={kicker} />
+            <Summary total={sum?.total_transports} ok={sum?.safe_count} warn={sum?.warning_count} crit={sum?.critical_count} kicker={kicker} />
             <Handoff ready={!!fleet} className="grid" skeleton={Array.from({ length: 8 }, (_, i) => <CardSkel key={i} />)}>
               {shown.map((v) => (
                 <motion.div key={v.vehicle_id} variants={handItem} layout="position">
@@ -196,10 +181,16 @@ export default function Console() {
             onStart={(start) => setForm({ kind: 'trip', start })} onEdit={(truck) => setForm({ kind: 'trip', truck })} />
         )}
 
+        {view === 'warehouses' && (
+          <Suspense fallback={<main className="page"><Skel style={{ width: '60%', height: 76, marginTop: 40 }} /></main>}>
+            <Warehouse kicker={kicker} canRemove={me.is_owner} saves={saves} onForm={setForm} onOpen={(id) => setSel(sel === id ? null : id)} onSaved={refresh} />
+          </Suspense>
+        )}
+
         {view === 'alerts' && (
           <main className="page">
             <div className="page-head"><span className="kicker">Incidents</span><h1>{!data ? 'Loading…' : alerts.length ? `${alerts.length} need attention.` : 'All clear.'}</h1></div>
-            <Summary sum={sum} kicker={kicker} />
+            <Summary total={sum?.total_transports} ok={sum?.safe_count} warn={sum?.warning_count} crit={sum?.critical_count} kicker={kicker} />
             <Handoff ready={!!data} className="agrid" skeleton={Array.from({ length: 3 }, (_, i) => <AlertSkel key={i} />)}>
               <AnimatePresence initial={false}>
                 {alerts.map((a) => (
@@ -233,10 +224,10 @@ export default function Console() {
           {view !== 'live' && sel && fleet?.[sel] && <Detail key={sel} v={fleet[sel]} onClose={() => setSel(null)} onLocate={() => locate(sel)} onEdit={() => setForm({ kind: 'truck', truck: fleet[sel] })}
             onTrip={() => setForm(fleet[sel].trip_id ? { kind: 'trip', truck: fleet[sel] } : { kind: 'trip', start: { vehicle_id: sel, from_hub: fleet[sel].at_hub } })} />}
         </AnimatePresence>
-        {form?.kind === 'trip' && <TripForm truck={form.truck} start={form.start} places={places} onClose={() => setForm(null)} onSaved={() => { setForm(null); refresh(); }} />}
+        {form?.kind === 'trip' && <TripForm truck={form.truck} start={form.start} places={places} onClose={() => setForm(null)} onSaved={saved} />}
         {form?.kind === 'truck' && (
-          <TruckForm truck={form.truck} places={places} canRemove={me.is_owner} onClose={() => setForm(null)}
-            onSaved={(id) => { setForm(null); setQ(''); setSel(id); refresh(); }} />
+          <TruckForm truck={form.truck} start={form.start} places={places} canRemove={me.is_owner} onClose={() => setForm(null)}
+            onSaved={(id) => { saved(); setQ(''); setSel(id); }} />
         )}
       </div>
     </MotionConfig>
