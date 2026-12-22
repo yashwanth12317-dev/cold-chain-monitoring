@@ -118,3 +118,4 @@
 
 /* lighter effects: the animated overlay noise and big blurs forced a full-screen repaint every frame */
 .grain { inset: 0; mix-blend-mode: normal; opacity: .05; animation: none; }
+.login-layer .login-card h1 { line-height: 1.08; }

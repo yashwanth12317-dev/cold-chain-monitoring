@@ -5,6 +5,7 @@ import Detail from './Detail.jsx';
 import { TruckCard, AlertCard, Status } from './Parts.jsx';
 import { useFleet, levelOf, fmtT } from '../lib/fleet.js';
 import { GlideTabs, Magnetic, HoldButton, ProgressButton, OriginPop, SearchExpand, VelocityTilt, Handoff, handItem, Skel, downloadWithProgress } from './motion.jsx';
+import TruckForm from '../forms/TruckForm.jsx';
 import './console.css';
 
 const VIEWS = [['live', 'Live'], ['fleet', 'Fleet'], ['alerts', 'Alerts']];
@@ -18,7 +19,8 @@ function Clock() {
 }
 
 // Account menu: grows out of the avatar (origin-aware).
-function Profile({ name }) {
+function Profile({ me }) {
+  const name = me.name;
   const [open, setOpen] = useState(false);
   const ref = useRef(), btn = useRef();
   useEffect(() => {
@@ -31,12 +33,13 @@ function Profile({ name }) {
   return (
     <div className="profile" ref={ref}>
       <Magnetic strength={0.35}>
-        <button ref={btn} className="avatar" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label="Account menu">{(name || 'U')[0].toUpperCase()}</button>
+        <button ref={btn} className="avatar" onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-haspopup="menu" aria-label={me.waiting > 0 ? `Account menu, ${me.waiting} waiting for approval` : 'Account menu'}>{(name || 'U')[0].toUpperCase()}{me.waiting > 0 && <i className="av-dot" aria-hidden="true" />}</button>
       </Magnetic>
       <AnimatePresence>
         {open && (
           <OriginPop className="menu" role="menu" origin={origin}>
-            <div className="menu-who"><b>{name || 'Operator'}</b><span>Fleet Administrator</span></div>
+            <div className="menu-who"><b>{name || 'Operator'}</b><span>{me.role}</span></div>
+            {me.is_owner && <a role="menuitem" href="/people">People{me.waiting > 0 && <b className="badge">{me.waiting} waiting</b>}</a>}
             <ProgressButton className="menu-btn" done="Saved" run={(set) => downloadWithProgress('/api/export/csv', 'kongu_fleet_cold_chain_telemetry.csv', set)}>Export telemetry CSV</ProgressButton>
             <a role="menuitem" href="/classic">Classic console</a>
             <HoldButton tone="danger" className="menu-hold" label="Hold to sign out" holding="Hold to sign out…" done="Signing out" ms={900} onConfirm={() => { window.location.assign('/logout'); }}>Sign out</HoldButton>
@@ -76,16 +79,17 @@ const AlertSkel = () => (
 );
 
 export default function Console() {
-  const { data, error, setData } = useFleet(3000);
+  const { data, error, setData, refresh } = useFleet(3000);
   const [view, setView] = useState(() => (VIEWS.some(([k]) => k === location.hash.slice(1)) ? location.hash.slice(1) : 'live'));
   const [sel, setSel] = useState(null);           // truck open in the detail drawer (Fleet / Alerts)
   const [pin, setPin] = useState(null);           // { id, pt } truck picked on the live map
   const [layer, setLayer] = useState('light');
-  const [me, setMe] = useState('');
+  const [me, setMe] = useState({ name: '', role: '', is_owner: false, waiting: 0 });
+  const [form, setForm] = useState(null);         // { truck } when the add / edit truck form is open
   const [arrive] = useState(() => { try { const a = sessionStorage.getItem('fg-arrive'); sessionStorage.removeItem('fg-arrive'); return !!a; } catch (e) { return false; } });
   const [q, setQ] = useState('');
   useEffect(() => { window.name = 'frostguard-trucks'; }, []); // lets the warehouse page's link reuse this tab
-  useEffect(() => { fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((j) => setMe(j.name || '')).catch(() => {}); }, []);
+  useEffect(() => { fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((j) => setMe(j)).catch(() => {}); }, []);
   useEffect(() => { history.replaceState(null, '', view === 'live' ? location.pathname : `#${view}`); }, [view]);
   useEffect(() => { if (view === 'live') setSel(null); else setPin(null); }, [view]);
 
@@ -95,6 +99,7 @@ export default function Console() {
     const t = q.trim().toLowerCase();
     return t ? list.filter((v) => [v.vehicle_id, v.name, v.driver, v.route_name, v.product].some((x) => String(x || '').toLowerCase().includes(t))) : list;
   }, [list, q]);
+  const places = useMemo(() => Object.entries(data?.hubs || {}).map(([id, h]) => ({ id, city: h.city })).sort((a, b) => a.city.localeCompare(b.city)), [data?.hubs]);
   const alerts = data?.active_alerts || [];
   const log = data?.audit_log || [];
   const sum = data?.fleet_summary;
@@ -102,10 +107,10 @@ export default function Console() {
 
   const locate = useCallback((vid) => { setView('live'); setPin({ id: vid, pt: null }); }, []);
   const details = useCallback((vid) => { setView('fleet'); setTimeout(() => setSel(vid), 0); }, []);
-  const ack = async (a) => {
-    const r = await post('/api/alerts/acknowledge', { alert_id: a.id, operator_name: me || 'Fleet Dispatcher', action_note: 'Acknowledged from FrostGuard console.' });
+  const ack = async (a, note) => {
+    const r = await post('/api/alerts/acknowledge', { alert_id: a.id, operator_name: me.name || 'Fleet Dispatcher', action_note: note || 'Acknowledged from FrostGuard console.' });
     if (!r.ok) return false;
-    setTimeout(() => setData((d) => ({ ...d, active_alerts: d.active_alerts.filter((x) => x.id !== a.id), audit_log: [{ ...a, ack_time: new Date().toLocaleTimeString('en-GB'), responder: me }, ...(d.audit_log || [])] })), 450);
+    setTimeout(() => setData((d) => ({ ...d, active_alerts: d.active_alerts.filter((x) => x.id !== a.id), audit_log: [{ ...a, ack_time: new Date().toLocaleTimeString('en-GB'), responder: me.name, action_taken: note || 'Acknowledged from FrostGuard console.' }, ...(d.audit_log || [])] })), 450);
     return true;
   };
   const clearLog = async () => {
@@ -139,7 +144,7 @@ export default function Console() {
             <a className="to-wh" href="/warehouse" target="frostguard-warehouse" aria-label="Open warehouses in a new tab" title="Open warehouses in a new tab">
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" aria-hidden="true"><path d="M3 21V9l9-5 9 5v12M7 21v-8h10v8M7 17h10" /></svg><span>Warehouses</span>
             </a>
-            <Profile name={me} />
+            <Profile me={me} />
           </div>
         </header>
 
@@ -167,7 +172,10 @@ export default function Console() {
           <main className="page">
             <div className="page-head row">
               <div><span className="kicker">Fleet · {list.length || '–'} refrigerated trucks</span><h1>Every truck. Every degree.</h1></div>
-              <SearchExpand value={q} onChange={setQ} placeholder="Find a truck, driver, route or cargo" />
+              <div className="head-acts">
+                <SearchExpand value={q} onChange={setQ} placeholder="Find a truck, driver, route or cargo" />
+                <button type="button" className="add" disabled={!fleet} onClick={() => setForm({})}>Add truck</button>
+              </div>
             </div>
             <Summary sum={sum} kicker={kicker} />
             <Handoff ready={!!fleet} className="grid" skeleton={Array.from({ length: 8 }, (_, i) => <CardSkel key={i} />)}>
@@ -215,8 +223,12 @@ export default function Console() {
         )}
 
         <AnimatePresence>
-          {view !== 'live' && sel && fleet?.[sel] && <Detail key={sel} v={fleet[sel]} onClose={() => setSel(null)} onLocate={() => locate(sel)} />}
+          {view !== 'live' && sel && fleet?.[sel] && <Detail key={sel} v={fleet[sel]} onClose={() => setSel(null)} onLocate={() => locate(sel)} onEdit={() => setForm({ truck: fleet[sel] })} />}
         </AnimatePresence>
+        {form && (
+          <TruckForm truck={form.truck} places={places} canRemove={me.is_owner} onClose={() => setForm(null)}
+            onSaved={(id) => { setForm(null); setQ(''); setSel(id); refresh(); }} />
+        )}
       </div>
     </MotionConfig>
   );

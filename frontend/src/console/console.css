@@ -29,7 +29,8 @@ button { font: inherit; color: inherit; }
 .menu { position: absolute; right: 0; top: 50px; width: 240px; background: #fff; color: var(--ink); border-radius: 18px; box-shadow: 0 24px 60px -20px rgba(0,0,0,.45); padding: 6px; z-index: 40; }
 @keyframes pop { from { opacity: 0; transform: translateY(-6px) scale(.98); } }
 .menu-who { padding: 12px 12px 10px; border-bottom: 1px solid var(--hair); margin-bottom: 4px; display: flex; flex-direction: column; } .menu-who span { font-size: 12px; color: var(--muted); }
-.menu a { display: block; padding: 11px 12px; border-radius: 12px; color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 600; } .menu a:hover { background: var(--brand-soft); } .menu a.out { color: var(--red-text); }
+.menu a { display: block; padding: 11px 12px; border-radius: 12px; color: var(--ink); text-decoration: none; font-size: 14px; font-weight: 600; } .menu a .badge { margin-left: 8px; display: inline-block; }
+.menu a:hover { background: var(--brand-soft); } .menu a.out { color: var(--red-text); }
 
 /* ---------------------------------------------------------------- map */
 .map-wrap { position: absolute; inset: 0; z-index: 0; isolation: isolate; }
@@ -306,3 +307,10 @@ button { font: inherit; color: inherit; }
 .to-wh { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px; background: rgba(255,255,255,.12); color: #fff; font-weight: 700; font-size: 14px; text-decoration: none; }
 .to-wh:hover { background: rgba(255,255,255,.2); }
 @media (max-width: 1100px) { .to-wh { padding: 0 11px; } .to-wh span { display: none; } }
+
+/* entry points on the console */
+.head-acts { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 1; min-width: 0; }
+.avatar { position: relative; } .av-dot { position: absolute; right: -1px; top: -1px; width: 13px; height: 13px; border-radius: 50%; background: var(--crit); border: 2.5px solid var(--ink); }
+.ack-note { width: 100%; min-height: 44px; margin: 0 0 12px; padding: 0 12px; border: 1.5px solid transparent; border-radius: 12px; background: #F2F1EB; color: var(--ink); font: 500 14px Inter, sans-serif; }
+.ack-note:focus { outline: 0; background: #fff; border-color: var(--ink); box-shadow: 0 0 0 4px rgba(255,210,31,.55); } .ack-note::placeholder { color: #6E6D67; }
+@media (max-width: 900px) { .head-acts { justify-content: flex-start; } .head-acts .sx { flex: 0 1 auto; } }

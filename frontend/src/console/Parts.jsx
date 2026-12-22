@@ -2,10 +2,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { levelOf, LEVEL_TEXT, fmtT, truckImg } from '../lib/fleet.js';
 import { HoldButton, GlideTabs, Magnetic, Skel } from './motion.jsx';
 
-export function TruckImage({ vid, className = '' }) {
+export function TruckImage({ v, className = '' }) {
   const [ok, setOk] = useState(true);
   return ok
-    ? <img className={`truck-img ${className}`} src={truckImg(vid)} alt={`Refrigerated truck ${vid}`} loading="lazy" decoding="async" onError={() => setOk(false)} />
+    ? <img className={`truck-img ${className}`} src={truckImg(v)} alt={`Refrigerated truck ${v.vehicle_id}`} loading="lazy" decoding="async" onError={() => setOk(false)} />
     : <div className={`truck-img ph ${className}`} aria-hidden="true" />;
 }
 
@@ -39,7 +39,7 @@ export function TruckCard({ v, selected, onClick, big = false }) {
   return (
     <button type="button" className={`tcard ${lv} ${selected ? 'sel' : ''} ${big ? 'big' : ''}`} onClick={onClick} aria-pressed={selected}>
       <div className="tc-top"><span className="plate">{v.vehicle_id}</span><Status v={v} /></div>
-      <TruckImage vid={v.vehicle_id} />
+      <TruckImage v={v} />
       <div className="tc-name">{v.name}</div>
       <div className="tc-row">
         <div className="tc-temp"><b>{fmtT(v.temp_avg)}</b><span>C avg</span></div>
@@ -58,6 +58,7 @@ export function TruckCard({ v, selected, onClick, big = false }) {
 
 export function AlertCard({ a, onAck, onOpen, more = 0 }) {
   const lv = a.alert_level === 'Critical' ? 'crit' : 'warn';
+  const [note, setNote] = useState('');
   return (
     <article className={`acard ${lv}`}>
       <header><span className={`st ${lv}`}><i />{a.alert_level}</span><time>{a.timestamp}</time></header>
@@ -69,9 +70,10 @@ export function AlertCard({ a, onAck, onOpen, more = 0 }) {
         <div><dt>Rear / Mid / Front</dt><dd className="mono">{fmtT(a.temp_rear)} · {fmtT(a.temp_mid)} · {fmtT(a.temp_front)}</dd></div>
         <div><dt>Door</dt><dd>{a.door_status}</dd></div>
       </dl>
+      <input className="ack-note" type="text" maxLength={200} value={note} onChange={(e) => setNote(e.target.value)} placeholder="What did you do? (optional)" aria-label={`What did you do about ${a.vehicle_id}?`} />
       <div className="acts">
         <Magnetic strength={0.2}><button type="button" className="pill" onClick={() => onOpen(a.vehicle_id)}>Locate</button></Magnetic>
-        <HoldButton label={`Hold to acknowledge alert on ${a.vehicle_id}`} holding="Hold to confirm…" done="Acknowledged" onConfirm={() => onAck(a)}>Hold to acknowledge</HoldButton>
+        <HoldButton label={`Hold to acknowledge alert on ${a.vehicle_id}`} holding="Hold to confirm…" done="Acknowledged" onConfirm={() => onAck(a, note.trim())}>Hold to acknowledge</HoldButton>
       </div>
     </article>
   );

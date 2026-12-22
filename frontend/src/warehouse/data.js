@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 const get = async (url) => {
   const r = await fetch(url, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
@@ -10,7 +10,8 @@ const get = async (url) => {
 // Loads `url` now and every `ms`. Keeps the last good answer when the connection drops.
 export function usePolled(url, ms) {
   const [state, setState] = useState({ url: null, data: null, error: false });
-  const timer = useRef();
+  const timer = useRef(), reload = useRef(() => {});
+  const refresh = useCallback(() => reload.current(), []); // show a saved change right away
   useEffect(() => {
     if (!url) return undefined;
     let alive = true;
@@ -21,10 +22,11 @@ export function usePolled(url, ms) {
       } catch (e) { if (alive) setState((s) => ({ ...s, error: true })); }
       if (alive) timer.current = setTimeout(load, ms);
     };
+    reload.current = () => { clearTimeout(timer.current); return load(); };
     load();
     return () => { alive = false; clearTimeout(timer.current); };
   }, [url, ms]);
-  return { data: state.url === url ? state.data : null, error: state.error };
+  return { data: state.url === url ? state.data : null, error: state.error, refresh };
 }
 
 export const RANK = { crit: 0, warn: 1, ok: 2 };

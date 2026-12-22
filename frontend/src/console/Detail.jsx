@@ -6,11 +6,11 @@ import { fmtT } from '../lib/fleet.js';
 
 const inr = (n) => (Number.isFinite(+n) ? '₹' + Math.round(+n).toLocaleString('en-IN') : '—');
 
-export default function Detail({ v, onClose, onLocate }) {
+export default function Detail({ v, onClose, onLocate, onEdit }) {
   const [ai, setAi] = useState(null);
   useEffect(() => { setAi(null); }, [v?.vehicle_id]);
   useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape') onClose(); };
+    const k = (e) => { if (e.key === 'Escape' && !document.querySelector('dialog[open]')) onClose(); };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k);
   }, [onClose]);
   if (!v) return null;
@@ -33,7 +33,7 @@ export default function Detail({ v, onClose, onLocate }) {
         <div><span className="kicker">{v.status_label}</span><h2>{v.name}</h2><span className="plate lg">{v.vehicle_id}</span></div>
         <Magnetic strength={0.3}><button className="x" onClick={onClose} aria-label="Close details">×</button></Magnetic>
       </div>
-      <div className="d-hero"><TruckImage vid={v.vehicle_id} className="hero" /><Status v={v} /></div>
+      <div className="d-hero"><TruckImage v={v} className="hero" /><Status v={v} /></div>
       <div className="d-big">
         <div><span className="kicker">Average</span><b>{fmtT(v.temp_avg)}<small>C</small></b></div>
         <div><span className="kicker">Door</span><b className={v.door_status === 'Open' ? 'bad' : ''}>{v.door_status}</b></div>
@@ -43,6 +43,7 @@ export default function Detail({ v, onClose, onLocate }) {
       <div className="d-actions">
         <a className="pill go" href={`/explorer?v=${encodeURIComponent(v.vehicle_id)}`}>Enter truck in 3D</a>
         <ProgressButton className="pill" done="Ready" run={diagnose}>AI diagnosis</ProgressButton>
+        <button className="pill" onClick={onEdit}>Edit details</button>
         <button className="pill" onClick={onLocate}>Show on map</button>
         {v.driver_phone && <a className="pill" href={`tel:${v.driver_phone.replace(/\s/g, '')}`}>Call {v.driver.split(' ').slice(-1)[0]}</a>}
       </div>

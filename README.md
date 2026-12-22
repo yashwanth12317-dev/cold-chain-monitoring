@@ -70,4 +70,14 @@ Send live sensor data directly to `POST http://127.0.0.1:5050/api/telemetry` wit
 ## 5. Warehouse section
 
 * Opens at `/warehouse` (one page per warehouse, for example `/warehouse/salem`) in its own browser tab. Same login as the trucks.
-* Room readings are **sample data** made in `warehouse.py`; there are no warehouse sensors yet. The arriving and departing trucks come from the same live fleet as the truck dashboard.
+* Add and edit warehouses, rooms and trucks from the page itself. Only the owner can remove them.
+* Room temperature, humidity and door readings are **sample data** made in `warehouse.py`; there are no warehouse sensors yet. The arriving and departing trucks come from the same live fleet as the truck dashboard.
+
+---
+
+## 6. Accounts and saved entries
+
+* Anyone can ask for an account at `/signup`. The owner (`DASHBOARD_USERNAME`) approves it on `/people`; until then it cannot sign in.
+* Trucks, warehouses and accounts added in the browser are saved in Supabase. Run `supabase_app_records.sql` once, then set `APP_STORE_SECRET` in Render to a long random value whose SHA-256 hash is in `private.app_secret`. Without it the site runs, but saving is refused.
+* On a laptop without Supabase they go to `app_data.json`.
+* Tests: `python -m unittest discover tests`
