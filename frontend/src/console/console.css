@@ -230,7 +230,7 @@ button { font: inherit; color: inherit; }
 
 /* hold to confirm / hold to delete */
 .hold { position: relative; overflow: hidden; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 18px; border: 0; border-radius: 14px;
-  background: var(--brand); color: var(--ink); font-weight: 700; font-size: 14px; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+  background: var(--brand); color: var(--ink); font-weight: 700; font-size: 14px; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: pan-y; }
 .hold-fill { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 0 18px; background: var(--ink); color: var(--brand); pointer-events: none; clip-path: inset(0 100% 0 0); white-space: nowrap; }
 .hold.go.done { background: var(--ink); color: var(--brand); }
 .hold.danger { background: rgba(255,59,48,.1); color: var(--red-text); }

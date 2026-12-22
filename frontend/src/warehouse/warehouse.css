@@ -22,6 +22,7 @@
 /* 3D stage */
 .wh-stage { position: relative; display: block; height: clamp(420px, 62vh, 640px); border-radius: 26px; overflow: hidden; background: linear-gradient(#DDE6EB, #EDEFEC 70%); }
 .wh-canvas { position: absolute; inset: 0; }
+.wh-canvas, .wh-canvas * { touch-action: pan-y !important; } /* the 3D controls set "none", which stops a finger from scrolling the page */
 .wh-canvas .sensor-tag { display: none; }
 .wh-title { position: absolute; z-index: 9; left: 24px; top: 20px; pointer-events: none; }
 .wh-title h2 { font-size: clamp(34px, 4vw, 54px); line-height: 1; font-weight: 800; letter-spacing: -.04em; } .wh-title p { margin-top: 6px; font-size: 14px; color: var(--ink-2); }
