@@ -1,14 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Field, send } from './Sheet.jsx';
-import { fmtT } from '../lib/fleet.js';
+import { ago, fmtT } from '../lib/fleet.js';
 
 const TYPE = '__type';
-const ago = (s) => (s < 10 ? 'just now' : s < 90 ? `${s} seconds ago` : s < 5400 ? `${Math.round(s / 60)} minutes ago` : `${Math.round(s / 3600)} hours ago`);
 
 // Chooses which sensor feeds a truck. The list refreshes while open, so a sensor switched on now shows up.
 export default function SensorField({ form, vid }) {
   const [list, setList] = useState([]);
-  const [prefix, setPrefix] = useState(''); // how this account's sensor IDs start; '' for the owner
+  const [prefix, setPrefix] = useState(null); // how this account's sensor IDs start; '' for the owner
   const [typing, setTyping] = useState(false);
   useEffect(() => {
     const load = () => send('GET', '/api/sensors').then((j) => { setList(j.sensors); setPrefix(j.prefix); }).catch(() => {});
@@ -19,17 +18,17 @@ export default function SensorField({ form, vid }) {
   const known = list.find((s) => s.id === id);
   const shown = list.filter((s) => s.seconds_ago != null && s.id !== first);
   const elsewhere = (s) => s?.vehicle_id && s.vehicle_id !== vid;
-  const hint = !id ? (typing ? `The ID set inside the sensor.${prefix && ` Yours start with ${prefix}`}` : 'Temperatures are simulated until you choose a sensor.')
+  const hint = !id ? (typing ? `The ID set inside the sensor.${prefix ? ` Yours start with ${prefix}` : ''}` : prefix === '' ? 'Temperatures are simulated until you choose a sensor.' : 'The truck shows no temperature or location until you choose a sensor.')
     : prefix && !id.startsWith(prefix) ? `Your sensor IDs start with ${prefix}. Set the same ID in the device.`
     : elsewhere(known) ? `This sensor is in ${known.truck_name} now. Saving moves it to this truck.`
       : known?.seconds_ago != null ? `Last reading ${known.temp == null ? '' : `${fmtT(known.temp)}C, `}${ago(known.seconds_ago)}.`
-        : 'No reading from this sensor yet. Temperatures are simulated until it sends one.';
+        : `No reading from this sensor yet. ${prefix === '' ? 'Temperatures are simulated until it sends one.' : 'The truck shows no temperature until it sends one.'}`;
   const bound = form.bind('sensor_id');
   return (
     <>
       <Field as="select" label="Sensor in this truck" {...bound} name={typing ? 'sensor_pick' : 'sensor_id'} value={typing ? TYPE : form.v.sensor_id}
         hint={typing ? undefined : hint} error={typing ? '' : bound.error}
-        onChange={(e) => { const t = e.target.value === TYPE; setTyping(t); form.set('sensor_id', t ? prefix && `${prefix}01` : e.target.value); }}>
+        onChange={(e) => { const t = e.target.value === TYPE; setTyping(t); form.set('sensor_id', t ? (prefix ? `${prefix}01` : '') : e.target.value); }}>
         <option value="">No sensor</option>
         {first && <option value={first}>{first}</option>}
         {shown.map((s) => <option key={s.id} value={s.id}>{s.id}{elsewhere(s) ? ` (in ${s.truck_name})` : ' (free)'}</option>)}

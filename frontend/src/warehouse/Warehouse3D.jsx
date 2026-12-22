@@ -160,7 +160,7 @@ function DockedTruck({ truck, x }) {
   // The dock floor is level with the truck bed, so the yard sits about a metre lower.
   return (
     <group position={[x, YARD, DOCK + 0.5 + variant.Lb / 2]} rotation={[0, -Math.PI / 2, 0]}>
-      <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors} heatU={heatU} doorsRef={doors} cutRef={cut} quality="low" tagVis={TAGS_OFF} />
+      <ReeferTruck variant={variant} temps={temps} status={status} sensors={sensors.filter((s) => temps[s.key] != null)} heatU={heatU} doorsRef={doors} cutRef={cut} quality="low" tagVis={TAGS_OFF} />
     </group>
   );
 }
@@ -203,7 +203,7 @@ function Room({ item, wid, selected, onSelect, compact }) {
       )}
       <Html position={isDock ? [w / 2 - 3, 3.1, 0] : [0, WALL + 1.1, -d / 2]} center zIndexRange={[8, 0]}>
         <button type="button" className={`wh-tag ${room.level} ${selected ? 'on' : ''} ${compact ? 'mini' : ''}`} aria-pressed={selected} aria-label={`${room.name}, ${deg(room.temp)}`} onClick={() => onSelect(room.id)}>
-          {!compact && <span>{room.name}</span>}<b>{deg(room.temp)}</b>
+          {!compact && <span>{room.name}</span>}{room.temp == null ? <i>No sensor</i> : <b>{deg(room.temp)}</b>}
         </button>
       </Html>
     </group>

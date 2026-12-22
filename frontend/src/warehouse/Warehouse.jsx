@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Skel } from '../console/motion.jsx';
 import { Empty, Summary } from '../console/Parts.jsx';
-import { levelOf, truckImg } from '../lib/fleet.js';
+import { levelOf, sensorState, truckImg } from '../lib/fleet.js';
 import WarehouseForm from '../forms/WarehouseForm.jsx';
 import RoomChart from './RoomChart.jsx';
 import { LEVEL, RANK, deg, problem, rangeText, usePolled, worstRoom } from './data.js';
@@ -32,7 +32,7 @@ function SiteRow({ w, on, onPick }) {
       onClick={(e) => { if (e.metaKey || e.ctrlKey || e.shiftKey) return; e.preventDefault(); onPick(w.id); }}>
       <span className="wh-site-name">{w.city}</span>
       <span className="wh-cells" aria-hidden="true">{w.rooms.map((r) => <i key={r.id} className={r.level} />)}</span>
-      <span className="wh-site-note">{bad.level === 'ok' ? `All ${w.rooms.length} rooms in range` : `${bad.name}: ${problem(bad)}`}</span>
+      <span className="wh-site-note">{bad.level === 'none' ? `${w.rooms.length} rooms, no sensors yet` : bad.level === 'ok' ? `All ${w.rooms.length} rooms in range` : `${bad.name}: ${problem(bad)}`}</span>
     </a>
   );
 }
@@ -43,10 +43,12 @@ function RoomRow({ r, on, onPick }) {
   return (
     <button type="button" className={`wh-room ${r.level} ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => onPick(r.id)}>
       <span className="wh-r-name"><b>{r.name}</b><span>{r.stock}</span></span>
+      {r.level === 'none' ? <span className="wh-r-none">No sensor installed</span> : <>
       <span className="wh-r-temp">{deg(r.temp)}</span>
       <span className="wh-r-gauge"><span className="wh-g"><i style={{ left: `${pos(r.min)}%`, right: `${100 - pos(r.max)}%` }} /><b style={{ left: `${pos(r.temp)}%` }} /></span><span>{r.level === 'ok' ? rangeText(r) : problem(r)}</span></span>
       <span className="wh-r-fact"><b className={r.door_open ? 'open' : ''}>{r.door_open ? 'Open' : 'Closed'}</b><span>Door</span></span>
       <span className="wh-r-fact"><b>{r.humidity}%</b><span>Humidity</span></span>
+      </>}
       <span className="wh-r-fact"><b>{r.pallets_used} / {r.pallets_capacity}</b><span>Pallets</span></span>
       <Chip level={r.level} />
     </button>
@@ -62,7 +64,7 @@ function Trucks({ title, list, empty, note, add = 'Start trip', onOpen, onAdd, o
         <button type="button" className="wh-truck" onClick={() => onOpen(v.vehicle_id)}>
           <img src={truckImg(v)} alt="" loading="lazy" />
           <span><b>{v.name}</b><span className="plate">{v.vehicle_id}</span>{v.trip_id && <span>{v.driver}, {v.product}</span>}</span>
-          <span className="wh-t-num"><b className={levelOf(v)}>{deg(v.temp_avg)}</b><span>{note(v)}</span></span>
+          <span className="wh-t-num"><b className={levelOf(v)}>{v.temp_avg == null ? sensorState(v)?.chip : deg(v.temp_avg)}</b><span>{note(v)}</span></span>
         </button>
         <div className="wh-t-acts">
           {onTrip && <button type="button" className="wh-edit" onClick={() => onTrip(v)} aria-label={`Start trip for ${v.name}`}>Start trip</button>}
@@ -84,7 +86,7 @@ export default function Warehouse({ kicker, saves, onForm, onOpen, onSaved }) {
   const w = sites.find((s) => s.id === wid) || sites[0];
   const room = w && (w.rooms.find((r) => r.id === picked) || worstRoom(w));
   const count = (level) => (data ? sites.filter((s) => s.level === level).length : undefined);
-  const bad = sites.length - (count('ok') || 0);
+  const bad = (count('warn') || 0) + (count('crit') || 0), dark = count('none');
 
   // Keep showing the first warehouse even if another one becomes worse while it is open.
   useEffect(() => { if (!wid && sites[0]) setWid(sites[0].id); }, [wid, sites]);
@@ -99,17 +101,18 @@ export default function Warehouse({ kicker, saves, onForm, onOpen, onSaved }) {
   return (
     <main className="page">
       <div className="page-head row">
-        <div><span className="kicker">Warehouses · {data ? sites.length : '–'} cold {sites.length === 1 ? 'store' : 'stores'}</span><h1>{!data ? 'Loading…' : !sites.length ? 'No warehouses yet.' : bad ? `${bad} of ${sites.length} need a look.` : 'All in range.'}</h1></div>
+        <div><span className="kicker">Warehouses · {data ? sites.length : '–'} cold {sites.length === 1 ? 'store' : 'stores'}</span><h1>{!data ? 'Loading…' : !sites.length ? 'No warehouses yet.' : bad ? `${bad} of ${sites.length} need a look.` : dark ? `${sites.length} ${sites.length === 1 ? 'warehouse' : 'warehouses'}.` : 'All in range.'}</h1></div>
         <div className="head-acts"><button type="button" className="add" disabled={!data} onClick={() => setForm({})}>Add warehouse</button></div>
       </div>
       {data && !sites.length ? <Empty title="Add your first warehouse" text="A warehouse is where trucks are parked, and where trips start and end." action="Add warehouse" onAction={() => setForm({})} /> : <>
-      <Summary what="Warehouses" fine="In range" total={data ? sites.length : undefined} ok={count('ok')} warn={count('warn')} crit={count('crit')} kicker={kicker} />
+      <Summary what="Warehouses" fine="In range" total={data ? sites.length : undefined} ok={count('ok')} warn={count('warn')} crit={count('crit')} none={dark} kicker={kicker} />
       <div className="wh">
         <nav className="wh-rail" aria-label="Warehouses">
           <div className="wh-sites">
             {data ? sites.map((s) => <SiteRow key={s.id} w={s} on={s.id === w.id} onPick={open} />) : Array.from({ length: 8 }, (_, i) => <Skel key={i} className="wh-site-skel" />)}
           </div>
           {data?.sample_data && <p className="wh-sample"><b>Sample data.</b> Room temperatures, humidity and doors are made up until warehouse sensors are connected.</p>}
+          {dark > 0 && <p className="wh-sample"><b>Sensors not installed.</b> These rooms have no sensors yet, so there is no temperature, humidity or door reading to show.</p>}
         </nav>
         <div className="wh-main">
           {!w ? <Skel className="wh-stage" /> : (
@@ -121,10 +124,10 @@ export default function Warehouse({ kicker, saves, onForm, onOpen, onSaved }) {
               </section>
               <section className="wh-rooms" aria-label="Rooms">{w.rooms.map((r) => <RoomRow key={r.id} r={r} on={r.id === room.id} onPick={setPicked} />)}</section>
               <div className="wh-low">
-                <RoomChart wid={w.id} room={room} />
+                {room.level === 'none' ? <section className="wh-chart"><h3>{room.name} temperature</h3><p className="wh-none">No sensor is installed in this room, so there is no temperature to show. {rangeText(room)}.</p></section> : <RoomChart wid={w.id} room={room} />}
                 <div>
-                  <Trucks title="Trucks arriving" list={w.trucks.incoming} empty="No trucks are heading here." note={(v) => (v.eta === 'Arrived' ? 'Arrived' : `Arrives in ${v.eta}`)} onOpen={onOpen} onAdd={() => trip({ to_hub: w.id })} onEdit={editTrip} />
-                  <Trucks title="Trucks that left here" list={w.trucks.outgoing} empty="No trucks on the road from here." note={(v) => `${Math.round(v.progress * 100)}% of route done`} onOpen={onOpen} onAdd={() => trip({ from_hub: w.id })} onEdit={editTrip} />
+                  <Trucks title="Trucks arriving" list={w.trucks.incoming} empty="No trucks are heading here." note={(v) => (v.eta == null ? 'On the road' : v.eta === 'Arrived' ? 'Arrived' : `Arrives in ${v.eta}`)} onOpen={onOpen} onAdd={() => trip({ to_hub: w.id })} onEdit={editTrip} />
+                  <Trucks title="Trucks that left here" list={w.trucks.outgoing} empty="No trucks on the road from here." note={(v) => (v.progress == null ? 'On the road' : `${Math.round(v.progress * 100)}% of route done`)} onOpen={onOpen} onAdd={() => trip({ from_hub: w.id })} onEdit={editTrip} />
                   <Trucks title="Trucks parked here" list={w.trucks.parked} empty="No trucks are parked here." note={() => 'No trip'} onOpen={onOpen} add="Add truck" onAdd={() => onForm({ kind: 'truck', start: { at_hub: w.id } })} onEdit={(truck) => onForm({ kind: 'truck', truck })}
                     onTrip={(v) => trip({ vehicle_id: v.vehicle_id, from_hub: w.id })} />
                 </div>
@@ -135,7 +138,7 @@ export default function Warehouse({ kicker, saves, onForm, onOpen, onSaved }) {
       </div>
       </>}
       {form && (
-        <WarehouseForm site={form.site} all={sites} onClose={() => setForm(null)}
+        <WarehouseForm sample={data?.sample_data} site={form.site} all={sites} onClose={() => setForm(null)}
           onSaved={async (id) => { setForm(null); onSaved(); await refresh(); if (id !== w?.id) { if (id) open(id); else { history.replaceState(null, '', '/warehouse'); setWid(''); setPicked(null); } } }} />
       )}
     </main>

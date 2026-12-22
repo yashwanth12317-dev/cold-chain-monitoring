@@ -75,7 +75,7 @@ The Waveshare ESP32-S3 SIM7670G device ([arduino/frostguard_supabase](arduino/fr
 * The **Warehouses** tab of the dashboard, next to Live, Fleet, Trips and Alerts. Every warehouse also has its own address, for example `/warehouse/salem`.
 * Click a truck there to open its details, the same panel as in Fleet.
 * Add and edit warehouses, rooms, trucks and trips from the page itself. Each account changes and removes only its own.
-* Room temperature, humidity and door readings are **sample data** made in `warehouse.py`; there are no warehouse sensors yet. The arriving and departing trucks come from the same live fleet as the truck dashboard.
+* There are no warehouse sensors yet. The owner sees **sample data** made in `warehouse.py`; for every other account the rooms say that no sensor is installed. The arriving and departing trucks come from the same live fleet as the truck dashboard.
 
 ---
 
@@ -83,6 +83,7 @@ The Waveshare ESP32-S3 SIM7670G device ([arduino/frostguard_supabase](arduino/fr
 
 * Anyone can create an account at `/signup` with a Gmail address and a FrostGuard password, and is signed in at once. The address is not checked by email. The owner (`DASHBOARD_USERNAME`) sees and removes people on `/people`.
 * **Every account has its own private space** (`spaces.py`): its own trucks, trips, warehouses, sensors and alerts, starting empty. The built-in fleet and everything saved before this belong to the owner. A member's sensor IDs start with a code of their own (shown when choosing a sensor), which decides whose readings they are. Run [supabase_spaces.sql](supabase_spaces.sql) once; it keeps members' readings apart from the owner's.
+* **Only the owner's space has made-up readings.** In every other account a value stays empty until a real sensor sends it: no simulated temperature, humidity, door, battery, speed, position, arrival time, chart, alert or CSV row. A sensor with one probe shows one temperature.
 * A **truck** holds its plate, name, colour, sensor and where it is parked. A **trip** holds from, to, driver and cargo. A truck has one running trip at a time; ending it parks the truck at its destination.
 * Trucks, trips, warehouses and accounts added in the browser are saved in Supabase. Run `supabase_app_records.sql` once (and again after an update that changes it), then set `APP_STORE_SECRET` in Render to a long random value whose SHA-256 hash is in `private.app_secret`. Without it the site runs, but saving is refused.
 * On a laptop without Supabase they go to `app_data.json`.

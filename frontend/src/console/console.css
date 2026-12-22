@@ -82,6 +82,7 @@ button { font: inherit; color: inherit; }
 .st { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; background: rgba(31,157,85,.1); font: 700 10px var(--monof); letter-spacing: .08em; text-transform: uppercase; color: var(--green); }
 .st i { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
 .st.warn { color: var(--amber); background: rgba(255,159,10,.14); } .st.warn i { background: var(--warn); }
+.st.none { color: #5E5E63; background: rgba(0,0,0,.06); } .st.none i { background: #9A9A94; }
 .st.crit { color: var(--red-text); background: rgba(255,59,48,.1); } .st.crit i { background: var(--crit); }
 
 /* alert card */
@@ -321,3 +322,14 @@ button { font: inherit; color: inherit; }
 .empty p { margin: 8px 0 18px; font-size: 15px; line-height: 1.5; color: #5E5E63; }
 .empty-map { position: absolute; inset: 0; z-index: 500; display: grid; place-items: center; padding: 16px; pointer-events: none; }
 .empty-map .empty { margin: 0; pointer-events: auto; }
+
+/* no sensor yet: say so instead of showing a number */
+.fm-pin.none .fm-dot::after { background: #9A9A94; } .fm-pin.none .fm-temp { color: #5E5E63; font: 600 12px Inter, sans-serif; } .fm-pin.none.sel .fm-temp { color: var(--brand); }
+.nums.five { grid-template-columns: repeat(5, 1fr); } .mix .none { background: #9A9A94; }
+.tc-none, .d-lack { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 14px; border-radius: 14px; background: #F6F5F0; font-size: 13.5px; line-height: 1.4; color: #5E5E63; }
+.tc-none b, .d-lack b { font: 700 16px var(--display); color: var(--ink); }
+.d-lack { margin-bottom: 14px; padding: 16px; } .d-lack p { margin: 0; font-size: 14.5px; } .d-lack .pill { margin-top: 10px; }
+.d-big { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); } .d-big em { font: 600 15px Inter, sans-serif; color: #5E5E63; margin-top: auto; }
+.tcard.none .tc-temp b, .pin-card.none .pc-row b { color: #5E5E63; }
+.pc-none { margin: 0; font-size: 14px; line-height: 1.45; color: #5E5E63; } .pc-none b { color: var(--ink); }
+@media (max-width: 480px) { .nums.five { grid-template-columns: repeat(3, 1fr); } }

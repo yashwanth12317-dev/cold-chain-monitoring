@@ -3,7 +3,7 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import FleetMap from './FleetMap.jsx';
 import Detail from './Detail.jsx';
 import { TruckCard, AlertCard, Empty, Status, Summary } from './Parts.jsx';
-import { useFleet, levelOf, etaText, fmtT } from '../lib/fleet.js';
+import { useFleet, levelOf, etaText, fmtT, sensorState } from '../lib/fleet.js';
 import { GlideTabs, Magnetic, HoldButton, ProgressButton, OriginPop, SearchExpand, VelocityTilt, Handoff, handItem, Skel, downloadWithProgress } from './motion.jsx';
 import Trips from './Trips.jsx';
 import TruckForm from '../forms/TruckForm.jsx';
@@ -13,7 +13,7 @@ import './console.css';
 const Warehouse = lazy(() => import('../warehouse/Warehouse.jsx'));
 
 const VIEWS = [['live', 'Live'], ['fleet', 'Fleet'], ['trips', 'Trips'], ['warehouses', 'Warehouses'], ['alerts', 'Alerts']];
-const ORDER = { crit: 0, warn: 1, ok: 2 };
+const ORDER = { crit: 0, warn: 1, ok: 2, none: 3 };
 const post = (url, body) => fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
 
 // Warehouses have a real address (/warehouse/salem), the other views use a # after it.
@@ -153,7 +153,8 @@ export default function Console() {
                 <OriginPop key={pv.vehicle_id} className={`pin-card ${levelOf(pv)}`} origin={pinOrigin} role="dialog" aria-label={`${pv.vehicle_id} on the map`}>
                   <div className="pc-top"><span className="plate">{pv.vehicle_id}</span><Status v={pv} /><button className="x sm" onClick={() => setPin(null)} aria-label="Close">×</button></div>
                   <div className="pc-name">{pv.name}</div>
-                  <div className="pc-row"><b>{fmtT(pv.temp_avg)}</b><span>{Math.round(pv.speed_kmh)} km/h<br />{etaText(pv)}</span></div>
+                  {pv.data_source === 'none' ? <p className="pc-none"><b>{sensorState(pv).title}.</b> {sensorState(pv).text}</p>
+                    : <div className="pc-row"><b>{fmtT(pv.temp_avg)}</b><span>{pv.speed_kmh != null && <>{Math.round(pv.speed_kmh)} km/h<br /></>}{etaText(pv)}</span></div>}
                   <Magnetic strength={0.15} className="block"><button className="pill go wide" onClick={() => details(pv.vehicle_id)}>Truck details</button></Magnetic>
                 </OriginPop>
               )}
@@ -170,7 +171,7 @@ export default function Console() {
                 <button type="button" className="add" disabled={!fleet} onClick={() => setForm({ kind: 'truck' })}>Add truck</button>
               </div>
             </div>
-            <Summary total={sum?.total_transports} ok={sum?.safe_count} warn={sum?.warning_count} crit={sum?.critical_count} kicker={kicker} />
+            <Summary total={sum?.total_transports} ok={sum?.safe_count} warn={sum?.warning_count} crit={sum?.critical_count} none={sum?.no_data_count} kicker={kicker} />
             <Handoff ready={!!fleet} className="grid" skeleton={Array.from({ length: 8 }, (_, i) => <CardSkel key={i} />)}>
               {shown.map((v) => (
                 <motion.div key={v.vehicle_id} variants={handItem} layout="position">
@@ -196,8 +197,8 @@ export default function Console() {
 
         {view === 'alerts' && (
           <main className="page">
-            <div className="page-head"><span className="kicker">Incidents</span><h1>{!data ? 'Loading…' : alerts.length ? `${alerts.length} need attention.` : 'All clear.'}</h1></div>
-            <Summary total={sum?.total_transports} ok={sum?.safe_count} warn={sum?.warning_count} crit={sum?.critical_count} kicker={kicker} />
+            <div className="page-head"><span className="kicker">Incidents</span><h1>{!data ? 'Loading…' : alerts.length ? `${alerts.length} need attention.` : sum?.no_data_count ? 'No open alerts.' : 'All clear.'}</h1></div>
+            <Summary total={sum?.total_transports} ok={sum?.safe_count} warn={sum?.warning_count} crit={sum?.critical_count} none={sum?.no_data_count} kicker={kicker} />
             <Handoff ready={!!data} className="agrid" skeleton={Array.from({ length: 3 }, (_, i) => <AlertSkel key={i} />)}>
               <AnimatePresence initial={false}>
                 {alerts.map((a) => (
@@ -207,7 +208,7 @@ export default function Console() {
                 ))}
               </AnimatePresence>
             </Handoff>
-            {data && alerts.length === 0 && <p className="calm">No open alerts.{list.length > 0 && ' Every truck is holding temperature.'}</p>}
+            {data && alerts.length === 0 && <p className="calm">{!list.length ? 'No open alerts.' : !sum?.no_data_count ? 'No open alerts. Every truck is holding temperature.' : `${sum.no_data_count} of ${list.length} trucks ${sum.no_data_count === 1 ? 'sends' : 'send'} no temperature, so FrostGuard can’t warn you about ${sum.no_data_count === 1 ? 'it' : 'them'}. Install and choose a sensor first.`}</p>}
             <div className="sub-row">
               <h2 className="sub">Resolved</h2>
               {log.length > 0 && <HoldButton tone="danger" label="Hold to delete resolved history" holding="Hold to delete…" done="Deleted" ms={1400} onConfirm={clearLog}>Hold to delete history</HoldButton>}

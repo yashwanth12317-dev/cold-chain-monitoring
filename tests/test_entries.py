@@ -250,7 +250,7 @@ class EntriesTest(unittest.TestCase):
         self.assertEqual(set(state["fleet_summary"].values()), {0})
         self.assertEqual(asha.get("/api/warehouse/state").json["warehouses"], [])
         self.assertEqual(asha.get("/api/sensors").json["sensors"], [])
-        self.assertEqual(asha.get("/api/export/csv").data.strip(), b"")
+        self.assertEqual(len(asha.get("/api/export/csv").text.splitlines()), 1)   # only the column names
         for url in ("/api/telemetry/history?vehicle_id=TN-33-CC-204", "/api/telemetry/history", "/api/warehouse/history?warehouse=salem&room=dock"):
             self.assertEqual(asha.get(url).status_code, 404, url)
 
@@ -282,7 +282,7 @@ class EntriesTest(unittest.TestCase):
         self.assertEqual(self.owner.get("/api/fleet/state").json["fleet"].keys(), before["fleet"].keys())
 
         self.assertEqual(asha.get("/api/fleet/state").json["fleet_summary"]["total_transports"], 1)
-        self.assertIn("Erode -> Salem", asha.post("/api/ai/diagnose", json={"vehicle_id": "TN-99-ZZ-1234"}).json["advisory"])
+        self.assertEqual(asha.post("/api/ai/diagnose", json={"vehicle_id": "TN-99-ZZ-1234"}).status_code, 409)   # no sensor, no advice
 
         # A restart puts everyone's things back in their own space
         out = subprocess.run([sys.executable, "-c", "import json, app; print('OUT' + json.dumps([app.FLEET_LORRIES['TN-99-ZZ-1234']['name'], "
@@ -328,6 +328,69 @@ class EntriesTest(unittest.TestCase):
         self.assertNotEqual(temp(zoya), -21.5)
         for name in ("asha", "zoya"):
             self.owner.delete(f"/api/people/{name}@gmail.com")
+
+    def test_only_the_owner_sees_made_up_data(self):
+        """A member sees nothing until a real sensor reports, and then only what it sent."""
+        asha, code = self.signup("asha")
+        for city in ("Erode", "Salem"):
+            asha.post("/api/warehouses", json={**HOUSE, "city": city, "lng": 77 + len(city)})
+        asha.post("/api/trucks", json={**TRUCK, "sensor_id": f"{code}01"})
+        vid, sensed = "TN-99-ZZ-1234", ("temp_front", "temp_mid", "temp_rear", "temp_avg", "thermal_gradient", "deviation", "humidity", "door_status", "battery_percent", "speed_kmh")
+        state = lambda: asha.get("/api/fleet/state").json
+        truck = lambda: state()["fleet"][vid]
+        space = lambda: next(iter(site.spaces.MEMBERS.values()))
+        def tick():
+            with site.state_lock:
+                site.tick(space(), "00:00:00")
+        csv = lambda: asha.get("/api/export/csv").text.splitlines()[1:]
+        points = lambda: asha.get(f"/api/telemetry/history?vehicle_id={vid}").json["points"]
+
+        def nothing():
+            tick()
+            v = truck()
+            self.assertEqual([v[k] for k in sensed], [None] * len(sensed))
+            self.assertEqual((v["alert_level"], v["data_source"], state()["fleet_summary"]["no_data_count"], state()["fleet_summary"]["safe_count"]), ("No Data", "none", 1, 0))
+            self.assertEqual((state()["active_alerts"], state()["fleet_history"][vid], points(), csv()), ([], [], [], []))
+        nothing()
+        self.assertEqual(truck()["gps_lat"], 12.74)                       # parked where the person said
+        asha.post("/api/trips", json=TRIP)
+        nothing()
+        self.assertEqual([truck()[k] for k in ("gps_lat", "gps_lng", "progress", "eta")], [None] * 4)
+
+        for w in asha.get("/api/warehouse/state").json["warehouses"]:
+            self.assertEqual((w["level"], w["pallets_used"]), ("none", 5))   # pallets are what the person typed
+            self.assertEqual({(r["temp"], r["humidity"], r["door_open"], r["level"]) for r in w["rooms"]}, {(None, None, None, "none")})
+        self.assertEqual(asha.get("/api/warehouse/history?warehouse=erode&room=cold-a").json["points"], [])
+
+        # Their board sends one temperature and GPS: one temperature it stays
+        with mock.patch.object(store, "save_reading") as save:
+            post = lambda **k: self.owner.post("/api/telemetry", json={"sensor_id": f"{code}01", **k})
+            self.assertEqual(post(temperature=-21.5, gps_lat=11.3, gps_lng=77.7).status_code, 201)
+            self.assertEqual([save.call_args[0][1][k] for k in ("temp_front", "temp_mid", "temp_rear", "speed_kmh", "gps_lat")], [None, -21.5, None, None, 11.3])
+            tick()
+            v = truck()
+            self.assertEqual([v[k] for k in sensed], [None, -21.5, None, -21.5, None, -3.5, None, None, None, None])
+            self.assertEqual((v["gps_lat"], v["eta"], v["alert_level"], v["data_source"], len(points()), len(csv())), (11.3, None, "No Alert", "sensor", 1, 1))
+            post(gps_lat=11.4, gps_lng=77.7)                                 # no temperature in this one, so none is saved or drawn
+            self.assertIsNone(save.call_args[0][1]["temp_mid"])
+            self.assertEqual((len(points()), truck()["gps_lat"]), (1, 11.4))
+            post(temperature=-9)
+            self.assertEqual([(a["alert_level"], a["temp_mid"], a["temp_rear"]) for a in state()["active_alerts"]], [("Critical", -9, None)])
+        self.assertIn("-9.0 C", asha.post("/api/ai/diagnose", json={"vehicle_id": vid}).json["advisory"])
+
+        # When it goes quiet the last real value stays, marked as old, and nothing takes over
+        space().fleet[vid]["sensor_last_seen"] -= site.SENSOR_TIMEOUT_SEC + 1
+        tick()
+        self.assertEqual([truck()[k] for k in ("data_source", "alert_level", "temp_avg")], ["offline", "No Data", -9])
+        asha.put(f"/api/trucks/{vid}", json={**TRUCK, "sensor_id": f"{code}02"})
+        self.assertEqual([truck()[k] for k in sensed], [None] * len(sensed))   # another sensor starts clean
+
+        with site.state_lock:
+            site.tick(site.OWNER, "00:00:00")
+        mine = self.owner.get("/api/fleet/state").json
+        self.assertTrue(all(v[k] is not None for v in mine["fleet"].values() for k in sensed))
+        self.assertTrue(all(r["temp"] is not None for w in self.owner.get("/api/warehouse/state").json["warehouses"] for r in w["rooms"]))
+        self.owner.delete("/api/people/asha@gmail.com")
 
     def test_signup_limits(self):
         visitor = site.app.test_client()

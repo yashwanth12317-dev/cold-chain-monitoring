@@ -94,3 +94,10 @@
 /* narrow windows: a slimmer list, so the room rows keep their status label */
 @media (min-width: 901px) and (max-width: 1080px) { .wh { grid-template-columns: 206px minmax(0, 1fr); gap: 14px; } .wh-site { padding: 10px 8px; } }
 @media (max-width: 345px) { .wh-sec-head { flex-wrap: wrap; } }
+
+/* rooms without a sensor */
+.wh-cells .none { background: #C9C7BE; } .wh-room .st.none { color: #5E5E63; }
+.wh-room .wh-r-none { grid-column: 2 / 6; font-size: 14px; } .wh-tag i { font-style: normal; font-weight: 500; opacity: .75; }
+.wh-t-num b.none { font-size: 14px; color: #5E5E63; }
+@media (max-width: 1240px) { .wh-room .wh-r-none { grid-column: 2 / 5; } .wh-room.none > .wh-r-fact { display: flex; } }
+@media (max-width: 900px) { .wh-room .wh-r-none { grid-column: 1; grid-row: 2; } .wh-room.none > .wh-r-fact { display: none; } }

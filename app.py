@@ -379,7 +379,11 @@ SENSOR_TIMEOUT_SEC = 30
 
 def classify_alert(v):
     """Set alert_level / condition from the warmest of the three zone temperatures."""
-    max_t = max(v["temp_front"], v["temp_mid"], v["temp_rear"])
+    temps = [t for t in (v["temp_front"], v["temp_mid"], v["temp_rear"]) if t is not None]
+    if not temps:
+        v["alert_level"], v["condition"] = "No Data", "No temperature"
+        return
+    max_t = max(temps)
     if max_t >= -10.0:
         v["alert_level"] = "Critical"
         v["condition"] = "Thawing Risk"
@@ -393,8 +397,55 @@ def classify_alert(v):
         v["alert_level"] = "No Alert"
         v["condition"] = "Safe"
 
+def record(space, v, ts_str):
+    """Add a lorry's current values to its history, and raise an alert if they are bad (call with state_lock held)."""
+    vid, history = v["vehicle_id"], space.history[v["vehicle_id"]]
+    new_point = {
+        "timestamp": ts_str,
+        "temp_front": v["temp_front"],
+        "temp_mid": v["temp_mid"],
+        "temp_rear": v["temp_rear"],
+        "temp_avg": v["temp_avg"],
+        "deviation": v["deviation"],
+        "gradient": v["thermal_gradient"],
+        "humidity": v["humidity"],
+        "door_status": v["door_status"],
+        "battery": v["battery_percent"]
+    }
+    history.append(new_point)
+    if len(history) > 60:
+        history.pop(0)
+
+    if v["alert_level"] != "No Alert" or v["door_status"] == "Open":
+        alert_id = f"ALT-{vid[-3:]}-{int(time.time()) % 10000}"
+        if not any(a["vehicle_id"] == vid and (time.time() - a["raw_time"]) < 20 for a in space.alerts):
+            space.alerts.insert(0, {
+                "id": alert_id,
+                "vehicle_id": vid,
+                "route": v["route_name"],
+                "timestamp": ts_str,
+                "raw_time": time.time(),
+                "alert_level": v["alert_level"],
+                "condition": v["condition"],
+                "temp_front": v["temp_front"],
+                "temp_mid": v["temp_mid"],
+                "temp_rear": v["temp_rear"],
+                "gradient": v["thermal_gradient"],
+                "door_status": v["door_status"],
+                "event_class": "Spatially Localised (Rear Door Heat Influx)" if v["door_status"] == "Open"
+                               else "Temperature above the limit" if space.real_only else "Thermal Disparity"
+            })
+            if len(space.alerts) > 25:
+                space.alerts.pop()
+
 def tick(space, ts_str):
     """Move one space on by a step: positions, simulated temperatures, history and alerts (call with state_lock held)."""
+    if space.real_only:
+        # Nothing is simulated here. Readings arrive in apply_reading(); this only notices when they stop.
+        for v in space.fleet.values():
+            if v["data_source"] == "sensor" and time.time() - v["sensor_last_seen"] >= SENSOR_TIMEOUT_SEC:
+                v.update(data_source="offline", alert_level="No Data", condition="Sensor offline")
+        return
     for vid, v in space.fleet.items():
         # A lorry with a real sensor (Arduino/ESP32) that reported recently is
         # left alone: no simulated movement or temperature drift. Derived
@@ -455,42 +506,7 @@ def tick(space, ts_str):
 
         classify_alert(v)
 
-        new_point = {
-            "timestamp": ts_str,
-            "temp_front": v["temp_front"],
-            "temp_mid": v["temp_mid"],
-            "temp_rear": v["temp_rear"],
-            "temp_avg": v["temp_avg"],
-            "deviation": v["deviation"],
-            "gradient": v["thermal_gradient"],
-            "humidity": v["humidity"],
-            "door_status": v["door_status"],
-            "battery": v["battery_percent"]
-        }
-        space.history[vid].append(new_point)
-        if len(space.history[vid]) > 60:
-            space.history[vid].pop(0)
-
-        if v["alert_level"] != "No Alert" or v["door_status"] == "Open":
-            alert_id = f"ALT-{vid[-3:]}-{int(time.time()) % 10000}"
-            if not any(a["vehicle_id"] == vid and (time.time() - a["raw_time"]) < 20 for a in space.alerts):
-                space.alerts.insert(0, {
-                    "id": alert_id,
-                    "vehicle_id": vid,
-                    "route": v["route_name"],
-                    "timestamp": ts_str,
-                    "raw_time": time.time(),
-                    "alert_level": v["alert_level"],
-                    "condition": v["condition"],
-                    "temp_front": v["temp_front"],
-                    "temp_mid": v["temp_mid"],
-                    "temp_rear": v["temp_rear"],
-                    "gradient": v["thermal_gradient"],
-                    "door_status": v["door_status"],
-                    "event_class": "Spatially Localised (Rear Door Heat Influx)" if v["door_status"] == "Open" else "Thermal Disparity"
-                })
-                if len(space.alerts) > 25:
-                    space.alerts.pop()
+        record(space, v, ts_str)
 
 # Background Real-Time Generator & Streamer
 def live_stream_engine():
@@ -730,6 +746,7 @@ def get_fleet_state():
         lorries_safe = sum(1 for v in fleet.values() if v["alert_level"] == "No Alert")
         lorries_warn = sum(1 for v in fleet.values() if v["alert_level"] == "Warning")
         lorries_crit = sum(1 for v in fleet.values() if v["alert_level"] == "Critical")
+        no_data = sum(1 for v in fleet.values() if v["alert_level"] == "No Data")
         door_open_count = sum(1 for v in fleet.values() if v["door_status"] == "Open")
 
         active_v = fleet.get(active_vid)
@@ -748,6 +765,7 @@ def get_fleet_state():
                 "safe_count": lorries_safe,
                 "warning_count": lorries_warn,
                 "critical_count": lorries_crit,
+                "no_data_count": no_data,
                 "door_open_count": door_open_count
             },
             "hubs": space.hubs,
@@ -849,6 +867,35 @@ def select_vehicle():
             return jsonify({"status": "ok", "active_vehicle_id": vid})
         return jsonify({"status": "error", "message": "Vehicle not found"}), 404
 
+def ask_gemini(prompt):
+    """Gemini's answer, or None."""
+    if not GEMINI_API_KEY:
+        return None
+    try:
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key={GEMINI_API_KEY}"
+        resp = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, headers={"Content-Type": "application/json"}, timeout=3)
+        if resp.status_code == 200:
+            return resp.json()['candidates'][0]['content']['parts'][0]['text']
+    except Exception:
+        pass
+    return None
+
+def real_advisory(v):
+    """Advice for a member's truck, from what its sensor really sent and nothing else."""
+    if v["data_source"] != "sensor" or v["temp_avg"] is None:
+        return jsonify({"status": "no_data", "message": "There is no live temperature from a sensor in this truck, so there is nothing to check."}), 409
+    known = [("Front", "temp_front", " C"), ("Rear", "temp_rear", " C"), ("Humidity", "humidity", "%"), ("Door", "door_status", ""), ("Speed", "speed_kmh", " km/h")]
+    facts = [f"Temperature: {v['temp_avg']} C (limit -18 C)"] + [f"{name}: {v[key]}{unit}" for name, key, unit in known if v[key] is not None]
+    if v["trip_id"]:
+        facts += [f"Trip: {v['route_name']}", f"Cargo: {v['product']}, {v['cargo_load_kg']} kg", f"Driver: {v['driver']}"]
+    text = ask_gemini(f"You advise the owner of refrigerated truck {v['vehicle_id']}. These are the only facts known:\n" + "\n".join(facts)
+                      + "\nIn at most 4 short sentences say if the cargo is safe and what to do now. Never state a value that is not listed.")
+    if not text:
+        off = round(v["temp_avg"] + 18, 1)
+        text = "\n".join(facts) + "\n" + (f"It is {off} C warmer than the limit. Check the cooling unit and that the doors are shut." if off > 0
+                                         else "It is within the limit. Nothing to do.")
+    return jsonify({"status": "success", "vehicle_id": v["vehicle_id"], "advisory": text, "generated_at": datetime.now().strftime("%H:%M:%S")})
+
 @app.route('/api/ai/diagnose', methods=['POST'])
 def ai_diagnose():
     space = my_space()
@@ -858,6 +905,8 @@ def ai_diagnose():
         if vid not in space.fleet:
             return jsonify({"status": "error", "message": "Unknown vehicle_id"}), 404
         v = dict(space.fleet[vid])
+    if space.real_only:
+        return real_advisory(v)
     if not v["trip_id"]:  # parked: there is no driver or cargo to talk about
         v.update(driver="not assigned", driver_phone="truck is parked", product="None (parked)")
 
@@ -880,15 +929,7 @@ Provide a 4-point executive advisory for the fleet owner:
 3. IMMEDIATE DISPATCHER DIRECTIVE for driver {v['driver']} ({v['driver_phone']})
 4. FINANCIAL EXPOSURE (Rs.)"""
 
-    ai_text = None
-    if GEMINI_API_KEY:
-        try:
-            url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key={GEMINI_API_KEY}"
-            resp = requests.post(url, json={"contents": [{"parts": [{"text": prompt}]}]}, headers={"Content-Type": "application/json"}, timeout=3)
-            if resp.status_code == 200:
-                ai_text = resp.json()['candidates'][0]['content']['parts'][0]['text']
-        except Exception:
-            ai_text = None
+    ai_text = ask_gemini(prompt)
 
     if not ai_text:
         if v['temp_rear'] >= -10.0 or v['door_status'] == 'Open':
@@ -927,12 +968,12 @@ def apply_reading(sensor, payload, seen_at):
 
     tf, tm, tr = num("temp_front"), num("temp_mid"), num("temp_rear")
     base_t = num("temperature")
-    if tf is None and tm is None and tr is None and base_t is not None:
-        # Single-probe sensor: spread it across the three zones like the simulator does
-        tf, tm, tr = base_t - 1.2, base_t, base_t + 1.4
-
     with state_lock:
         space = spaces.for_sensor(sensor) or OWNER
+        if tf is None and tm is None and tr is None and base_t is not None:
+            # Single-probe sensor. The owner's demo fleet spreads it over the three zones like the simulator
+            # does; everyone else sees the one real value, kept as the middle zone.
+            tf, tm, tr = (None, base_t, None) if space.real_only else (base_t - 1.2, base_t, base_t + 1.4)
         if space is OWNER and not space.entries.truck_with_sensor(sensor):
             sensor = alias_map.get(sensor, sensor)
         space.entries.hear(sensor, round(tm if tm is not None else tf if tf is not None else tr, 1)
@@ -954,13 +995,22 @@ def apply_reading(sensor, payload, seen_at):
         if payload.get("door_status") is not None:
             v["door_status"] = str(payload["door_status"]).capitalize()
 
-        v["temp_avg"] = round((v["temp_front"] + v["temp_mid"] + v["temp_rear"]) / 3.0, 2)
-        v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
-        v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
+        temps = [v[k] for k in ("temp_front", "temp_mid", "temp_rear") if v[k] is not None]
+        if temps:
+            v["temp_avg"] = round(sum(temps) / len(temps), 2)
+            v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
+        if v["temp_front"] is not None and v["temp_rear"] is not None:
+            v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
         classify_alert(v)
         v["sensor_last_seen"] = seen_at
         v["data_source"] = "sensor"
         snapshot = dict(v)
+        if space.real_only:
+            # Save only what this reading holds, not values left over from an earlier one
+            sent = {"temp_front": tf, "temp_mid": tm, "temp_rear": tr, "speed_kmh": num("speed_kmh"), "gps_lat": num("gps_lat"), "gps_lng": num("gps_lng")}
+            snapshot.update({k: None for k, val in sent.items() if val is None})
+            if (tf, tm, tr) != (None, None, None):
+                record(space, v, datetime.fromtimestamp(seen_at).strftime("%H:%M:%S"))
 
     # Store every real sensor reading in Supabase right away (no throttle)
     if space is OWNER:
@@ -1093,7 +1143,8 @@ def export_csv():
                     "Battery_Percent": pt["battery"]
                 })
     # Built in memory: a file in static/ could be opened by every other account
-    body = pd.DataFrame(rows).to_csv(index=False)
+    body = pd.DataFrame(rows, columns=["Vehicle_ID", "Route", "Timestamp", "Temp_Detector_1_Front_C", "Temp_Detector_2_Mid_C", "Temp_Detector_3_Rear_C",
+                                       "Temp_Average_C", "Thermal_Gradient_Delta_C", "Humidity_Percent", "Door_Status", "Battery_Percent"]).to_csv(index=False)
     return app.response_class(body, mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=frostguard_telemetry.csv"})
 
 if __name__ == '__main__':

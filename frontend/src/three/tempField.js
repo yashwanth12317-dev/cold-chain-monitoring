@@ -9,6 +9,8 @@ export const FLOOR_Y = 1.25;   // top of cargo floor (m above ground)
 export const CEIL_Y = 3.6;     // underside of cargo roof
 export const HALF_W = 1.1;     // half of the interior width
 
+// A reading as a number; a missing one is NaN, never 0.
+export const num = (t) => (t == null ? NaN : +t);
 export const statusOf = (t) => (t == null || Number.isNaN(t) ? 'none' : t <= -18 ? 'ok' : t <= -15 ? 'warn' : 'crit');
 export const STATUS_HEX = { ok: '#12A36A', warn: '#C98100', crit: '#D92D3F', none: '#8497A8' };
 export const STATUS_TEXT = { ok: 'Within safe range', warn: 'Approaching limit', crit: 'Temperature excursion', none: 'No reading' };
