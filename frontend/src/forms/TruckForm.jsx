@@ -16,7 +16,7 @@ export default function TruckForm({ truck, places, start = {}, onClose, onSaved 
     <Sheet title={truck ? `Edit ${truck.name}` : 'Add a truck'} form={f} onClose={onClose} onSubmit={save} save={truck ? 'Save changes' : 'Add truck'}
       remove={truck && { label: 'remove truck', note: truck.trip_id ? 'Ends its trip and takes this truck off the map and the fleet.' : 'Takes this truck off the map and the fleet.', run: async () => { await send('DELETE', `/api/trucks/${truck.vehicle_id}`); onSaved(null); } }}>
       <img className="fg-truck" src={truckImg(f.v)} alt="" />
-      <fieldset className="fg-colours"><legend>Stripe colour</legend>
+      <fieldset className="fg-colours"><legend>Stripe colour: <b>{TRUCK_COLOURS.find((c) => c.hex === f.v.route_color)?.name}</b></legend>
         {TRUCK_COLOURS.map((c) => <label key={c.hex} title={c.name}><input type="radio" name="route_color" value={c.hex} checked={f.v.route_color === c.hex} onChange={() => f.set('route_color', c.hex)} aria-label={c.name} /><i style={{ background: c.hex }} /></label>)}
       </fieldset>
       {!truck && <Field label="Number plate" placeholder="TN-38-CC-181" autoCapitalize="characters" autoComplete="off" autoFocus {...f.bind('vehicle_id')} />}
