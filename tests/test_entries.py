@@ -35,6 +35,16 @@ def login(username="boss", password="owner-pass"):
     return c, c.post("/login", json={"username": username, "password": password})
 
 
+class ColourTest(unittest.TestCase):
+    def test_form_and_server_offer_the_same_colours_and_each_has_a_picture(self):
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "frontend", "src", "lib", "fleet.js"), encoding="utf-8") as f:
+            rows = re.findall(r"hex: '(#\w+)', name: '[^']+', pic: '([^']+)'", f.read())
+        self.assertEqual({h for h, _ in rows}, entries.COLOURS)
+        for _, pic in rows:
+            self.assertTrue(os.path.exists(os.path.join(root, "static", "app", "trucks", pic + ".webp")), pic)
+
+
 class CachingTest(unittest.TestCase):
     def test_browsers_keep_website_files_but_never_data(self):
         c, _ = login()

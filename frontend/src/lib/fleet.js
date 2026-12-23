@@ -41,10 +41,15 @@ export const tripTowns = (v) => { const p = (v.route_name || '').replace(/\(.*\)
 export const etaText = (v) => (!v.trip_id ? v.route_name : v.eta == null ? v.status_label : v.eta === 'Arrived' ? 'Arrived' : `ETA ${v.eta}`);
 export const fmtT = (t) => (t != null && Number.isFinite(+t) ? `${(+t).toFixed(1)}°` : '—');
 // The truck pictures differ only in stripe colour, so any truck uses the picture with its own colour.
+// The server accepts exactly these (COLOURS in entries.py).
 export const TRUCK_COLOURS = [
-  { hex: '#3b82f6', name: 'Blue', pic: 'TN-38-CC-181' }, { hex: '#10b981', name: 'Green', pic: 'TN-43-CC-309' },
-  { hex: '#14b8a6', name: 'Teal', pic: 'TN-39-CC-735' }, { hex: '#6366f1', name: 'Indigo', pic: 'TN-33-CC-204' },
-  { hex: '#8b5cf6', name: 'Violet', pic: 'TN-38-CC-512' }, { hex: '#ec4899', name: 'Pink', pic: 'TN-33-CC-618' },
-  { hex: '#f97316', name: 'Orange', pic: 'TN-28-CC-890' }, { hex: '#f59e0b', name: 'Amber', pic: 'TN-41-CC-276' },
+  { hex: '#3b82f6', name: 'Blue', pic: 'TN-38-CC-181' }, { hex: '#1e3a8a', name: 'Navy', pic: 'navy' },
+  { hex: '#38bdf8', name: 'Sky blue', pic: 'sky' }, { hex: '#14b8a6', name: 'Teal', pic: 'TN-39-CC-735' },
+  { hex: '#10b981', name: 'Green', pic: 'TN-43-CC-309' }, { hex: '#84cc16', name: 'Lime', pic: 'lime' },
+  { hex: '#facc15', name: 'Yellow', pic: 'yellow' }, { hex: '#f59e0b', name: 'Amber', pic: 'TN-41-CC-276' },
+  { hex: '#f97316', name: 'Orange', pic: 'TN-28-CC-890' }, { hex: '#dc2626', name: 'Red', pic: 'red' },
+  { hex: '#7f1d1d', name: 'Maroon', pic: 'maroon' }, { hex: '#ec4899', name: 'Pink', pic: 'TN-33-CC-618' },
+  { hex: '#8b5cf6', name: 'Violet', pic: 'TN-38-CC-512' }, { hex: '#6366f1', name: 'Indigo', pic: 'TN-33-CC-204' },
+  { hex: '#92561f', name: 'Brown', pic: 'brown' }, { hex: '#27272a', name: 'Black', pic: 'black' },
 ];
 export const truckImg = (v) => `/static/app/trucks/${(TRUCK_COLOURS.find((c) => c.hex === v.route_color) || TRUCK_COLOURS[0]).pic}.webp`;

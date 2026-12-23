@@ -21,7 +21,8 @@ PLATE = re.compile(r"([A-Z]{2})(\d{1,2})([A-Z]{1,3})(\d{1,4})")
 SENSOR = re.compile(r"[A-Z0-9][A-Z0-9_.:-]{1,39}")
 PHONE = re.compile(r"\+?[0-9][0-9 ()-]{6,18}")
 # Stripe colours that have a matching truck picture
-COLOURS = {"#6366f1", "#3b82f6", "#10b981", "#f59e0b", "#8b5cf6", "#ec4899", "#14b8a6", "#f97316"}
+COLOURS = {"#3b82f6", "#1e3a8a", "#38bdf8", "#14b8a6", "#10b981", "#84cc16", "#facc15", "#f59e0b",
+           "#f97316", "#dc2626", "#7f1d1d", "#ec4899", "#8b5cf6", "#6366f1", "#92561f", "#27272a"}  # TRUCK_COLOURS in fleet.js
 ROAD_FACTOR, AVG_KMH = 1.3, 45.0             # straight line -> road distance, average truck speed
 MAX_ROOMS = 8
 MAX_TRUCKS, MAX_WAREHOUSES = 200, 60                # in the owner's space

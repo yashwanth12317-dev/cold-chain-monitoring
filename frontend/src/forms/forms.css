@@ -25,7 +25,7 @@
 .fg-note { margin: 0; font-size: 13px; line-height: 1.45; color: #5E5E63; } .fg-note b { color: var(--ink); }
 
 .fg-truck { display: block; width: min(300px, 80%); aspect-ratio: 16 / 9; object-fit: contain; margin: -6px auto -8px; }
-.fg-colours { border: 0; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; } .fg-colours legend { margin-bottom: 8px; }
+.fg-colours { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(8, 40px); justify-content: space-between; gap: 6px 0; } .fg-colours legend { margin-bottom: 8px; }
 .fg-colours label { position: relative; display: grid; place-items: center; width: 40px; height: 40px; cursor: pointer; }
 .fg-colours input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; } .fg-colours i { width: 30px; height: 30px; border-radius: 10px; }
 .fg-colours input:checked + i { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ink); } .fg-colours input:focus-visible + i { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--ink), 0 0 0 9px var(--brand); }
