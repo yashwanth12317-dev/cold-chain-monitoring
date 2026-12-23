@@ -142,10 +142,11 @@ button { font: inherit; color: inherit; }
 /* ---------------------------------------------------------------- detail sheet */
 .detail { position: fixed; z-index: 25; right: 14px; top: 90px; bottom: 14px; width: 410px; overflow-y: auto; padding: 0 22px 28px; background: #fff; border-radius: 26px; box-shadow: 0 2px 6px rgba(0,0,0,.04), 0 40px 80px -24px rgba(0,0,0,.4); scrollbar-width: thin; }
 @keyframes slide { from { opacity: 0; transform: translateX(24px); } }
-.d-head { display: flex; justify-content: space-between; align-items: flex-start; margin: 0 -22px; padding: 20px 22px 18px; background: var(--brand); position: sticky; top: 0; z-index: 2; }
+.d-head { margin: 0 -22px; padding: 14px 22px 18px; background: var(--brand); position: sticky; top: 0; z-index: 2; }
 .d-head .kicker { color: rgba(17,17,17,.7); }
+.d-nav { display: flex; justify-content: space-between; align-items: center; margin: 0 -6px 14px; }
 .d-head h2 { margin: 6px 0 0; font-size: 28px; line-height: 1.08; font-weight: 800; }
-.x { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--ink); color: var(--brand); font-size: 22px; line-height: 1; cursor: pointer; flex: none; }
+.x { width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--ink); color: var(--brand); font-size: 22px; line-height: 1; cursor: pointer; flex: none; }
 .d-hero { position: relative; margin: 6px -12px 0; } .truck-img.hero { aspect-ratio: 16 / 9.5; margin: 0; filter: drop-shadow(0 22px 18px rgba(0,0,0,.16)); }
 .d-hero .st { position: absolute; left: 12px; bottom: 10px; background: #fff; box-shadow: 0 4px 12px -4px rgba(0,0,0,.25); }
 .d-big { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 4px 0 14px; }
@@ -198,7 +199,7 @@ button { font: inherit; color: inherit; }
   .alerts { max-height: none; flex: none; box-shadow: 0 0 0 1px rgba(0,0,0,.07); } .alist { overflow: visible; }
   .nums b { font-size: 24px; } .nums div { padding: 8px; }
   .detail { position: fixed; left: 0; right: 0; bottom: 0; top: 96px; width: auto; border-radius: 26px 26px 0 0; z-index: 40; padding: 0 18px 28px; }
-  .d-head { margin: 0 -18px; padding: 18px 18px 16px; border-radius: 26px 26px 0 0; }
+  .d-head { margin: 0 -18px; padding: 12px 18px 16px; border-radius: 26px 26px 0 0; }
   .page { padding-top: 140px; }
 }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } }
@@ -281,14 +282,6 @@ button { font: inherit; color: inherit; }
 .map-skel { position: absolute; inset: 0; z-index: 1; background: #ECEBE6; }
 .map-skel-in { position: absolute; inset: 0; border-radius: 0; opacity: .7; }
 
-/* live map: only the map, the trucks, and a card for the truck you tap */
-.pin-card { position: absolute; z-index: 25; left: 18px; bottom: 24px; width: 320px; padding: 16px; background: #fff; border-radius: 22px; box-shadow: 0 2px 6px rgba(0,0,0,.05), 0 30px 60px -20px rgba(0,0,0,.45); display: flex; flex-direction: column; gap: 10px; }
-.pin-card.crit { background: linear-gradient(180deg, #FFF0EE, #fff 60%); }
-.pc-top { display: flex; align-items: center; gap: 8px; } .pc-top .x { margin-left: auto; }
-.x.sm { width: 32px; height: 32px; font-size: 18px; }
-.pc-name { font: 800 20px var(--display); letter-spacing: -.02em; }
-.pc-row { display: flex; align-items: baseline; justify-content: space-between; } .pc-row b { font: 800 30px/1 var(--display); letter-spacing: -.03em; } .pc-row span { font: 600 11px/1.5 var(--monof); color: var(--muted); text-align: right; }
-.pin-card.warn .pc-row b { color: var(--amber); } .pin-card.crit .pc-row b { color: var(--red-text); }
 .pill.wide { width: 100%; }
 
 /* fleet + alerts pages */
@@ -298,13 +291,11 @@ button { font: inherit; color: inherit; }
 .acts .hold { min-width: 168px; }
 
 @media (max-width: 900px) {
-    .pin-card { left: 10px; right: 10px; bottom: calc(14px + env(safe-area-inset-bottom)); width: auto; }
   .sx.open { width: 100%; }
 }
 
-/* link back from the People page */
-.to-wh { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 14px; border-radius: 12px; background: rgba(255,255,255,.12); color: #fff; font-weight: 700; font-size: 14px; text-decoration: none; }
-.to-wh:hover { background: rgba(255,255,255,.2); }
+/* the People page has only a back button and the logo */
+.bar.ppl-bar { grid-template-columns: auto 1fr; gap: 16px; height: auto; padding: 8px 12px 8px 8px; }
 
 /* entry points on the console */
 .head-acts { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex: 1; min-width: 0; }
@@ -330,6 +321,26 @@ button { font: inherit; color: inherit; }
 .tc-none b, .d-lack b { font: 700 16px var(--display); color: var(--ink); }
 .d-lack { margin-bottom: 14px; padding: 16px; } .d-lack p { margin: 0; font-size: 14.5px; } .d-lack .pill { margin-top: 10px; }
 .d-big { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); } .d-big em { font: 600 15px Inter, sans-serif; color: #5E5E63; margin-top: auto; }
-.tcard.none .tc-temp b, .pin-card.none .pc-row b { color: #5E5E63; }
-.pc-none { margin: 0; font-size: 14px; line-height: 1.45; color: #5E5E63; } .pc-none b { color: var(--ink); }
+.tcard.none .tc-temp b { color: #5E5E63; }
 @media (max-width: 480px) { .nums.five { grid-template-columns: repeat(3, 1fr); } }
+
+/* live map: the large popup for the truck you tap. Same parts as the side panel, laid out in two columns. */
+.truck-pop { position: fixed; inset: 0; margin: auto; width: min(1080px, calc(100vw - 48px)); height: fit-content; max-width: none; max-height: calc(100dvh - 48px); padding: 0; border: 0; border-radius: 28px; overflow: hidden; background: #fff; color: var(--ink); font-family: Inter, system-ui, sans-serif; box-shadow: 0 40px 100px -20px rgba(0,0,0,.6); }
+.truck-pop[open] { display: flex; flex-direction: column; animation: pop-in .26s cubic-bezier(.23,1,.32,1); }
+@keyframes pop-in { from { opacity: 0; transform: scale(.94); } }
+.truck-pop::backdrop { background: rgba(17,17,17,.5); }
+.truck-pop .d-head { flex: none; margin: 0; padding: 16px 28px 20px; }
+.truck-pop .d-id { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 14px; } .truck-pop .d-id .kicker { flex-basis: 100%; }
+.truck-pop .d-head h2 { margin: 0; font-size: 36px; } .truck-pop .plate.lg { margin: 0; font-size: 15px; }
+.tp-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 32px; align-items: start; padding: 20px 28px 28px; scrollbar-width: thin; }
+.truck-pop .d-big b { font-size: 34px; } .truck-pop .d-big div { padding: 16px; }
+.truck-pop .zones.lab .zt { font-size: 20px; } .truck-pop .zbar { height: 7px; }
+.truck-pop .specs { margin-bottom: 0; } .truck-pop .specs dd { font-size: 15px; }
+.truck-pop .d-actions { margin-bottom: 14px; }
+@media (max-width: 900px) {
+  .truck-pop { inset: 10px 0 0; width: 100%; height: auto; max-height: none; border-radius: 26px 26px 0 0; }
+  .truck-pop .d-head { padding: 12px 18px 16px; } .truck-pop .d-head h2 { font-size: 28px; }
+  .truck-pop .d-big b { font-size: 26px; } .truck-pop .d-big div { padding: 12px; }
+  .tp-body > div { display: contents; } .tp-body .d-hero { order: -2; } .tp-body .tp-read { order: -1; } /* one column: picture, readings, then buttons */
+  .tp-body { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 12px 18px calc(28px + env(safe-area-inset-bottom)); }
+}

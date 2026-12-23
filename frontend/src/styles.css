@@ -40,3 +40,9 @@ h1, h2, h3 { font-family: var(--display); letter-spacing: -.02em; }
 .boot { position: fixed; inset: 0; display: grid; place-items: center; background: var(--bg); }
 .boot span { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--brand); color: var(--ink); font-size: 22px; animation: breathe 1.4s ease-in-out infinite; }
 @keyframes breathe { 50% { transform: scale(.92); opacity: .7; } }
+
+/* the back button, the same on every screen */
+.back { display: inline-flex; align-items: center; gap: 8px; flex: none; min-height: 44px; padding: 0 18px 0 13px; border: 0; border-radius: 14px; background: var(--ink); color: #fff; font: 700 15px Inter, system-ui, sans-serif; cursor: pointer; transition: transform .15s, filter .2s; }
+.back svg { color: var(--brand); } .back:hover svg { transform: translateX(-2px); } .back svg { transition: transform .15s; }
+.back:active { transform: scale(.97); }
+.bar .back, .xp-top .back { background: var(--brand); color: var(--ink); } .bar .back svg, .xp-top .back svg { color: inherit; }

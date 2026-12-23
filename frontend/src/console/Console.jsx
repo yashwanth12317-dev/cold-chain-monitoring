@@ -2,8 +2,8 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import FleetMap from './FleetMap.jsx';
 import Detail from './Detail.jsx';
-import { TruckCard, AlertCard, Empty, Status, Summary } from './Parts.jsx';
-import { useFleet, levelOf, etaText, fmtT, sensorState } from '../lib/fleet.js';
+import { TruckCard, AlertCard, Empty, Summary } from './Parts.jsx';
+import { useFleet, levelOf } from '../lib/fleet.js';
 import { GlideTabs, Magnetic, HoldButton, ProgressButton, OriginPop, SearchExpand, VelocityTilt, Handoff, handItem, Skel, downloadWithProgress } from './motion.jsx';
 import Trips from './Trips.jsx';
 import TruckForm from '../forms/TruckForm.jsx';
@@ -22,6 +22,10 @@ const viewFromUrl = () => {
   const h = location.hash.slice(1);
   return VIEWS.some(([k]) => k === h) ? h : 'live';
 };
+// An open truck is in the address too (?truck=TN-38-CC-181), so back, forward and reload all find it again.
+const truckFromUrl = () => new URLSearchParams(location.search).get('truck');
+const urlFor = (view, truck) => (view === 'warehouses' ? (viewFromUrl() === 'warehouses' ? location.pathname : '/warehouse') : '/')
+  + (truck ? `?truck=${encodeURIComponent(truck)}` : '') + (view === 'live' || view === 'warehouses' ? '' : `#${view}`);
 
 // Account menu: grows out of the avatar (origin-aware).
 function Profile({ me }) {
@@ -71,8 +75,8 @@ const AlertSkel = () => (
 export default function Console() {
   const { data, error, setData, refresh } = useFleet(3000);
   const [view, setView] = useState(viewFromUrl);
-  const [sel, setSel] = useState(null);           // truck open in the detail drawer (every view but Live)
-  const [pin, setPin] = useState(null);           // { id, pt } truck picked on the live map
+  const [sel, setSel] = useState(truckFromUrl);   // truck whose details are open: a popup on Live, a side panel elsewhere
+  const [pin, setPin] = useState(null);           // truck highlighted on the live map
   const [layer, setLayer] = useState('light');
   const [me, setMe] = useState({ name: '', role: '', is_owner: false });
   const [form, setForm] = useState(null);         // { kind: 'truck' | 'trip', truck, start } while a form is open
@@ -80,9 +84,25 @@ export default function Console() {
   const [arrive] = useState(() => { try { const a = sessionStorage.getItem('fg-arrive'); sessionStorage.removeItem('fg-arrive'); return !!a; } catch (e) { return false; } });
   const [q, setQ] = useState('');
   useEffect(() => { fetch('/api/me', { credentials: 'same-origin' }).then((r) => r.json()).then((j) => setMe(j)).catch(() => {}); }, []);
-  useEffect(() => { if (viewFromUrl() !== view) history.replaceState(null, '', view === 'warehouses' ? '/warehouse' : view === 'live' ? '/' : `/#${view}`); }, [view]);
-  useEffect(() => { const back = () => setView(viewFromUrl()); window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back); }, []);
-  useEffect(() => { if (view === 'live') setSel(null); else setPin(null); }, [view]);
+  // Every step (tab, truck, form) is one entry in the browser history, so the back buttons here, the browser's
+  // and the phone's all do the same thing: undo the last step. The entry says what it opened.
+  useEffect(() => {
+    const back = () => { setView(viewFromUrl()); setSel(truckFromUrl()); if (!history.state?.form) setForm(null); };
+    window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back);
+  }, []);
+  useEffect(() => { if (view !== 'live') setPin(null); else if (sel) setPin(sel); }, [view, sel]);
+  const go = useCallback((next) => { if (next === viewFromUrl() && !truckFromUrl()) return; history.pushState(null, '', urlFor(next)); setView(next); setSel(null); }, []);
+  const openTruck = useCallback((id) => {
+    const url = urlFor(viewFromUrl(), id);
+    if (truckFromUrl()) history.replaceState(history.state, '', url); else history.pushState({ truck: true }, '', url);
+    setSel(id);
+  }, []);
+  const closeTruck = useCallback(() => {
+    if (history.state?.truck) { history.back(); return; }
+    history.replaceState(null, '', urlFor(viewFromUrl())); setSel(null); // the page was opened with this truck
+  }, []);
+  const openForm = useCallback((f) => { history.pushState({ ...history.state, form: true }, ''); setForm(f); }, []);
+  const closeForm = useCallback(() => { if (history.state?.form) history.back(); else setForm(null); }, []);
 
   const fleet = data?.fleet;
   const list = useMemo(() => Object.values(fleet || {}).sort((a, b) => ORDER[levelOf(a)] - ORDER[levelOf(b)] || a.vehicle_id.localeCompare(b.vehicle_id)), [fleet]);
@@ -96,9 +116,20 @@ export default function Console() {
   const sum = data?.fleet_summary;
   const kicker = `${data?.region || 'Fleet'} · ${data?.timestamp?.slice(11) || '—'}`;
 
-  const locate = useCallback((vid) => { setView('live'); setPin({ id: vid, pt: null }); }, []);
-  const details = useCallback((vid) => { setView('fleet'); setTimeout(() => setSel(vid), 0); }, []);
-  const saved = () => { setForm(null); setSaves((n) => n + 1); refresh(); };
+  // Show a truck on the map. One without GPS is not on the map, so open its details there instead.
+  const locate = (vid) => {
+    const lost = fleet?.[vid]?.gps_lat == null;
+    if (view === 'live') closeTruck(); else go('live');
+    if (lost) openTruck(vid); else setPin(vid);
+  };
+  const reload = () => { setSaves((n) => n + 1); refresh(); };
+  const saved = () => { closeForm(); reload(); };
+  const savedTruck = (id) => {
+    reload();
+    if (id && id === sel) { closeForm(); return; }
+    // A new truck: its details take the form's place. A removed one: its details are gone.
+    history.replaceState(id ? { truck: true } : null, '', urlFor(view, id)); setForm(null); setSel(id); setQ('');
+  };
   const ack = async (a, note) => {
     const r = await post('/api/alerts/acknowledge', { alert_id: a.id, operator_name: me.name || 'Fleet Dispatcher', action_note: note || 'Acknowledged from FrostGuard console.' });
     if (!r.ok) return false;
@@ -114,16 +145,8 @@ export default function Console() {
 
   // A new account has no trucks yet: say what to add first instead of showing an empty page.
   const empty = fleet && !list.length && (places.length
-    ? <Empty title="Add your first truck" text="Give it a number plate and a name, and choose the warehouse where it is parked." action="Add truck" onAction={() => setForm({ kind: 'truck' })} />
-    : <Empty title="Start with a warehouse" text="This is your own private space. Add a warehouse first, then a truck to park there." plus={false} action="Go to Warehouses" onAction={() => setView('warehouses')} />);
-
-  const pv = pin && fleet?.[pin.id];
-  const mapEl = useRef(null);
-  const pinOrigin = useCallback(() => {
-    if (!pin?.pt) return null;
-    const r = mapEl.current?.getBoundingClientRect();
-    return r && { x: r.left + pin.pt.x, y: r.top + pin.pt.y };
-  }, [pin]);
+    ? <Empty title="Add your first truck" text="Give it a number plate and a name, and choose the warehouse where it is parked." action="Add truck" onAction={() => openForm({ kind: 'truck' })} />
+    : <Empty title="Start with a warehouse" text="This is your own private space. Add a warehouse first, then a truck to park there." plus={false} action="Go to Warehouses" onAction={() => go('warehouses')} />);
 
   return (
     <MotionConfig reducedMotion="user">
@@ -131,7 +154,7 @@ export default function Console() {
         <header className="bar">
           <a className="logo" href="/" aria-label="FrostGuard home"><span className="flake" aria-hidden="true">❄</span><span>Frost<b>Guard</b></span></a>
           <nav aria-label="Views">
-            <GlideTabs id="views" role="navigation" items={VIEWS} value={view} onChange={setView} magnetic
+            <GlideTabs id="views" role="navigation" items={VIEWS} value={view} onChange={go} magnetic
               badge={(k) => k === 'alerts' && alerts.length > 0 && <b className="badge">{alerts.length}</b>} />
           </nav>
           <div className="bar-r">
@@ -142,23 +165,12 @@ export default function Console() {
 
         {/* LIVE: only the map and the trucks on it */}
         {view === 'live' && (
-          <div className="map-wrap" ref={mapEl}>
-            {fleet && <FleetMap fleet={fleet} hubs={data.hubs} selected={pin?.id || null} geoKey={data.geoapify_api_key} layer={layer}
-              onSelect={(id, pt) => setPin((p) => (p?.id === id ? null : { id, pt }))} onBackground={() => setPin(null)} />}
+          <div className="map-wrap">
+            {fleet && <FleetMap fleet={fleet} hubs={data.hubs} selected={pin} geoKey={data.geoapify_api_key} layer={layer}
+              onSelect={openTruck} onBackground={() => setPin(null)} />}
             <AnimatePresence>{!fleet && <motion.div key="mskel" className="map-skel" exit={{ opacity: 0, transition: { duration: 0.3 } }} aria-label="Loading map"><Skel className="map-skel-in" /></motion.div>}</AnimatePresence>
             <div className="layer-tog"><GlideTabs id="layer" className="sm" label="Map style" items={[['light', 'Map'], ['satellite', 'Satellite']]} value={layer} onChange={setLayer} /></div>
             {empty && <div className="empty-map">{empty}</div>}
-            <AnimatePresence>
-              {pv && (
-                <OriginPop key={pv.vehicle_id} className={`pin-card ${levelOf(pv)}`} origin={pinOrigin} role="dialog" aria-label={`${pv.vehicle_id} on the map`}>
-                  <div className="pc-top"><span className="plate">{pv.vehicle_id}</span><Status v={pv} /><button className="x sm" onClick={() => setPin(null)} aria-label="Close">×</button></div>
-                  <div className="pc-name">{pv.name}</div>
-                  {pv.data_source === 'none' ? <p className="pc-none"><b>{sensorState(pv).title}.</b> {sensorState(pv).text}</p>
-                    : <div className="pc-row"><b>{fmtT(pv.temp_avg)}</b><span>{pv.speed_kmh != null && <>{Math.round(pv.speed_kmh)} km/h<br /></>}{etaText(pv)}</span></div>}
-                  <Magnetic strength={0.15} className="block"><button className="pill go wide" onClick={() => details(pv.vehicle_id)}>Truck details</button></Magnetic>
-                </OriginPop>
-              )}
-            </AnimatePresence>
           </div>
         )}
 
@@ -168,14 +180,14 @@ export default function Console() {
               <div><span className="kicker">Fleet · {fleet ? list.length : '–'} refrigerated {list.length === 1 ? 'truck' : 'trucks'}</span><h1>Every truck. Every degree.</h1></div>
               <div className="head-acts">
                 <SearchExpand value={q} onChange={setQ} placeholder="Find a truck, driver, route or cargo" />
-                <button type="button" className="add" disabled={!fleet} onClick={() => setForm({ kind: 'truck' })}>Add truck</button>
+                <button type="button" className="add" disabled={!fleet} onClick={() => openForm({ kind: 'truck' })}>Add truck</button>
               </div>
             </div>
             <Summary total={sum?.total_transports} ok={sum?.safe_count} warn={sum?.warning_count} crit={sum?.critical_count} none={sum?.no_data_count} kicker={kicker} />
             <Handoff ready={!!fleet} className="grid" skeleton={Array.from({ length: 8 }, (_, i) => <CardSkel key={i} />)}>
               {shown.map((v) => (
                 <motion.div key={v.vehicle_id} variants={handItem} layout="position">
-                  <VelocityTilt><TruckCard v={v} big selected={sel === v.vehicle_id} onClick={() => setSel(sel === v.vehicle_id ? null : v.vehicle_id)} /></VelocityTilt>
+                  <VelocityTilt><TruckCard v={v} big selected={sel === v.vehicle_id} onClick={() => (sel === v.vehicle_id ? closeTruck() : openTruck(v.vehicle_id))} /></VelocityTilt>
                 </motion.div>
               ))}
             </Handoff>
@@ -185,13 +197,13 @@ export default function Console() {
         )}
 
         {view === 'trips' && (
-          <Trips empty={empty} list={list} past={data?.past_trips || []} ready={!!fleet} refresh={refresh} onOpen={(id) => setSel(sel === id ? null : id)}
-            onStart={(start) => setForm({ kind: 'trip', start })} onEdit={(truck) => setForm({ kind: 'trip', truck })} />
+          <Trips empty={empty} list={list} past={data?.past_trips || []} ready={!!fleet} refresh={refresh} onOpen={(id) => (sel === id ? closeTruck() : openTruck(id))}
+            onStart={(start) => openForm({ kind: 'trip', start })} onEdit={(truck) => openForm({ kind: 'trip', truck })} />
         )}
 
         {view === 'warehouses' && (
           <Suspense fallback={<main className="page"><Skel style={{ width: '60%', height: 76, marginTop: 40 }} /></main>}>
-            <Warehouse kicker={kicker} saves={saves} onForm={setForm} onOpen={(id) => setSel(sel === id ? null : id)} onSaved={refresh} />
+            <Warehouse kicker={kicker} saves={saves} onForm={openForm} onOpen={(id) => (sel === id ? closeTruck() : openTruck(id))} onSaved={refresh} />
           </Suspense>
         )}
 
@@ -203,7 +215,7 @@ export default function Console() {
               <AnimatePresence initial={false}>
                 {alerts.map((a) => (
                   <motion.div key={a.id} variants={handItem} layout exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.18, ease: 'easeIn' } }}>
-                    <AlertCard a={a} onAck={ack} onOpen={locate} onDetails={details} />
+                    <AlertCard a={a} onAck={ack} onOpen={locate} />
                   </motion.div>
                 ))}
               </AnimatePresence>
@@ -229,13 +241,12 @@ export default function Console() {
         )}
 
         <AnimatePresence>
-          {view !== 'live' && sel && fleet?.[sel] && <Detail key={sel} v={fleet[sel]} onClose={() => setSel(null)} onLocate={() => locate(sel)} onEdit={() => setForm({ kind: 'truck', truck: fleet[sel] })}
-            onTrip={() => setForm(fleet[sel].trip_id ? { kind: 'trip', truck: fleet[sel] } : { kind: 'trip', start: { vehicle_id: sel, from_hub: fleet[sel].at_hub } })} />}
+          {sel && fleet?.[sel] && <Detail key={view === 'live' ? `map-${sel}` : sel} popup={view === 'live'} v={fleet[sel]} onClose={closeTruck} onLocate={() => locate(sel)} onEdit={() => openForm({ kind: 'truck', truck: fleet[sel] })}
+            onTrip={() => openForm(fleet[sel].trip_id ? { kind: 'trip', truck: fleet[sel] } : { kind: 'trip', start: { vehicle_id: sel, from_hub: fleet[sel].at_hub } })} />}
         </AnimatePresence>
-        {form?.kind === 'trip' && <TripForm truck={form.truck} start={form.start} places={places} onClose={() => setForm(null)} onSaved={saved} />}
+        {form?.kind === 'trip' && <TripForm truck={form.truck} start={form.start} places={places} onClose={closeForm} onSaved={saved} />}
         {form?.kind === 'truck' && (
-          <TruckForm truck={form.truck} start={form.start} places={places} onClose={() => setForm(null)}
-            onSaved={(id) => { saved(); setQ(''); setSel(id); }} />
+          <TruckForm truck={form.truck} start={form.start} places={places} onClose={closeForm} onSaved={savedTruck} />
         )}
       </div>
     </MotionConfig>

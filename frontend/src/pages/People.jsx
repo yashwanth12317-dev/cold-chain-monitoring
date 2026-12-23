@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { HoldButton, Skel } from '../console/motion.jsx';
 import { send } from '../forms/Sheet.jsx';
+import BackButton, { leavePage } from '../components/BackButton.jsx';
 import '../console/console.css';
 
 const day = (t) => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
@@ -19,7 +20,7 @@ export default function People() {
   return (
     <MotionConfig reducedMotion="user">
       <div className="console v-fleet">
-        <header className="bar"><a className="logo" href="/" aria-label="FrostGuard home"><span className="flake" aria-hidden="true">❄</span><span>Frost<b>Guard</b></span></a><span /><div className="bar-r"><a className="to-wh" href="/">Back to trucks</a></div></header>
+        <header className="bar ppl-bar"><BackButton onClick={() => leavePage('/')} /><a className="logo" href="/" aria-label="FrostGuard home"><span className="flake" aria-hidden="true">❄</span><span>Frost<b>Guard</b></span></a></header>
         <main className="page ppl">
           <div className="page-head"><h1>People</h1></div>
           {err && <div className="fg-alert" role="alert">{err}</div>}
