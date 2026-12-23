@@ -2,10 +2,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
 import { HoldButton, Skel } from '../console/motion.jsx';
 import { send } from '../forms/Sheet.jsx';
+import { IST } from '../lib/fleet.js';
 import BackButton, { leavePage } from '../components/BackButton.jsx';
 import '../console/console.css';
 
-const day = (t) => new Date(t * 1000).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+const day = (t) => new Date(t * 1000).toLocaleDateString('en-GB', { timeZone: IST, day: 'numeric', month: 'long', year: 'numeric' });
 
 // Owner only: see who has an account, and remove people.
 export default function People() {

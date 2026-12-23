@@ -1,14 +1,14 @@
 -- FrostGuard Cold Chain Monitoring - Supabase PostgreSQL Schema
 -- Run all of this once in Supabase -> SQL Editor -> New query -> Run. Safe to re-run.
 --
--- The Flask app writes with the publishable key (role "anon"), so Row Level Security
--- below allows anon to INSERT/UPDATE and anyone to SELECT. Nobody can DELETE through it.
+-- The key that the app and other dashboards use is public, so with it these tables can only be read.
+-- The app also has a secret, and saves through the functions in supabase_fleet.sql.
 
 -- 1. Vehicles: latest state of each lorry ----------------------------------------
 CREATE TABLE IF NOT EXISTS vehicles (
     vehicle_id TEXT PRIMARY KEY,
     name TEXT NOT NULL,
-    driver TEXT,
+    driver TEXT,                              -- kept empty, as are the phone and cargo value: this table is public
     driver_phone TEXT,
     product TEXT,
     cargo_load_kg NUMERIC,
@@ -78,14 +78,13 @@ DROP POLICY IF EXISTS "app update vehicles"      ON vehicles;
 DROP POLICY IF EXISTS "app insert telemetry"     ON telemetry_logs;
 DROP POLICY IF EXISTS "app insert alerts"        ON alerts;
 
+-- Other dashboards, such as ChillTrack, may read. Nobody can add, change or delete with the public key:
+-- the website does that through the functions in supabase_fleet.sql.
 CREATE POLICY "public read vehicles"  ON vehicles       FOR SELECT TO anon, authenticated USING (true);
 CREATE POLICY "public read telemetry" ON telemetry_logs FOR SELECT TO anon, authenticated USING (true);
 CREATE POLICY "public read alerts"    ON alerts         FOR SELECT TO anon, authenticated USING (true);
--- upsert on vehicles needs INSERT + UPDATE (and SELECT, covered above)
-CREATE POLICY "app insert vehicles"   ON vehicles       FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "app update vehicles"   ON vehicles       FOR UPDATE TO anon USING (true) WITH CHECK (true);
-CREATE POLICY "app insert telemetry"  ON telemetry_logs FOR INSERT TO anon WITH CHECK (true);
-CREATE POLICY "app insert alerts"     ON alerts         FOR INSERT TO anon WITH CHECK (true);
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON vehicles, telemetry_logs, alerts FROM anon, authenticated;
+REVOKE ALL ON SEQUENCE telemetry_logs_id_seq, alerts_id_seq FROM anon, authenticated;
 
 -- 5. Realtime (lets other dashboards, e.g. ChillTrack, receive changes instantly) --
 DO $$ BEGIN

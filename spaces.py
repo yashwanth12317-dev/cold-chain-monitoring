@@ -10,12 +10,15 @@ real sensor sends it, and nothing is filled in or worked out from a guess.
 Each member space has a code, like K7QF2MXA. It starts the ids of its saved records (K7QF2MXA/TN-38-CC-1)
 and of its sensors (K7QF2MXA-01), so a reading can only ever reach the account whose code it carries.
 """
+import copy
 import random
 import threading
-from datetime import datetime, timedelta
+import time
 
+import alerts
+from clock import india
 from entries import Entries
-from store import store
+from store import StoreError, store
 
 state_lock = threading.Lock()   # held while reading or changing any space's live values
 _open_lock = threading.Lock()
@@ -50,11 +53,17 @@ class Space:
         self.hubs = {} if hubs is None else hubs
         self.rooms = {} if rooms is None else rooms
         self.history = {}       # vehicle_id -> latest readings, for the live charts
-        self.alerts, self.audit = [], []
+        self.alerts, self.audit = [], []        # open and resolved alerts (see alerts.py)
+        self.quiet = {}         # vehicle_id -> acknowledged trouble that is still going on
+        self.raised = []        # alerts not yet written to the database's alert log
+        self.unsaved = False    # the alerts changed since they were last saved
+        self.closed = False     # the account was removed
+        self.save_lock = threading.Lock()
         self.active = next(iter(self.fleet), None)
         for v in self.fleet.values():
             self._seed(v)
-        self.entries = Entries(self, store.scope(code), state_lock)
+        self.saved = store.scope(code)
+        self.entries = Entries(self, self.saved, state_lock)
 
     def add_vehicle(self, vid, v):
         if self.real_only:
@@ -66,6 +75,7 @@ class Space:
 
     def forget_readings(self, v):
         """The truck got another sensor: what the old one sent is no longer about this truck."""
+        alerts.forget_truck(self, v["vehicle_id"])
         if self.real_only:
             v.update(NO_READINGS)
             self.history[v["vehicle_id"]] = []
@@ -73,15 +83,50 @@ class Space:
     def drop_vehicle(self, vid):
         self.fleet.pop(vid, None)
         self.history.pop(vid, None)
-        self.alerts[:] = [a for a in self.alerts if a["vehicle_id"] != vid]
+        alerts.forget_truck(self, vid)
+
+    def set_limits(self, v, low, high):
+        """The coldest and warmest this truck's cargo may get; `low` is None when it can't be too cold."""
+        if (v["temp_min"], v["temp_max"]) == (low, high):
+            return
+        v["temp_min"], v["temp_max"] = low, high
+        alerts.forget_truck(self, v["vehicle_id"])      # it was about the old limits
+        if not self.real_only and v.get("data_source") != "sensor":     # the made-up temperatures move along
+            middle = high - 2.5 if low is None else (low + high) / 2
+            v["temp_front"], v["temp_mid"], v["temp_rear"] = (round(middle + d, 1) for d in (-0.6, 0.0, 0.6))
+            v["temp_avg"] = round(middle, 2)
+
+    def load_alerts(self):
+        """Bring back the alerts from before the last restart."""
+        data = self.saved.records["alerts"].get("log") or {}
+        self.alerts[:] = [a for a in data.get("open", []) if a["vehicle_id"] in self.fleet]
+        self.audit[:] = data.get("resolved", [])
+        self.quiet = {vid: q for vid, q in data.get("quiet", {}).items() if vid in self.fleet}
+        self.unsaved = False
+
+    def save_alerts(self):
+        """Save the alerts if they changed. Not under state_lock, because it can take a while."""
+        with self.save_lock:
+            if self.closed or not self.unsaved:
+                return
+            with state_lock:
+                data = copy.deepcopy({"open": self.alerts, "resolved": self.audit, "quiet": self.quiet})
+                self.unsaved = False
+            try:
+                self.saved.put("alerts", "log", data)
+            except StoreError:
+                self.unsaved = True
+                raise
 
     def _seed(self, v):
         """Fill in the derived values and 30 made-up past readings for one of the owner's lorries."""
-        now_ts = datetime.now()
+        now_ts = time.time()
+        v.setdefault("temp_min", alerts.FROZEN[0])
+        v.setdefault("temp_max", alerts.FROZEN[1])
         v["gps_lat"], v["gps_lng"] = get_route_position(v["waypoints"], v["progress"])
         v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
         v["temp_avg"] = round((v["temp_front"] + v["temp_mid"] + v["temp_rear"]) / 3.0, 2)
-        v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
+        v["deviation"] = round(v["temp_avg"] - v["temp_max"], 2)
         history = []
         for i in range(30, 0, -1):
             jitter = (random.random() - 0.5) * 0.2
@@ -90,12 +135,12 @@ class Space:
             tr = round(v["temp_rear"] + jitter * 1.5, 1)
             t_avg = round((tf + tm + tr) / 3.0, 1)
             history.append({
-                "timestamp": (now_ts - timedelta(seconds=i * 2)).strftime("%H:%M:%S"),
+                "timestamp": india(now_ts - i * 2),
                 "temp_front": tf,
                 "temp_mid": tm,
                 "temp_rear": tr,
                 "temp_avg": t_avg,
-                "deviation": round(t_avg - (-18.0), 1),
+                "deviation": round(t_avg - v["temp_max"], 1),
                 "gradient": round(tr - tf, 1),
                 "humidity": round(v["humidity"] + (random.random() - 0.5) * 1.0, 1),
                 "door_status": v["door_status"],
@@ -110,6 +155,7 @@ def open_member(code):
         if code not in MEMBERS:
             space = Space(code)
             space.entries.apply_all()
+            space.load_alerts()
             with state_lock:
                 MEMBERS[code] = space
         return MEMBERS[code]
@@ -118,7 +164,10 @@ def open_member(code):
 def delete_member(code):
     """Forget a space and delete everything saved in it."""
     with state_lock:
-        MEMBERS.pop(code, None)
+        space = MEMBERS.pop(code, None)
+    if space:
+        with space.save_lock:       # so its alerts can't be saved again after this
+            space.closed = True
     store.scope(code).delete_all()
 
 

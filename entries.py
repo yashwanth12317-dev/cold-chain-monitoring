@@ -1,7 +1,8 @@
 """Adding, editing and removing trucks, trips and warehouses from the browser.
 
-A truck holds what stays the same: plate, name, colour, its sensor and where it is parked.
+A truck holds what stays the same: plate, name, colour, its sensor, its temperature limits and where it is parked.
 A trip holds what changes each time: from, to, driver and cargo. A truck has at most one running trip.
+The limits can be set in both forms, because they depend on the cargo; the truck keeps the last ones.
 
 Saved records sit on top of the built-in fleet, trips and hubs: a record with a built-in id changes it,
 a new id adds one, and {"removed": true} hides a built-in one. Trucks saved before trips existed hold
@@ -15,6 +16,7 @@ import time
 from flask import Blueprint, jsonify, request
 
 import warehouse
+from alerts import FROZEN
 
 BLOCKED = re.compile(r'[<>"`\\\x00-\x1f]')   # never needed in a name, and unsafe in older pages' HTML
 PLATE = re.compile(r"([A-Z]{2})(\d{1,2})([A-Z]{1,3})(\d{1,4})")
@@ -117,7 +119,7 @@ class Entries:
     def __init__(self, space, saved, state_lock):
         self.code, self.fleet, self.hubs, self.rooms = space.code, space.fleet, space.hubs, space.rooms
         self.add_vehicle, self.drop_vehicle = space.add_vehicle, space.drop_vehicle
-        self.forget_readings, self.real_only = space.forget_readings, space.real_only
+        self.forget_readings, self.set_limits, self.real_only = space.forget_readings, space.set_limits, space.real_only
         self.saved, self.state_lock = saved, state_lock
         self.max_trucks, self.max_warehouses = (MEMBER_TRUCKS, MEMBER_WAREHOUSES) if self.code else (MAX_TRUCKS, MAX_WAREHOUSES)
         self.lock = threading.Lock()     # one change at a time
@@ -181,7 +183,8 @@ class Entries:
                 return  # its warehouse is gone; nothing sensible to show
             v = {"vehicle_id": vid, "progress": 0.0, "speed_kmh": 0.0, "door_status": "Closed", "battery_percent": 100.0,
                  "temp_front": -21.4, "temp_mid": -20.6, "temp_rear": -19.9, "humidity": 72.0, "alert_level": "No Alert",
-                 "condition": "Safe", "refreezing_detected": "No", "active": True, "trip_id": None, "sensor_id": None}
+                 "condition": "Safe", "refreezing_detected": "No", "active": True, "trip_id": None, "sensor_id": None,
+                 "temp_min": FROZEN[0], "temp_max": FROZEN[1]}
             v.update(name=data["name"], route_color=data["route_color"])
             self._park(v, at)
             self.add_vehicle(vid, v)
@@ -189,6 +192,7 @@ class Entries:
         if sensor != v["sensor_id"]:
             v["sensor_id"], v["sensor_last_seen"], v["gps_seen"] = sensor, 0, 0
             self.forget_readings(v)
+        self.set_limits(v, data.get("temp_min", FROZEN[0]), data.get("temp_max", FROZEN[1]))
         v.update(name=data["name"], route_color=data["route_color"])
         if old_style:
             if first_trip(vid) not in self.saved.records["trip"]:
@@ -301,7 +305,19 @@ class Entries:
                 raise EntryError("A sensor ID is 2 to 40 letters, numbers, dots or dashes, like FG-SENSOR-01.", "sensor_id")
             if self.code and not sensor.startswith(f"{self.code}-"):
                 raise EntryError(f"Your sensor IDs start with {self.code}-, like {self.code}-01. Set the same ID in the device.", "sensor_id")
-        return {"name": name, "route_color": colour, "sensor_id": sensor, "at": at}
+        return {"name": name, "route_color": colour, "sensor_id": sensor, "at": at, **self._limits(body, current)}
+
+    def _limits(self, body, v):
+        """The coldest and warmest the cargo may get. A form that doesn't ask leaves them as they are."""
+        if "temp_max" not in body:
+            return {"temp_min": v["temp_min"], "temp_max": v["temp_max"]} if v else dict(zip(("temp_min", "temp_max"), FROZEN))
+        high = clean_number(body, "temp_max", "Warmest allowed", -60, 40, whole=False)
+        low = None
+        if body.get("temp_min") not in (None, ""):
+            low = clean_number(body, "temp_min", "Coldest allowed", -60, 40, whole=False)
+            if low >= high:
+                raise EntryError("The coldest allowed must be below the warmest allowed.", "temp_min")
+        return {"temp_min": low, "temp_max": high}
 
     def _trip_fields(self, body, current):
         route = {}
@@ -379,7 +395,7 @@ class Entries:
             self._apply_truck(vid, data)
 
     def _truck_record(self, v, **changes):
-        return {**{k: v[k] for k in ("name", "route_color", "sensor_id")},
+        return {**{k: v[k] for k in ("name", "route_color", "sensor_id", "temp_min", "temp_max")},
                 "at": self._saved_place(v), **changes}
 
     def save_truck(self, body, vid=None):
@@ -422,6 +438,9 @@ class Entries:
             if not trip and v["trip_id"]:
                 raise EntryError(f"{v['name']} is already on a trip. End that trip first.", "vehicle_id", 409)
             data = self._trip_fields(body, trip)
+            limits = self._limits(body, v)
+            if limits != {k: v[k] for k in limits}:
+                self._put_truck(v["vehicle_id"], self._truck_record(v, **limits))
             now = round(time.time())
             # A new route starts again from its first place
             same_road = trip and all(trip[k] == data[k] for k in ("from_hub", "to_hub"))
@@ -480,7 +499,7 @@ class Entries:
                 self._apply_warehouse(wid, {"removed": True})
 
 
-def create_blueprint(my_space):
+def create_blueprint(my_space, make_key, is_members):
     """`my_space` returns the space of whoever is signed in; nothing here can reach another one."""
     bp = Blueprint("entries", __name__)
 
@@ -514,6 +533,14 @@ def create_blueprint(my_space):
         entries = my_space().entries
         with entries.state_lock:
             return jsonify({"sensors": entries.sensors(), "prefix": f"{entries.code}-" if entries.code else ""})
+
+    @bp.route("/api/sensors/key")
+    def sensor_key():
+        """The key to put in a device, only for a sensor ID that belongs to this space."""
+        code, sensor = my_space().entries.code, clean_sensor(request.args.get("sensor_id"))
+        if not sensor or (not sensor.startswith(f"{code}-") if code else is_members(sensor)):
+            raise EntryError("That sensor ID can't be used here.", "sensor_id")
+        return jsonify({"sensor_id": sensor, "key": make_key(sensor)})
 
     @bp.route("/api/warehouses", methods=["POST"])
     def add_warehouse():

@@ -15,19 +15,19 @@ services:
       - key: PYTHON_VERSION
         value: 3.11.9
       # Supabase storage. This is the PUBLISHABLE key (sb_publishable_...), which Supabase
-      # designs to be public; Row Level Security in supabase_schema.sql limits what it can do.
+      # designs to be public; with it the fleet's tables can only be read (supabase_schema.sql).
       # Never put a secret/service_role key here.
       - key: SUPABASE_URL
         value: https://cnpgxyderzyloujygkhb.supabase.co
       - key: SUPABASE_KEY
         value: sb_publishable_iYFP7DJBF31Zn_pwgIOC9Q_fD0WsmZ_
-      # Dashboard login. Only a one-way HASH of the password is stored here, never the
-      # password itself. To change it: python scripts/make_password_hash.py, paste the
-      # new hash below, push, then "Manual sync" the Blueprint in Render.
+      # Dashboard login. Set both in Render -> frostguard -> Environment, never here: this file is
+      # public. To change the password: python scripts/make_password_hash.py, then paste the
+      # new hash there.
       - key: DASHBOARD_USERNAME
-        value: yash
+        sync: false
       - key: DASHBOARD_PASSWORD_HASH
-        value: "pbkdf2:sha256:600000$OmRzmNdkXxGdbY4v$dc921296619247d9fc15e453f685a4f3597c242c443cd47086d984fcae563e02"
+        sync: false
       # Signs login cookies; Render generates a random value once (not stored in git)
       - key: FLASK_SECRET_KEY
         generateValue: true

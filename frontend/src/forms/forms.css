@@ -44,6 +44,8 @@
 }
 @media (max-width: 380px) { .fg-2 { grid-template-columns: 1fr; } }
 
+.fg-key { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; } .fg-key input { font-family: var(--monof); font-size: 14px; } .fg-key .pill { min-height: 48px; margin-top: 26px; }
+
 /* plus buttons that open a form */
 .add { display: inline-flex; align-items: center; gap: 8px; min-height: 52px; padding: 0 20px 0 16px; border: 0; border-radius: 18px; background: var(--brand); color: var(--ink); font: 700 15px Inter, sans-serif; cursor: pointer; white-space: nowrap; } .add:hover { filter: brightness(.96); }
 .add:disabled { opacity: .5; cursor: default; }

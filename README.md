@@ -53,6 +53,7 @@ Send live sensor data directly to `POST http://127.0.0.1:5050/api/telemetry` wit
 ```json
 {
   "sensor_id": "FG-SENSOR-01",
+  "sensor_key": "copy it from the website",
   "temp_front": -20.5,
   "temp_mid": -19.2,
   "temp_rear": -14.0,
@@ -64,9 +65,9 @@ Send live sensor data directly to `POST http://127.0.0.1:5050/api/telemetry` wit
   "speed_kmh": 0.0
 }
 ```
-Give every sensor its own `sensor_id`, then choose it for a truck on the website (**Edit truck**, **Sensor in this truck**). To move a sensor to another truck, choose it there. Older sensors that send a number plate as `vehicle_id` still work: the plate is their ID.
+Give every sensor its own `sensor_id`: on the website choose **Edit truck**, **Sensor in this truck**, **Type a sensor ID**. The form then shows that sensor's `sensor_key` to copy into the device. A reading without the right key is refused (`sensor_keys.py`). If a key leaks, give the device a new ID. To move a sensor to another truck, choose it there. Older sensors that send a number plate as `vehicle_id` still work, with a key: the plate is their ID.
 
-The Waveshare ESP32-S3 SIM7670G device ([arduino/frostguard_supabase](arduino/frostguard_supabase/frostguard_supabase.ino)) writes **straight to Supabase** instead, into the `sensor_readings` table. Its key may only add readings there. The website picks up new ones every few seconds and shows them on the truck the sensor was chosen for. Run [supabase_sensor_readings.sql](supabase_sensor_readings.sql) once to set this up.
+The Waveshare ESP32-S3 SIM7670G device ([arduino/frostguard_supabase](arduino/frostguard_supabase/frostguard_supabase.ino)) writes **straight to Supabase** instead, into the `sensor_readings` table. Its Supabase key may only add readings there, and the website ignores a row without the right `sensor_key`. The website picks up new ones every few seconds and shows them on the truck the sensor was chosen for. Run [supabase_sensor_readings.sql](supabase_sensor_readings.sql) once to set this up.
 
 ---
 
@@ -84,7 +85,11 @@ The Waveshare ESP32-S3 SIM7670G device ([arduino/frostguard_supabase](arduino/fr
 * Anyone can create an account at `/signup` with a Gmail address and a FrostGuard password, and is signed in at once. The address is not checked by email. The owner (`DASHBOARD_USERNAME`) sees and removes people on `/people`.
 * **Every account has its own private space** (`spaces.py`): its own trucks, trips, warehouses, sensors and alerts, starting empty. The built-in fleet and everything saved before this belong to the owner. A member's sensor IDs start with a code of their own (shown when choosing a sensor), which decides whose readings they are. Run [supabase_spaces.sql](supabase_spaces.sql) once; it keeps members' readings apart from the owner's.
 * **Only the owner's space has made-up readings.** In every other account a value stays empty until a real sensor sends it: no simulated temperature, humidity, door, battery, speed, position, arrival time, chart, alert or CSV row. A sensor with one probe shows one temperature.
-* A **truck** holds its plate, name, colour, sensor and where it is parked. A **trip** holds from, to, driver and cargo. A truck has one running trip at a time; ending it parks the truck at its destination.
+* A **truck** holds its plate, name, colour, sensor, temperature limits and where it is parked. A **trip** holds from, to, driver and cargo. A truck has one running trip at a time; ending it parks the truck at its destination.
+* **Alerts** (`alerts.py`): a truck has at most one open alert, for a temperature outside its limits, an open door, or a sensor that worked and has been silent for 5 minutes. After it is acknowledged the same trouble stays quiet until it has been over for 2 minutes or gets worse. Open and resolved alerts survive a restart.
+* All times on screen are India time (`clock.py`).
+* The owner's fleet is saved in `vehicles`, `telemetry_logs` and `alerts`. With the public key these can only be read, and the driver, phone and cargo value are left empty there. The website saves through [supabase_fleet.sql](supabase_fleet.sql), which needs `APP_STORE_SECRET`.
+* The owner's login name and password hash are set in Render's Environment page, never in this repository.
 * Trucks, trips, warehouses and accounts added in the browser are saved in Supabase. Run `supabase_app_records.sql` once (and again after an update that changes it), then set `APP_STORE_SECRET` in Render to a long random value whose SHA-256 hash is in `private.app_secret`. Without it the site runs, but saving is refused.
 * On a laptop without Supabase they go to `app_data.json`.
 * Tests: `python -m unittest discover tests`

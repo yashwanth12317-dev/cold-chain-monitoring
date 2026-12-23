@@ -3,7 +3,7 @@ import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import FleetMap from './FleetMap.jsx';
 import Detail from './Detail.jsx';
 import { TruckCard, AlertCard, Empty, Summary } from './Parts.jsx';
-import { useFleet, levelOf } from '../lib/fleet.js';
+import { useFleet, levelOf, nowText } from '../lib/fleet.js';
 import { GlideTabs, Magnetic, HoldButton, ProgressButton, OriginPop, SearchExpand, VelocityTilt, Handoff, handItem, Skel, downloadWithProgress } from './motion.jsx';
 import Trips from './Trips.jsx';
 import TruckForm from '../forms/TruckForm.jsx';
@@ -133,7 +133,7 @@ export default function Console() {
   const ack = async (a, note) => {
     const r = await post('/api/alerts/acknowledge', { alert_id: a.id, operator_name: me.name || 'Fleet Dispatcher', action_note: note || 'Acknowledged from FrostGuard console.' });
     if (!r.ok) return false;
-    setTimeout(() => setData((d) => ({ ...d, active_alerts: d.active_alerts.filter((x) => x.id !== a.id), audit_log: [{ ...a, ack_time: new Date().toLocaleTimeString('en-GB'), responder: me.name, action_taken: note || 'Acknowledged from FrostGuard console.' }, ...(d.audit_log || [])] })), 450);
+    setTimeout(() => setData((d) => ({ ...d, active_alerts: d.active_alerts.filter((x) => x.id !== a.id), audit_log: [{ ...a, ack_time: nowText(), responder: me.name, action_taken: note || 'Acknowledged from FrostGuard console.' }, ...(d.audit_log || [])] })), 450);
     return true;
   };
   const clearLog = async () => {

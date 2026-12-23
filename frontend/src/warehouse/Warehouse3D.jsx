@@ -4,7 +4,8 @@ import { ContactShadows, Environment, Html, Lightformer, OrbitControls } from '@
 import * as THREE from 'three';
 import ReeferTruck from '../three/ReeferTruck.jsx';
 import { makeHeatUniforms } from '../three/heat.js';
-import { sensorLayout, statusOf } from '../three/tempField.js';
+import { sensorLayout } from '../three/tempField.js';
+import { limitsOf, zoneLevel } from '../lib/fleet.js';
 import { hashStr, rng, variantFor } from '../three/variant.js';
 import { LEVEL_HEX, deg } from './data.js';
 
@@ -155,7 +156,7 @@ function DockedTruck({ truck, x }) {
   const sensors = useMemo(() => sensorLayout(variant.Lb), [variant.Lb]);
   const heatU = useMemo(() => makeHeatUniforms(), []);
   const temps = { rear: truck.temp_rear, mid: truck.temp_mid, front: truck.temp_front };
-  const status = { rear: statusOf(temps.rear), mid: statusOf(temps.mid), front: statusOf(temps.front) };
+  const status = Object.fromEntries(Object.entries(temps).map(([k, t]) => [k, zoneLevel(t, limitsOf(truck))]));
   const doors = useRef(0), cut = useRef({ on: false });
   // The dock floor is level with the truck bed, so the yard sits about a metre lower.
   return (
