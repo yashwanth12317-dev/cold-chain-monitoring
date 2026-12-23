@@ -23,9 +23,8 @@
 @media (max-width: 900px) { .login-grid { grid-template-columns: 1fr; } .login-visual { height: 300px; min-height: 300px; } }
 
 /* ---------------- Truck Explorer ---------------- */
-.xp { position: fixed; inset: 0; display: grid; grid-template-columns: 290px 1fr; grid-template-rows: 56px 1fr; background: #eaf0f5; color: #0B1A2E; }
+.xp { position: fixed; inset: 0; display: grid; grid-template-columns: 290px 1fr; grid-template-rows: 70px 1fr; background: #eaf0f5; color: #0B1A2E; }
 .xp-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 16px; padding: 0 16px; background: #fff; border-bottom: 1px solid #d5e0ea; z-index: 5; }
-.xp-back { color: #00719F; font-weight: 600; text-decoration: none; font-size: 14px; }
 .xp-title { display: flex; flex-direction: column; line-height: 1.2; flex: 1; }
 .xp-title b { font-size: 15px; } .xp-title span { font-size: 12px; color: #4A6078; }
 .xp-menu-btn { display: none; min-height: 40px; padding: 0 14px; border-radius: 10px; border: 1px solid #c9d6e2; background: #fff; font-weight: 600; cursor: pointer; }
@@ -72,7 +71,7 @@
 @media (max-width: 860px) {
   .xp { grid-template-columns: 1fr; }
   .xp-menu-btn { display: block; }
-  .xp-fleet { position: absolute; top: 56px; left: 0; bottom: 0; width: 280px; transform: translateX(-102%); transition: transform .25s; box-shadow: 10px 0 40px -20px rgba(0,0,0,.4); }
+  .xp-fleet { position: absolute; top: 70px; left: 0; bottom: 0; width: 280px; transform: translateX(-102%); transition: transform .25s; box-shadow: 10px 0 40px -20px rgba(0,0,0,.4); }
   .xp-fleet.open { transform: none; }
   .xp-readout { top: auto; bottom: 12px; right: 12px; left: 12px; width: auto; max-width: none; max-height: 38%; overflow: auto; }
   .xp-hint { display: none; }
@@ -83,7 +82,6 @@
 /* ---------- premium pass: Explorer ---------- */
 .xp { background: #F5F5F7; color: var(--ink); }
 .xp-top { margin: 10px 10px 0; border: 1px solid rgba(255,255,255,.7); border-radius: 18px; background: var(--glass); backdrop-filter: saturate(1.8) blur(22px); box-shadow: var(--shadow); grid-column: 1 / -1; }
-.xp-back { color: var(--ink); font: 600 13px var(--monof); letter-spacing: .06em; text-transform: uppercase; }
 .xp-title b { font: 700 17px var(--display); letter-spacing: -.02em; } .xp-title span { font-family: var(--monof); color: var(--muted); }
 .xp-fleet { background: transparent; border-right: 0; padding: 14px 10px 14px 14px; }
 .xp-fleet h2 { font: 500 11px var(--monof); letter-spacing: .16em; }
@@ -100,7 +98,7 @@
 
 /* ---------- ride-hailing pass: Explorer ---------- */
 .xp-top { background: var(--ink); border: 0; color: #fff; }
-.xp-back { color: var(--brand); } .xp-title span { color: rgba(255,255,255,.6); }
+.xp-title span { color: rgba(255,255,255,.6); }
 .xp-menu-btn { background: var(--brand); color: var(--ink); }
 .xp-card { border-radius: 18px; }
 .xp-card.on { background: var(--ink); color: #fff; box-shadow: 0 0 0 3px var(--brand), 0 12px 30px -12px rgba(0,0,0,.5); }

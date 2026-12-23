@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } fro
 import { num, describePoint, nearestSensor, sensorLayout, statusOf, STATUS_HEX, STATUS_TEXT, heatRGB, rgbCss } from '../three/tempField.js';
 import { variantFor } from '../three/variant.js';
 import { oneProbe, sensorState } from '../lib/fleet.js';
+import BackButton, { leavePage } from '../components/BackButton.jsx';
 
 const TruckScene = lazy(() => import('../three/Scene.jsx'));
 const STATUS_LABEL = { ok: 'Safe', warn: 'Warning', crit: 'Critical', none: 'No data' };
@@ -81,7 +82,7 @@ export default function Explorer() {
   return (
     <div className="xp">
       <header className="xp-top">
-        <a className="xp-back" href="/">← Dashboard</a>
+        <BackButton onClick={() => leavePage(vid ? `/?truck=${encodeURIComponent(vid)}` : '/')} />
         <div className="xp-title"><b>Truck Explorer</b><span>{entry ? `${vid} · ${entry.name || ''}` : fleet ? 'No trucks yet' : 'Loading fleet…'}</span></div>
         <button className="xp-menu-btn" onClick={() => setMenu((m) => !m)} aria-expanded={menu}>Fleet</button>
       </header>

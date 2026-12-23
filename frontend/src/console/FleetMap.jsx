@@ -83,7 +83,7 @@ export default function FleetMap({ fleet, hubs, selected, onSelect, onBackground
       const icon = L.divIcon({ className: 'fm-icon', html: pinHtml(v, isSel), iconSize: [0, 0] });
       if (!mk) {
         mk = L.marker(ll, { icon, riseOnHover: true, keyboard: true, title: `${id} ${v.name}` }).addTo(m);
-        mk.on('click', (e) => { L.DomEvent.stopPropagation(e); cb.current.onSelect?.(id, e.containerPoint && { x: e.containerPoint.x, y: e.containerPoint.y }); });
+        mk.on('click', (e) => { L.DomEvent.stopPropagation(e); cb.current.onSelect?.(id); });
         marks.current[id] = mk;
       } else {
         mk.setLatLng(ll); mk.setIcon(icon);

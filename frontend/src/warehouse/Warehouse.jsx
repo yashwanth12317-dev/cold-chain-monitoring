@@ -82,6 +82,7 @@ export default function Warehouse({ kicker, saves, onForm, onOpen, onSaved }) {
   const [wid, setWid] = useState(idFromPath);
   const [picked, setPicked] = useState(null); // room id, or null for the room that most needs a look
   const [form, setForm] = useState(null); // { site } while the warehouse form is open
+  const path = useRef(location.pathname);
   const sites = useMemo(() => [...(data?.warehouses || [])].sort((a, b) => RANK[a.level] - RANK[b.level] || a.city.localeCompare(b.city)), [data]);
   const w = sites.find((s) => s.id === wid) || sites[0];
   const room = w && (w.rooms.find((r) => r.id === picked) || worstRoom(w));
@@ -92,19 +93,23 @@ export default function Warehouse({ kicker, saves, onForm, onOpen, onSaved }) {
   useEffect(() => { if (!wid && sites[0]) setWid(sites[0].id); }, [wid, sites]);
   useEffect(() => { if (saves) refresh(); }, [saves, refresh]); // a truck or trip was just saved
   useEffect(() => {
-    const back = () => { setWid(idFromPath()); setPicked(null); };
+    // Closing a truck or a form is also a step back, but it stays at the same warehouse and room.
+    const back = () => { if (path.current !== location.pathname) { path.current = location.pathname; setWid(idFromPath()); setPicked(null); } if (!history.state?.form) setForm(null); };
     window.addEventListener('popstate', back); return () => window.removeEventListener('popstate', back);
   }, []);
-  const open = useCallback((id) => { history.pushState(null, '', `/warehouse/${id}`); setWid(id); setPicked(null); }, []);
+  const show = useCallback((id, how = 'pushState') => { history[how](null, '', id ? `/warehouse/${id}` : '/warehouse'); path.current = location.pathname; setWid(id); setPicked(null); }, []);
+  const open = useCallback((id) => show(id), [show]);
+  const openForm = (f) => { history.pushState({ ...history.state, form: true }, ''); setForm(f); };
+  const closeForm = () => { if (history.state?.form) history.back(); else setForm(null); };
   const trip = (start) => onForm({ kind: 'trip', start }), editTrip = (truck) => onForm({ kind: 'trip', truck });
 
   return (
     <main className="page">
       <div className="page-head row">
         <div><span className="kicker">Warehouses · {data ? sites.length : '–'} cold {sites.length === 1 ? 'store' : 'stores'}</span><h1>{!data ? 'Loading…' : !sites.length ? 'No warehouses yet.' : bad ? `${bad} of ${sites.length} need a look.` : dark ? `${sites.length} ${sites.length === 1 ? 'warehouse' : 'warehouses'}.` : 'All in range.'}</h1></div>
-        <div className="head-acts"><button type="button" className="add" disabled={!data} onClick={() => setForm({})}>Add warehouse</button></div>
+        <div className="head-acts"><button type="button" className="add" disabled={!data} onClick={() => openForm({})}>Add warehouse</button></div>
       </div>
-      {data && !sites.length ? <Empty title="Add your first warehouse" text="A warehouse is where trucks are parked, and where trips start and end." action="Add warehouse" onAction={() => setForm({})} /> : <>
+      {data && !sites.length ? <Empty title="Add your first warehouse" text="A warehouse is where trucks are parked, and where trips start and end." action="Add warehouse" onAction={() => openForm({})} /> : <>
       <Summary what="Warehouses" fine="In range" total={data ? sites.length : undefined} ok={count('ok')} warn={count('warn')} crit={count('crit')} none={dark} kicker={kicker} />
       <div className="wh">
         <nav className="wh-rail" aria-label="Warehouses">
@@ -119,7 +124,7 @@ export default function Warehouse({ kicker, saves, onForm, onOpen, onSaved }) {
             <>
               <section className={`wh-stage ${w.level}`} aria-label={`${w.name}, 3D view`}>
                 <div className="wh-title"><h2>{w.city}</h2><p>{w.name}</p></div>
-                <div className="wh-fill"><b>{Math.round((w.pallets_used / w.pallets_capacity) * 100)}% full</b><span>{w.pallets_used} of {w.pallets_capacity} pallets</span><button type="button" className="wh-edit solid" onClick={() => setForm({ site: w })}>Edit warehouse</button></div>
+                <div className="wh-fill"><b>{Math.round((w.pallets_used / w.pallets_capacity) * 100)}% full</b><span>{w.pallets_used} of {w.pallets_capacity} pallets</span><button type="button" className="wh-edit solid" onClick={() => openForm({ site: w })}>Edit warehouse</button></div>
                 <Stage3D key={w.id}><Suspense fallback={null}><Warehouse3D warehouse={w} selected={room.id} onSelect={setPicked} /></Suspense></Stage3D>
               </section>
               <section className="wh-rooms" aria-label="Rooms">{w.rooms.map((r) => <RoomRow key={r.id} r={r} on={r.id === room.id} onPick={setPicked} />)}</section>
@@ -138,8 +143,8 @@ export default function Warehouse({ kicker, saves, onForm, onOpen, onSaved }) {
       </div>
       </>}
       {form && (
-        <WarehouseForm sample={data?.sample_data} site={form.site} all={sites} onClose={() => setForm(null)}
-          onSaved={async (id) => { setForm(null); onSaved(); await refresh(); if (id !== w?.id) { if (id) open(id); else { history.replaceState(null, '', '/warehouse'); setWid(''); setPicked(null); } } }} />
+        <WarehouseForm sample={data?.sample_data} site={form.site} all={sites} onClose={closeForm}
+          onSaved={async (id) => { onSaved(); if (id === w?.id) closeForm(); else setForm(null); await refresh(); if (id !== w?.id) show(id || '', 'replaceState'); }} />
       )}
     </main>
   );
