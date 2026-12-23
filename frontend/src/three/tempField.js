@@ -9,11 +9,13 @@ export const FLOOR_Y = 1.25;   // top of cargo floor (m above ground)
 export const CEIL_Y = 3.6;     // underside of cargo roof
 export const HALF_W = 1.1;     // half of the interior width
 
+// A truck's limits decide the status of a reading: see zoneLevel in lib/fleet.js.
 // A reading as a number; a missing one is NaN, never 0.
 export const num = (t) => (t == null ? NaN : +t);
-export const statusOf = (t) => (t == null || Number.isNaN(t) ? 'none' : t <= -18 ? 'ok' : t <= -15 ? 'warn' : 'crit');
+// The colours below are made for a limit of −18°. For another limit, shift the temperature by this much first.
+export const heatShift = (max) => -18 - max;
 export const STATUS_HEX = { ok: '#12A36A', warn: '#C98100', crit: '#D92D3F', none: '#8497A8' };
-export const STATUS_TEXT = { ok: 'Within safe range', warn: 'Approaching limit', crit: 'Temperature excursion', none: 'No reading' };
+export const STATUS_TEXT = { ok: 'Within the limit', warn: 'Just outside the limit', crit: 'Far outside the limit', none: 'No reading' };
 
 export function sensorLayout(Lb) {
   // Mounting positions (truck-local metres). x runs from the rear door (-) to the front wall (+).

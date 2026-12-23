@@ -1,8 +1,8 @@
 import { HoldButton, Skel } from './motion.jsx';
 import { send } from '../forms/Sheet.jsx';
-import { tripTowns, truckImg } from '../lib/fleet.js';
+import { IST, tripTowns, truckImg } from '../lib/fleet.js';
 
-const when = (t) => (t ? new Date(t * 1000).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
+const when = (t) => (t ? new Date(t * 1000).toLocaleString('en-GB', { timeZone: IST, day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—');
 
 // Running trips, trucks that are free for a new one, and trips that have ended.
 export default function Trips({ empty, list, past, ready, onStart, onEdit, onOpen, refresh }) {

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import Sheet, { Field, send, useForm } from './Sheet.jsx';
+import LimitField, { limitValues } from './LimitField.jsx';
 import { tripTowns } from '../lib/fleet.js';
 
 const FIELDS = ['driver', 'driver_phone', 'product', 'cargo_load_kg', 'cargo_val_inr'];
@@ -11,7 +12,7 @@ export default function TripForm({ truck, places, start = {}, onClose, onSaved }
   const f = useForm({
     vehicle_id: truck?.vehicle_id || start.vehicle_id || '',
     from_hub: truck ? truck.from_hub || '' : start.from_hub || '', to_hub: truck ? truck.to_hub || '' : start.to_hub || '',
-    ...Object.fromEntries(FIELDS.map((k) => [k, truck?.[k] ?? ''])),
+    ...Object.fromEntries(FIELDS.map((k) => [k, truck?.[k] ?? ''])), ...limitValues(truck),
   });
   useEffect(() => {
     if (!truck) send('GET', '/api/fleet/state').then((j) => setTrucks(Object.values(j.fleet).sort(byName))).catch(() => setTrucks([]));
@@ -21,6 +22,7 @@ export default function TripForm({ truck, places, start = {}, onClose, onSaved }
     f.set('vehicle_id', e.target.value);
     const v = free.find((x) => x.vehicle_id === e.target.value);
     if (v?.at_hub) f.set('from_hub', v.at_hub);
+    Object.entries(limitValues(v)).forEach(([k, val]) => f.set(k, val));
   };
   const save = async () => { const r = await send(truck ? 'PUT' : 'POST', truck ? `/api/trips/${encodeURIComponent(truck.trip_id)}` : '/api/trips', f.v); onSaved(r.id); };
   const moved = truck && (f.v.from_hub !== (truck.from_hub || '') || f.v.to_hub !== (truck.to_hub || ''));
@@ -48,6 +50,7 @@ export default function TripForm({ truck, places, start = {}, onClose, onSaved }
         <Field label="Driver’s phone" type="tel" autoComplete="off" placeholder="+91 98422 71045" {...f.bind('driver_phone')} />
       </div>
       <Field label="Cargo" placeholder="Ice cream pints" {...f.bind('product')} />
+      <LimitField key={f.v.vehicle_id} form={f} />
       <div className="fg-2">
         <Field label="Load (kg)" type="number" inputMode="numeric" min="0" {...f.bind('cargo_load_kg')} />
         <Field label="Cargo value (₹)" type="number" inputMode="numeric" min="0" {...f.bind('cargo_val_inr')} />

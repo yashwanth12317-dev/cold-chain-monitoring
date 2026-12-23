@@ -5,8 +5,9 @@ import math
 import random
 import threading
 import secrets
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import requests
+from itsdangerous import BadSignature, URLSafeSerializer
 import pandas as pd
 import numpy as np
 from flask import Flask, request, jsonify, render_template, send_file, send_from_directory, session, redirect, url_for
@@ -37,7 +38,7 @@ GEOAPIFY_API_KEY = os.environ.get("GEOAPIFY_API_KEY", "")
 
 # ---------------------------------------------------------------------------
 # DASHBOARD LOGIN
-# One account, configured by environment variables (render.yaml on Render, .env locally):
+# One account, configured by environment variables (in Render's Environment page, or .env locally):
 #   DASHBOARD_USERNAME       login ID
 #   DASHBOARD_PASSWORD_HASH  werkzeug hash — make one with: python scripts/make_password_hash.py
 #   FLASK_SECRET_KEY         signs the session cookie (Render generates it)
@@ -57,23 +58,32 @@ app.config.update(
 SESSION_MAX_AGE_SEC = 12 * 3600
 SESSION_VERSION = 2
 
-# Paths reachable without logging in. /api/telemetry stays open so ESP32/Arduino
-# sensors can keep posting readings.
+# Paths reachable without logging in. /api/telemetry is for ESP32/Arduino sensors, which
+# send their own key instead (sensor_keys.py).
 PUBLIC_PATHS = {"/login", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico",
                 "/robots.txt", "/sitemap.xml", "/signup", "/api/signup"}
 SITE_URL = "https://frostguard.onrender.com"  # keep in step with frontend/index.html
 PUBLIC_PREFIXES = ("/static/icons/", "/static/app/")  # built React assets hold no data
 
+# Wrong passwords are counted per visitor and per account, so changing address does not give more tries on
+# one account. A browser that signed in to the account before has its own count: strangers can't lock it out.
 LOGIN_MAX_FAILS = 5
+ACCOUNT_MAX_FAILS = 20
 LOGIN_LOCK_SEC = 300
-_login_fails = {}  # ip -> [fail_count, locked_until]
+LOGIN_FORGET_SEC = 900
+_login_fails = {}  # who -> [fail_count, locked_until, time of the last one]
 _login_lock = threading.Lock()
+KNOWN_COOKIE = "fg_known"
+KNOWN_COOKIE_AGE_SEC = 180 * 86400
 
 from supabase_db import db
 import accounts
+import alerts
 import entries
+import sensor_keys
 import spaces
 import warehouse
+from clock import india
 from spaces import get_route_position, state_lock
 from store import StoreError, store
 
@@ -369,6 +379,8 @@ OWNER = spaces.Space("", FLEET_LORRIES, KONGU_HUBS, warehouse.WAREHOUSE_ROOMS)
 
 def _load_spaces():
     OWNER.entries.apply_all()
+    with state_lock:
+        OWNER.load_alerts()
     accounts.open_spaces()
 
 store.load(_load_spaces)
@@ -377,28 +389,8 @@ store.load(_load_spaces)
 # after that it falls back to the simulation (e.g. if the Arduino loses Wi-Fi).
 SENSOR_TIMEOUT_SEC = 30
 
-def classify_alert(v):
-    """Set alert_level / condition from the warmest of the three zone temperatures."""
-    temps = [t for t in (v["temp_front"], v["temp_mid"], v["temp_rear"]) if t is not None]
-    if not temps:
-        v["alert_level"], v["condition"] = "No Data", "No temperature"
-        return
-    max_t = max(temps)
-    if max_t >= -10.0:
-        v["alert_level"] = "Critical"
-        v["condition"] = "Thawing Risk"
-    elif max_t > -15.0:
-        v["alert_level"] = "Critical"
-        v["condition"] = "High Risk"
-    elif max_t > -18.0:
-        v["alert_level"] = "Warning"
-        v["condition"] = "Warning"
-    else:
-        v["alert_level"] = "No Alert"
-        v["condition"] = "Safe"
-
 def record(space, v, ts_str):
-    """Add a lorry's current values to its history, and raise an alert if they are bad (call with state_lock held)."""
+    """Add a lorry's current values to its history (call with state_lock held)."""
     vid, history = v["vehicle_id"], space.history[v["vehicle_id"]]
     new_point = {
         "timestamp": ts_str,
@@ -416,28 +408,6 @@ def record(space, v, ts_str):
     if len(history) > 60:
         history.pop(0)
 
-    if v["alert_level"] != "No Alert" or v["door_status"] == "Open":
-        alert_id = f"ALT-{vid[-3:]}-{int(time.time()) % 10000}"
-        if not any(a["vehicle_id"] == vid and (time.time() - a["raw_time"]) < 20 for a in space.alerts):
-            space.alerts.insert(0, {
-                "id": alert_id,
-                "vehicle_id": vid,
-                "route": v["route_name"],
-                "timestamp": ts_str,
-                "raw_time": time.time(),
-                "alert_level": v["alert_level"],
-                "condition": v["condition"],
-                "temp_front": v["temp_front"],
-                "temp_mid": v["temp_mid"],
-                "temp_rear": v["temp_rear"],
-                "gradient": v["thermal_gradient"],
-                "door_status": v["door_status"],
-                "event_class": "Spatially Localised (Rear Door Heat Influx)" if v["door_status"] == "Open"
-                               else "Temperature above the limit" if space.real_only else "Thermal Disparity"
-            })
-            if len(space.alerts) > 25:
-                space.alerts.pop()
-
 def tick(space, ts_str):
     """Move one space on by a step: positions, simulated temperatures, history and alerts (call with state_lock held)."""
     if space.real_only:
@@ -445,6 +415,9 @@ def tick(space, ts_str):
         for v in space.fleet.values():
             if v["data_source"] == "sensor" and time.time() - v["sensor_last_seen"] >= SENSOR_TIMEOUT_SEC:
                 v.update(data_source="offline", alert_level="No Data", condition="Sensor offline")
+            elif v["data_source"] == "sensor":
+                alerts.classify(v)      # its limits may have changed
+            alerts.watch(space, v)
         return
     for vid, v in space.fleet.items():
         # A lorry with a real sensor (Arduino/ESP32) that reported recently is
@@ -480,7 +453,7 @@ def tick(space, ts_str):
         # Dynamics of 3 Temperature Detectors per Transport Lorry
         if sensor_live:
             pass
-        elif space is OWNER and vid == "TN-33-CC-204":
+        elif space is OWNER and vid == "TN-33-CC-204" and (v["temp_min"], v["temp_max"]) == alerts.FROZEN:
             # Lorry 2: Incident near Salem Bypass (Rear Door Open)
             if v["door_status"] == "Open":
                 v["temp_rear"] = min(-6.8, v["temp_rear"] + round(random.uniform(0.04, 0.15), 2))
@@ -501,11 +474,10 @@ def tick(space, ts_str):
 
         v["temp_avg"] = round((v["temp_front"] + v["temp_mid"] + v["temp_rear"]) / 3.0, 2)
         v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
-        v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
         v["battery_percent"] = max(10.0, round(v["battery_percent"] - 0.002, 2))
 
-        classify_alert(v)
-
+        alerts.classify(v)
+        alerts.watch(space, v)
         record(space, v, ts_str)
 
 # Background Real-Time Generator & Streamer
@@ -513,16 +485,36 @@ def live_stream_engine():
     while True:
         time.sleep(1.5) # Live tick every 1.5 seconds
         with state_lock:
-            ts_str = datetime.now().strftime("%H:%M:%S")
+            ts_str = india()
             for space in (OWNER, *spaces.MEMBERS.values()):
                 tick(space, ts_str)
             snapshots = [dict(v) for v in OWNER.fleet.values()]
+            raised = OWNER.raised[:]
+            for space in (OWNER, *spaces.MEMBERS.values()):
+                space.raised.clear()    # the alert log in Supabase is only for the owner's fleet
 
         # Save every lorry of the owner to Supabase (non-blocking; at most once a minute per lorry;
         # real sensor readings are saved instantly in /api/telemetry instead).
         # Runs whether or not anyone has the dashboard open.
         for snap in snapshots:
             db.sync_vehicle_and_telemetry(snap, min_interval_sec=60)
+        for alert in raised:
+            db.log_alert(alert)
+
+ALERTS_SAVE_SEC = 2
+ALERTS_RETRY_SEC = 30
+
+def alerts_saver():
+    """Save open and resolved alerts when they change, so a restart doesn't bring acknowledged ones back."""
+    while True:
+        time.sleep(ALERTS_SAVE_SEC)
+        try:
+            for space in (OWNER, *list(spaces.MEMBERS.values())):
+                space.save_alerts()
+        except StoreError:
+            time.sleep(ALERTS_RETRY_SEC)
+
+threading.Thread(target=alerts_saver, daemon=True).start()
 
 stream_thread = threading.Thread(target=live_stream_engine, daemon=True)
 stream_thread.start()
@@ -543,9 +535,39 @@ def add_header(response):
     return response
 
 def _client_ip():
-    # Render sits behind a proxy; the first X-Forwarded-For entry is the visitor
-    fwd = request.headers.get("X-Forwarded-For", "")
-    return fwd.split(",")[0].strip() or request.remote_addr or "?"
+    # A visitor can put anything in X-Forwarded-For. CF-Connecting-IP is set by Cloudflare, which is in front of
+    # every Render site, and replaces what a visitor sends. Elsewhere there is no proxy to believe.
+    if os.environ.get("RENDER"):
+        return request.headers.get("CF-Connecting-IP") or request.headers.get("X-Forwarded-For", "").split(",")[0].strip() or "?"
+    return request.remote_addr or "?"
+
+def _known_browsers():
+    return URLSafeSerializer(app.secret_key, salt="known-browser")
+
+def _login_counters(username):
+    """The counts a wrong password for this name adds to, with how many each allows."""
+    name = accounts.login_key(username)
+    try:
+        known_for, browser = _known_browsers().loads(request.cookies.get(KNOWN_COOKIE, ""))
+        if known_for == name:
+            return {("browser", browser): LOGIN_MAX_FAILS}
+    except (BadSignature, TypeError, ValueError):
+        pass
+    return {("visitor", _client_ip()): LOGIN_MAX_FAILS, ("account", name): ACCOUNT_MAX_FAILS}
+
+def _locked_until(counters):
+    with _login_lock:
+        return max(_login_fails.get(who, [0, 0, 0])[1] for who in counters)
+
+def _count_wrong_password(counters, now):
+    """Add one to each count; returns when the lock ends, or 0 when there is none."""
+    with _login_lock:
+        for who in [w for w, f in _login_fails.items() if now - f[2] > LOGIN_FORGET_SEC]:
+            del _login_fails[who]
+        for who, allowed in counters.items():
+            fails = _login_fails.get(who, [0])[0] + 1
+            _login_fails[who] = [0, now + LOGIN_LOCK_SEC, now] if fails >= allowed else [fails, 0, now]
+        return max(_login_fails[who][1] for who in counters)
 
 def _session_valid():
     return (bool(session.get("user"))
@@ -624,7 +646,8 @@ def warehouse_page(wid=None):
     return send_file(SPA_INDEX)
 
 app.register_blueprint(accounts.create_blueprint(DASHBOARD_USERNAME, _client_ip, _sign_in))
-app.register_blueprint(entries.create_blueprint(my_space))
+app.register_blueprint(entries.create_blueprint(
+    my_space, lambda sensor: sensor_keys.make_key(_sensor_secret(), sensor), lambda sensor: spaces.for_sensor(sensor) is not None))
 
 @app.errorhandler(entries.EntryError)
 def entry_error(e):
@@ -664,7 +687,6 @@ def login():
     info = "You've been logged out." if request.args.get("logged_out") else None
 
     if request.method == "POST":
-        ip = _client_ip()
         now = time.time()
         if as_json:
             body = request.get_json(silent=True) or {}
@@ -673,8 +695,8 @@ def login():
         else:
             username = request.form.get("username", "").strip()[:200]
             password = request.form.get("password", "")[:500]
-        with _login_lock:
-            fails, locked_until = _login_fails.get(ip, [0, 0])
+        counters = _login_counters(username)
+        locked_until = _locked_until(counters)
         if not configured:
             error = "Sign-in is not set up on this server yet."
             status = 503
@@ -685,15 +707,14 @@ def login():
             user = accounts.verify(username, password, DASHBOARD_USERNAME, DASHBOARD_PASSWORD_HASH)
             if user:
                 with _login_lock:
-                    _login_fails.pop(ip, None)
+                    for who in counters:
+                        _login_fails.pop(who, None)
                 _sign_in(user)
-                if as_json:
-                    return jsonify({"ok": True, "next": next_url})
-                return redirect(next_url)
-            fails += 1
-            locked_until = now + LOGIN_LOCK_SEC if fails >= LOGIN_MAX_FAILS else 0
-            with _login_lock:
-                _login_fails[ip] = [0 if locked_until else fails, locked_until]
+                response = jsonify({"ok": True, "next": next_url}) if as_json else redirect(next_url)
+                response.set_cookie(KNOWN_COOKIE, _known_browsers().dumps([accounts.login_key(username), secrets.token_hex(8)]),
+                                    max_age=KNOWN_COOKIE_AGE_SEC, httponly=True, samesite="Lax", secure=app.config["SESSION_COOKIE_SECURE"])
+                return response
+            locked_until = _count_wrong_password(counters, now)
             error = ("Too many attempts. Try again in 5 min." if locked_until
                      else "Incorrect Gmail, login ID or password.")
             status = 429 if locked_until else 401
@@ -756,7 +777,7 @@ def get_fleet_state():
         all_hist = {vid: hist[-45:] for vid, hist in space.history.items()}
 
         return jsonify({
-            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "timestamp": india(fmt="%Y-%m-%d %H:%M:%S"),
             "server_time": time.time(),
             "sensor_timeout_sec": SENSOR_TIMEOUT_SEC,
             "region": "Kongu Region, Tamil Nadu" if space is OWNER else "Your fleet",
@@ -776,7 +797,7 @@ def get_fleet_state():
             "fleet_history": all_hist,
             "geoapify_api_key": GEOAPIFY_API_KEY,
             "past_trips": space.entries.past_trips(),
-            "active_alerts": space.alerts[:8],
+            "active_alerts": space.alerts,
             "audit_log": space.audit[:10]
         })
 
@@ -797,8 +818,8 @@ def get_telemetry_history():
     if minutes not in HISTORY_RANGES_MIN:
         minutes = 60
 
-    since = datetime.utcnow() - timedelta(minutes=minutes)
-    rows = (db.fetch_history(vid, since.isoformat() + "+00:00", limit=1000) if space is OWNER
+    since = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+    rows = (db.fetch_history(vid, since.isoformat(), limit=1000) if space is OWNER
             else store.readings(space.code, vid, minutes) or None)
     if rows is not None:
         points = [{
@@ -885,16 +906,18 @@ def real_advisory(v):
     if v["data_source"] != "sensor" or v["temp_avg"] is None:
         return jsonify({"status": "no_data", "message": "There is no live temperature from a sensor in this truck, so there is nothing to check."}), 409
     known = [("Front", "temp_front", " C"), ("Rear", "temp_rear", " C"), ("Humidity", "humidity", "%"), ("Door", "door_status", ""), ("Speed", "speed_kmh", " km/h")]
-    facts = [f"Temperature: {v['temp_avg']} C (limit -18 C)"] + [f"{name}: {v[key]}{unit}" for name, key, unit in known if v[key] is not None]
+    facts = [f"Temperature: {v['temp_avg']} C (limit {alerts.limit_text(v)})"] + [f"{name}: {v[key]}{unit}" for name, key, unit in known if v[key] is not None]
     if v["trip_id"]:
         facts += [f"Trip: {v['route_name']}", f"Cargo: {v['product']}, {v['cargo_load_kg']} kg", f"Driver: {v['driver']}"]
     text = ask_gemini(f"You advise the owner of refrigerated truck {v['vehicle_id']}. These are the only facts known:\n" + "\n".join(facts)
                       + "\nIn at most 4 short sentences say if the cargo is safe and what to do now. Never state a value that is not listed.")
     if not text:
-        off = round(v["temp_avg"] + 18, 1)
-        text = "\n".join(facts) + "\n" + (f"It is {off} C warmer than the limit. Check the cooling unit and that the doors are shut." if off > 0
+        over = round(v["temp_avg"] - v["temp_max"], 1)
+        under = round(v["temp_min"] - v["temp_avg"], 1) if v["temp_min"] is not None else 0
+        text = "\n".join(facts) + "\n" + (f"It is {over} C warmer than the limit. Check the cooling unit and that the doors are shut." if over > 0
+                                         else f"It is {under} C colder than the limit. Turn the cooling down before the cargo freezes." if under > 0
                                          else "It is within the limit. Nothing to do.")
-    return jsonify({"status": "success", "vehicle_id": v["vehicle_id"], "advisory": text, "generated_at": datetime.now().strftime("%H:%M:%S")})
+    return jsonify({"status": "success", "vehicle_id": v["vehicle_id"], "advisory": text, "generated_at": india()})
 
 @app.route('/api/ai/diagnose', methods=['POST'])
 def ai_diagnose():
@@ -912,7 +935,7 @@ def ai_diagnose():
 
     prompt = f"""You are the Boomerang Cold Chain Fleet Intelligence Officer.
 Analyze live telemetry for Refrigerated Transport Lorry {v['vehicle_id']} on route {v['route_name']} in India:
-- Product: {v['product']} (Safe setpoint <= -18.0 C)
+- Product: {v['product']} (Safe range: {alerts.limit_text(v)})
 - Cargo Value: Rs. {v['cargo_val_inr']:,} ({v['cargo_load_kg']} kg)
 - Detector 1 (Front/Chiller Air Delivery): {v['temp_front']} C
 - Detector 2 (Middle/Cargo Core Center): {v['temp_mid']} C
@@ -932,7 +955,11 @@ Provide a 4-point executive advisory for the fleet owner:
     ai_text = ask_gemini(prompt)
 
     if not ai_text:
-        if v['temp_rear'] >= -10.0 or v['door_status'] == 'Open':
+        if (v['temp_min'], v['temp_max']) != alerts.FROZEN:     # the texts below are about frozen cargo
+            ai_text = (f"Temperature: {v['temp_avg']} C on average. The limit is {alerts.limit_text(v)}.\n"
+                       + ("It is within the limit. Nothing to do." if v['alert_level'] == "No Alert"
+                          else f"{v['condition']}. Call the driver, {v['driver']} ({v['driver_phone']}), and check the cooling unit and the doors."))
+        elif v['temp_rear'] >= -10.0 or v['door_status'] == 'Open':
             ai_text = f"""1. ROOT-CAUSE DIAGNOSIS: Thermal breach in rear zone (+{v['thermal_gradient']}°C gradient). Rear detector heated to {v['temp_rear']}°C while front evaporator is at {v['temp_front']}°C. Direct warm air & moisture influx via unsecured rear door on {v['route_name']}.
 2. QUALITY & TEXTURE RISK: High thawing hazard. Bulk core ({v['temp_mid']}°C) is softening. Re-cooling will cause Ostwald ripening (coarse ice crystal lattices), causing gritty mouthfeel and irreversible shelf life reduction.
 3. IMMEDIATE DISPATCHER DIRECTIVE: Call driver {v['driver']} ({v['driver_phone']}) immediately. Secure rear door latches, switch Thermo King refrigeration to continuous maximum cooling override, and divert to the nearest cold warehouse if temp remains above -15°C after 15 min.
@@ -947,7 +974,7 @@ Provide a 4-point executive advisory for the fleet owner:
         "status": "success",
         "vehicle_id": vid,
         "advisory": ai_text,
-        "generated_at": datetime.now().strftime("%H:%M:%S")
+        "generated_at": india()
     })
 
 def apply_reading(sensor, payload, seen_at):
@@ -998,19 +1025,19 @@ def apply_reading(sensor, payload, seen_at):
         temps = [v[k] for k in ("temp_front", "temp_mid", "temp_rear") if v[k] is not None]
         if temps:
             v["temp_avg"] = round(sum(temps) / len(temps), 2)
-            v["deviation"] = round(v["temp_avg"] - (-18.0), 2)
         if v["temp_front"] is not None and v["temp_rear"] is not None:
             v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
-        classify_alert(v)
+        alerts.classify(v)
         v["sensor_last_seen"] = seen_at
         v["data_source"] = "sensor"
+        alerts.watch(space, v)
         snapshot = dict(v)
         if space.real_only:
             # Save only what this reading holds, not values left over from an earlier one
             sent = {"temp_front": tf, "temp_mid": tm, "temp_rear": tr, "speed_kmh": num("speed_kmh"), "gps_lat": num("gps_lat"), "gps_lng": num("gps_lng")}
             snapshot.update({k: None for k, val in sent.items() if val is None})
             if (tf, tm, tr) != (None, None, None):
-                record(space, v, datetime.fromtimestamp(seen_at).strftime("%H:%M:%S"))
+                record(space, v, india(seen_at))
 
     # Store every real sensor reading in Supabase right away (no throttle)
     if space is OWNER:
@@ -1018,6 +1045,13 @@ def apply_reading(sensor, payload, seen_at):
     else:
         store.save_reading(space.code, snapshot)
     return sensor, snapshot["vehicle_id"]
+
+def _sensor_secret():
+    # On a laptop without either, keys change at every start: set FLASK_SECRET_KEY in .env to keep them
+    return store.secret or app.secret_key
+
+def _key_fits(sensor, key):
+    return sensor_keys.key_fits(_sensor_secret(), sensor, key)
 
 # Devices can also write straight to Supabase (supabase_sensor_readings.sql); fetch what is new there.
 READINGS_POLL_SEC = 3
@@ -1027,7 +1061,9 @@ def pull_readings(after):
     """Apply the readings that devices wrote to Supabase after row `after`; returns the last row seen."""
     for r in store.new_readings(after, SENSOR_TIMEOUT_SEC):
         after = r["id"]
-        apply_reading(entries.clean_sensor(r["sensor_id"]), r, time.time() - float(r["age_sec"]))
+        sensor = entries.clean_sensor(r["sensor_id"])
+        if sensor and _key_fits(sensor, r.get("sensor_key")):     # anyone can add a row there, but not with the right key
+            apply_reading(sensor, r, time.time() - float(r["age_sec"]))
     return after
 
 def readings_engine():
@@ -1052,9 +1088,12 @@ def ingest_telemetry():
         return jsonify({"status": "error", "message": "Send one JSON object"}), 400
 
     # Sensors set up before sensor_id existed send a truck's number plate as vehicle_id; that is their ID.
-    sensor = entries.clean_sensor(payload.get("sensor_id") or payload.get("vehicle_id", "TN-33-CC-204"))
+    sensor = entries.clean_sensor(payload.get("sensor_id") or payload.get("vehicle_id"))
     if not sensor:
         return jsonify({"status": "error", "message": "sensor_id must be 2 to 40 letters, numbers, dots or dashes"}), 400
+    if not _key_fits(sensor, payload.get("sensor_key")):
+        return jsonify({"status": "error", "sensor_id": sensor,
+                        "message": "Wrong or missing sensor_key. Copy it from the truck's form on the website."}), 401
     sensor, vid = apply_reading(sensor, payload, time.time())
     if not vid:
         return jsonify({"status": "waiting", "sensor_id": sensor,
@@ -1071,15 +1110,9 @@ def ack_alert():
 
     space = my_space()
     with state_lock:
-        for i, a in enumerate(space.alerts):
-            if a["id"] == aid:
-                a["acknowledged"] = True
-                a["responder"] = op
-                a["action_taken"] = note
-                a["ack_time"] = datetime.now().strftime("%H:%M:%S")
-                space.audit.insert(0, a)
-                space.alerts.pop(i)
-                return jsonify({"status": "acknowledged", "alert": a})
+        alert = alerts.acknowledge(space, aid, op, note)
+        if alert:
+            return jsonify({"status": "acknowledged", "alert": alert})
         return jsonify({"status": "not_found"}), 404
 
 @app.route('/api/alerts/history/clear', methods=['POST'])
@@ -1089,6 +1122,7 @@ def clear_alert_history():
     with state_lock:
         n = len(space.audit)
         space.audit.clear()
+        space.unsaved = True
     return jsonify({"status": "cleared", "removed": n})
 
 @app.route('/manifest.json')

@@ -28,6 +28,7 @@
 // ---------- Change these ----------
 #define USE_4G 1                               // 1 = send with the SIM card, 0 = send with Wi-Fi
 const char* SENSOR_ID     = "FG-SENSOR-01";    // give every device a different ID
+const char* SENSOR_KEY    = "YOUR_SENSOR_KEY"; // on the website: "Edit truck", type this ID and copy its key
 const char* APN           = "YOUR_SIM_APN";    // ask your SIM company; Jio uses "jionet"
 const char* WIFI_SSID     = "YOUR_WIFI_NAME";  // only used when USE_4G is 0
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
@@ -185,7 +186,7 @@ void loop() {
   // 1. Temperature
   float t = dht.readTemperature();                    // Celsius
   if (isnan(t)) { Serial.println("Temperature read failed, check the DHT22 wiring"); return; }
-  String body = "{\"sensor_id\":\"" + String(SENSOR_ID) + "\",\"temperature\":" + String(t, 1);
+  String body = "{\"sensor_id\":\"" + String(SENSOR_ID) + "\",\"sensor_key\":\"" + String(SENSOR_KEY) + "\",\"temperature\":" + String(t, 1);
 
   // 2. GPS (left out until the board has found satellites)
   double lat, lng, kmh;
@@ -198,8 +199,8 @@ void loop() {
 
   // 3. Send
   int code = USE_4G ? sendBy4G(body) : sendByWiFi(body);
-  Serial.println("Sent " + body + " -> " + String(code));
-  if (code == 201) Serial.println("OK, saved in Supabase");
+  Serial.println("Sent " + String(t, 1) + " C -> " + String(code));
+  if (code == 201) Serial.println("OK, saved in Supabase. Not on your truck? Then SENSOR_KEY is wrong");
   else if (code >= 400) Serial.println("Supabase refused it: 400 = check SENSOR_ID, 401 = check the key, 404 = the table is missing");
 
   // 4. If sending keeps failing over 4G for about 5 minutes, restart the modem

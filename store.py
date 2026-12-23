@@ -1,4 +1,5 @@
-"""Permanent storage for what people enter in the browser: trucks, trips, warehouses and accounts.
+"""Permanent storage for what people enter in the browser: trucks, trips, warehouses and accounts,
+and each space's alerts.
 
 Each account's records are kept apart by the code in front of their id (see `Scope` and spaces.py).
 
@@ -25,7 +26,7 @@ class StoreError(Exception):
 
 class Scope:
     """The records of one space. The owner's ids are plain; a member's are saved as "<code>/<id>"."""
-    KINDS = ("truck", "trip", "warehouse")
+    KINDS = ("truck", "trip", "warehouse", "alerts")
 
     def __init__(self, store, code):
         self.store, self.code, self.prefix = store, code, f"{code}/" if code else ""
@@ -58,7 +59,7 @@ class Store:
         # Render's disk is wiped on every deploy, so never pretend to save there.
         self.mode = ("supabase" if self.url and self.key and self.secret
                      else "off" if os.environ.get("RENDER") else "file")
-        self.records = {"truck": {}, "trip": {}, "warehouse": {}, "account": {}}
+        self.records = {"truck": {}, "trip": {}, "warehouse": {}, "alerts": {}, "account": {}}
         self.loaded = False
         self._lock = threading.Lock()
         self._saver = ThreadPoolExecutor(2)   # readings are saved without making the device wait

@@ -4,6 +4,26 @@ import { ago, fmtT } from '../lib/fleet.js';
 
 const TYPE = '__type';
 
+// The secret that goes into the device next to its ID, so nobody else can send readings in its name.
+function SensorKey({ id }) {
+  const [key, setKey] = useState('');
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    setKey(''); setCopied(false);
+    let alive = true;     // wait until the ID is typed
+    const t = setTimeout(() => send('GET', `/api/sensors/key?sensor_id=${encodeURIComponent(id)}`).then((j) => alive && setKey(j.key)).catch(() => {}), 400);
+    return () => { alive = false; clearTimeout(t); };
+  }, [id]);
+  if (!key) return null;
+  const copy = () => navigator.clipboard.writeText(key).then(() => setCopied(true)).catch(() => {});
+  return (
+    <div className="fg-key">
+      <Field label="Sensor key" readOnly value={key} onFocus={(e) => e.target.select()} hint="Put this in the device as SENSOR_KEY, next to the sensor ID. Keep it private." />
+      <button type="button" className="pill" onClick={copy}>{copied ? 'Copied' : 'Copy'}</button>
+    </div>
+  );
+}
+
 // Chooses which sensor feeds a truck. The list refreshes while open, so a sensor switched on now shows up.
 export default function SensorField({ form, vid }) {
   const [list, setList] = useState([]);
@@ -35,6 +55,7 @@ export default function SensorField({ form, vid }) {
         <option value={TYPE}>Type a sensor ID</option>
       </Field>
       {typing && <Field label="Sensor ID" placeholder={`${prefix || 'FG-SENSOR-'}01`} autoCapitalize="characters" autoComplete="off" autoFocus hint={hint} {...bound} />}
+      {id && (!prefix || id.startsWith(prefix)) && <SensorKey id={id} />}
     </>
   );
 }

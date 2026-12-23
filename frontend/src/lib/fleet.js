@@ -39,6 +39,19 @@ export const oneProbe = (v) => v.temp_front == null && v.temp_rear == null && v.
 // First and last town of a trip, from its route text ("Salem -> Attur -> Kallakurichi (SH-79)").
 export const tripTowns = (v) => { const p = (v.route_name || '').replace(/\(.*\)/, '').split('->').map((s) => s.trim()); return [p[0], p[p.length - 1]]; };
 export const etaText = (v) => (!v.trip_id ? v.route_name : v.eta == null ? v.status_label : v.eta === 'Arrived' ? 'Arrived' : `ETA ${v.eta}`);
+// How warm and how cold this truck's cargo may get. `min` is null when it can't be too cold. Same rules as alerts.py.
+export const limitsOf = (v) => ({ min: v?.temp_min ?? null, max: v?.temp_max ?? -18 });
+export const deg0 = (t) => `${String(+t).replace('-', '−')}°`;
+export const limitText = ({ min, max }) => (min == null ? `${deg0(max)} or colder` : `${deg0(min)} to ${deg0(max)}`);
+export function zoneLevel(t, { min, max }) {
+  if (t == null || !Number.isFinite(+t)) return 'none';
+  const out = Math.max(+t - max, min == null ? 0 : min - t);
+  return out <= 0 ? 'ok' : out <= 3 ? 'warn' : 'crit';
+}
+// Every time on screen is India time, whatever the device is set to.
+export const IST = 'Asia/Kolkata';
+export const shortTime = (t) => (/^\d{4}-/.test(t || '') ? new Date(t).toLocaleTimeString('en-GB', { timeZone: IST, hour: '2-digit', minute: '2-digit' }) : t);
+export const nowText = () => new Date().toLocaleString('en-GB', { timeZone: IST, day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const fmtT = (t) => (t != null && Number.isFinite(+t) ? `${(+t).toFixed(1)}°` : '—');
 // The truck pictures differ only in stripe colour, so any truck uses the picture with its own colour.
 // The server accepts exactly these (COLOURS in entries.py).

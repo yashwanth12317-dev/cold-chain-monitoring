@@ -18,6 +18,7 @@ os.environ.pop("RENDER", None)
 
 import accounts
 import app as site
+import alerts
 import entries
 import warehouse
 from store import Store, StoreError, store
@@ -33,6 +34,12 @@ HOUSE = {"city": "Hosur", "name": "Hosur Cold Store", "lat": 12.74, "lng": 77.82
 def login(username="boss", password="owner-pass"):
     c = site.app.test_client()
     return c, c.post("/login", json={"username": username, "password": password})
+
+
+def reading(**k):
+    """Send a reading like a device that has the right key."""
+    sensor = entries.clean_sensor(k.get("sensor_id") or k.get("vehicle_id")) or ""
+    return site.app.test_client().post("/api/telemetry", json={"sensor_key": site.sensor_keys.make_key(site._sensor_secret(), sensor), **k})
 
 
 class ColourTest(unittest.TestCase):
@@ -140,7 +147,7 @@ class EntriesTest(unittest.TestCase):
         self.assertEqual(self.truck(vid)["at_city"], "Kallakurichi")
 
     def test_a_sensor_is_chosen_for_a_truck_and_moves(self):
-        post = lambda **k: self.owner.post("/api/telemetry", json=k)
+        post = reading
         self.assertEqual(post(vehicle_id="TN-39-CC-735", temp_mid=-19).json["vehicle_id"], "TN-39-CC-735")   # sensors set up before still work
         self.assertEqual(post(sensor_id="fg-01", temperature=-19.5).status_code, 202)                        # heard, in no truck yet
         self.assertEqual(post(sensor_id="<b>").status_code, 400)
@@ -158,10 +165,13 @@ class EntriesTest(unittest.TestCase):
             self.owner.delete(f"/api/trucks/{vid}")
 
     def test_readings_written_straight_to_supabase_reach_the_chosen_truck(self):
-        rows = [{"id": 7, "sensor_id": "fg-direct", "temperature": -19.5, "gps_lat": 11.341, "gps_lng": 77.7172, "speed_kmh": 40, "age_sec": 4}]
+        rows = [{"id": 7, "sensor_id": "fg-direct", "temperature": -19.5, "gps_lat": 11.341, "gps_lng": 77.7172, "speed_kmh": 40, "age_sec": 4,
+                 "sensor_key": site.sensor_keys.make_key(site._sensor_secret(), "FG-DIRECT")},
+                {"id": 8, "sensor_id": "fg-fake", "temperature": 5, "age_sec": 1, "sensor_key": None}]
         with mock.patch.object(site.store, "new_readings", return_value=rows) as new:
-            self.assertEqual(site.pull_readings(3), 7)
+            self.assertEqual(site.pull_readings(3), 8)
             new.assert_called_with(3, site.SENSOR_TIMEOUT_SEC)
+            self.assertNotIn("FG-FAKE", site.OWNER.entries.heard)          # anyone can add a row, but not with the right key
             self.assertIn("FG-DIRECT", [s["id"] for s in self.owner.get("/api/sensors").json["sensors"]])   # can be picked for a truck
             self.owner.post("/api/trucks", json={**TRUCK, "sensor_id": "FG-DIRECT"})
             site.pull_readings(3)
@@ -324,7 +334,7 @@ class EntriesTest(unittest.TestCase):
         self.assertEqual(asha.post("/api/trucks", json={**TRUCK, "sensor_id": f"{z_code}01"}).status_code, 400)
         self.assertEqual(asha.post("/api/trucks", json={**TRUCK, "sensor_id": f"{a_code}01"}).status_code, 201)
         zoya.post("/api/trucks", json={**TRUCK, "sensor_id": f"{z_code}01"})
-        post = lambda sid, t: self.owner.post("/api/telemetry", json={"sensor_id": sid, "temperature": t})
+        post = lambda sid, t: reading(sensor_id=sid, temperature=t)
         self.assertEqual(post(f"{a_code}01", -21.5).status_code, 201)
         self.assertEqual(post(f"{a_code}02", -5).status_code, 202)
         self.assertEqual(post("FG-SENSOR-01", -7).status_code, 202)
@@ -374,7 +384,7 @@ class EntriesTest(unittest.TestCase):
 
         # Their board sends one temperature and GPS: one temperature it stays
         with mock.patch.object(store, "save_reading") as save:
-            post = lambda **k: self.owner.post("/api/telemetry", json={"sensor_id": f"{code}01", **k})
+            post = lambda **k: reading(sensor_id=f"{code}01", **k)
             self.assertEqual(post(temperature=-21.5, gps_lat=11.3, gps_lng=77.7).status_code, 201)
             self.assertEqual([save.call_args[0][1][k] for k in ("temp_front", "temp_mid", "temp_rear", "speed_kmh", "gps_lat")], [None, -21.5, None, None, 11.3])
             tick()
@@ -401,6 +411,71 @@ class EntriesTest(unittest.TestCase):
         self.assertTrue(all(v[k] is not None for v in mine["fleet"].values() for k in sensed))
         self.assertTrue(all(r["temp"] is not None for w in self.owner.get("/api/warehouse/state").json["warehouses"] for r in w["rooms"]))
         self.owner.delete("/api/people/asha@gmail.com")
+
+    def test_a_reading_needs_the_key_of_its_sensor(self):
+        asha, code = self.signup("asha")
+        key = lambda c, sid: c.get(f"/api/sensors/key?sensor_id={sid}")
+        mine = key(asha, f"{code}01").json["key"]
+        before = self.truck("TN-43-CC-309")["temp_mid"]
+        send = lambda **k: site.app.test_client().post("/api/telemetry", json={"temperature": 5, **k}).status_code
+        self.assertEqual([send(sensor_id="TN-43-CC-309"), send(sensor_id="TN-43-CC-309", sensor_key=mine), send(sensor_id=f"{code}02", sensor_key=mine)], [401] * 3)
+        self.assertEqual(send(), 400)                                       # no default truck
+        self.assertLess(abs(self.truck("TN-43-CC-309")["temp_mid"] - before), 3)
+        self.assertEqual(send(sensor_id=f"{code}01", sensor_key=mine), 202)
+        self.assertEqual(send(sensor_id="FG-9", sensor_key=key(self.owner, "fg-9").json["key"]), 202)
+        self.assertEqual([key(asha, "FG-9").status_code, key(self.owner, f"{code}01").status_code, key(site.app.test_client(), "FG-9").status_code], [400, 400, 401])
+        self.owner.delete("/api/people/asha@gmail.com")
+
+    def test_wrong_passwords_lock_the_account_for_strangers_only(self):
+        self.addCleanup(site._login_fails.clear)
+        def attempt(client, i, password="nope"):
+            return client.post("/login", json={"username": "boss", "password": password}, headers={"X-Forwarded-For": f"9.9.9.{i}", "CF-Connecting-IP": f"8.8.8.{i}"}).status_code
+        with mock.patch.object(site.time, "sleep"):
+            one = [attempt(site.app.test_client(), i) for i in range(6)]        # a made-up address does not help
+            self.assertEqual(one, [401] * 4 + [429] * 2)
+            site._login_fails.clear()
+            with mock.patch.dict(os.environ, RENDER="true"):
+                many = [attempt(site.app.test_client(), i) for i in range(22)]  # nor do 22 real ones
+                self.assertEqual((many.count(401), many[-1]), (19, 429))
+                self.assertEqual(attempt(site.app.test_client(), 99, "owner-pass"), 429)
+                self.owner.get("/logout")                                       # the owner's own browser still gets in
+                self.assertEqual(attempt(self.owner, 1, "owner-pass"), 200)
+
+    def test_cargo_limits(self):
+        self.owner.post("/api/trucks", json={**TRUCK, "temp_min": 2, "temp_max": 8})
+        vid = "TN-99-ZZ-1234"
+        for change, field in (({"temp_max": ""}, "temp_max"), ({"temp_max": 2}, "temp_min"), ({"temp_min": "x"}, "temp_min")):
+            r = self.owner.put(f"/api/trucks/{vid}", json={**TRUCK, "temp_min": 2, "temp_max": 8, **change})
+            self.assertEqual((r.status_code, r.json["field"]), (400, field))
+        with site.state_lock:
+            site.tick(site.OWNER, "00:00:00")
+        v = self.truck(vid)
+        self.assertEqual((v["temp_min"], v["temp_max"], v["alert_level"]), (2, 8, "No Alert"))     # simulated inside the limits
+        self.assertIn("2 to 8°C", self.owner.post("/api/ai/diagnose", json={"vehicle_id": vid}).json["advisory"])
+        tid = self.owner.post("/api/trips", json={**TRIP, "temp_min": "", "temp_max": -20}).json["id"]        # this cargo needs something else
+        for v in (self.truck(vid), self.restart()[0][vid]):
+            self.assertEqual((v["temp_min"], v["temp_max"], v["trip_id"]), (None, -20, tid))
+        self.owner.put(f"/api/trips/{tid}", json=TRIP)                                             # an older page doesn't send them
+        self.owner.post(f"/api/trips/{tid}/end")
+        self.assertEqual(self.truck(vid)["temp_max"], -20)
+        self.owner.delete(f"/api/trucks/{vid}")
+
+    def test_alerts_survive_a_restart(self):
+        asha, code = self.signup("asha")
+        asha.post("/api/warehouses", json=HOUSE)
+        asha.post("/api/trucks", json={**TRUCK, "at_hub": "hosur", "sensor_id": f"{code}01"})
+        reading(sensor_id=f"{code}01", temperature=-5)
+        state = lambda: asha.get("/api/fleet/state").json
+        a = state()["active_alerts"][0]
+        self.assertEqual(asha.post("/api/alerts/acknowledge", json={"alert_id": a["id"], "action_note": "Fixed"}).status_code, 200)
+        space = site.spaces.MEMBERS.pop(code[:-1])
+        space.save_alerts()
+        self.assertEqual([(r["condition"], r["action_taken"]) for r in state()["audit_log"]], [("Thawing Risk", "Fixed")])       # opens the space again
+        reading(sensor_id=f"{code}01", temperature=-5)
+        self.assertEqual(state()["active_alerts"], [])
+        self.owner.delete("/api/people/asha@gmail.com")
+        site.spaces.MEMBERS.clear()
+        self.assertNotIn(code[:-1], str(store.records))
 
     def test_signup_limits(self):
         visitor = site.app.test_client()
