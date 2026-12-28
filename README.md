@@ -66,7 +66,7 @@ Send live sensor data directly to `POST http://127.0.0.1:5050/api/telemetry` wit
 ```
 Give every sensor its own `sensor_id`, then choose it for a truck on the website (**Edit truck**, **Sensor in this truck**). To move a sensor to another truck, choose it there. Older sensors that send a number plate as `vehicle_id` still work: the plate is their ID.
 
-The Waveshare ESP32-S3 SIM7670G device ([arduino/frostguard_supabase](arduino/frostguard_supabase/frostguard_supabase.ino)) writes **straight to Supabase** instead, into the `sensor_readings` table. Its key may only add readings there. The website picks up new ones every few seconds and shows them on the truck the sensor was chosen for. Run [supabase_sensor_readings.sql](supabase_sensor_readings.sql) once to set this up.
+The Waveshare ESP32-S3 SIM7670G device ([arduino/frostguard_supabase](arduino/frostguard_supabase/frostguard_supabase.ino)) writes **straight to Supabase** instead, into the `sensor_readings` table. Its key may only add readings there. The website picks up new ones every few seconds and shows them on the truck the sensor was chosen for. It sends temperature, GPS, speed and its battery level. Run [supabase_sensor_readings.sql](supabase_sensor_readings.sql) once to set this up, and again after an update that changes it, **before** loading the new sketch into a device.
 
 ---
 
@@ -82,7 +82,7 @@ The Waveshare ESP32-S3 SIM7670G device ([arduino/frostguard_supabase](arduino/fr
 ## 6. Accounts and saved entries
 
 * Anyone can create an account at `/signup` with a Gmail address and a FrostGuard password, and is signed in at once. The address is not checked by email. The owner (`DASHBOARD_USERNAME`) sees and removes people on `/people`.
-* **Every account has its own private space** (`spaces.py`): its own trucks, trips, warehouses, sensors and alerts, starting empty. The built-in fleet and everything saved before this belong to the owner. A member's sensor IDs start with a code of their own (shown when choosing a sensor), which decides whose readings they are. Run [supabase_spaces.sql](supabase_spaces.sql) once; it keeps members' readings apart from the owner's.
+* **Every account has its own private space** (`spaces.py`): its own trucks, trips, warehouses, sensors and alerts, starting empty. The built-in fleet and everything saved before this belong to the owner. A member's sensor IDs start with a code of their own (shown when choosing a sensor), which decides whose readings they are. Run [supabase_spaces.sql](supabase_spaces.sql) once (and again after an update that changes it); it keeps members' readings apart from the owner's.
 * **Only the owner's space has made-up readings.** In every other account a value stays empty until a real sensor sends it: no simulated temperature, humidity, door, battery, speed, position, arrival time, chart, alert or CSV row. A sensor with one probe shows one temperature.
 * A **truck** holds its plate, name, colour, sensor and where it is parked. A **trip** holds from, to, driver and cargo. A truck has one running trip at a time; ending it parks the truck at its destination.
 * Trucks, trips, warehouses and accounts added in the browser are saved in Supabase. Run `supabase_app_records.sql` once (and again after an update that changes it), then set `APP_STORE_SECRET` in Render to a long random value whose SHA-256 hash is in `private.app_secret`. Without it the site runs, but saving is refused.

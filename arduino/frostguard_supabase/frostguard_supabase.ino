@@ -1,6 +1,6 @@
 /*
-  FrostGuard: temperature + GPS from the Waveshare ESP32-S3-SIM7670G-4G board, straight to Supabase
-  GPS comes from the board itself. Readings go out over 4G (SIM card) or Wi-Fi.
+  FrostGuard: temperature + GPS + battery level from the Waveshare ESP32-S3-SIM7670G-4G board, straight to Supabase
+  GPS and battery level come from the board itself. Readings go out over 4G (SIM card) or Wi-Fi.
   They are saved in the Supabase table "sensor_readings".
   This file replaces frostguard_waveshare_4g.ino and frostguard_temp_gps.ino.
 
@@ -24,6 +24,7 @@
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
 #include <DHT.h>
+#include <Wire.h>
 
 // ---------- Change these ----------
 #define USE_4G 1                               // 1 = send with the SIM card, 0 = send with Wi-Fi
@@ -44,6 +45,7 @@ const unsigned long SEND_EVERY_MS = 10000;
 #define MODEM_RX   17       // wired to the SIM7670G on the board
 #define MODEM_TX   18
 #define modem      Serial1
+#define GAUGE_ADDR 0x36     // MAX17048 battery gauge on the board
 
 DHT dht(DHT_PIN, DHT_TYPE);
 String reply;                    // the modem's last answer
@@ -121,6 +123,36 @@ bool readGPS(double& lat, double& lng, double& kmh) {
   return false;
 }
 
+// Read one number from the battery gauge. False when it does not answer.
+bool gaugeRead(uint8_t reg, uint16_t& value) {
+  Wire.beginTransmission(GAUGE_ADDR);
+  Wire.write(reg);
+  if (Wire.endTransmission(false) != 0 || Wire.requestFrom(GAUGE_ADDR, 2) != 2) return false;
+  value = Wire.read() << 8;
+  value |= Wire.read();
+  return true;
+}
+
+// The gauge is wired to different pins on version 2 (15, 16) and version 1 (3, 2) of the board. Find it.
+bool startGauge() {
+  const int pins[2][2] = { {15, 16}, {3, 2} };        // SDA, SCL
+  uint16_t raw;
+  for (auto& p : pins) {
+    Wire.end();
+    Wire.begin(p[0], p[1], 100000);
+    if (gaugeRead(0x04, raw)) return true;
+  }
+  return false;
+}
+
+// Battery level in percent. False when the gauge can't be read; the reading then goes out without it.
+bool readBattery(float& percent) {
+  uint16_t raw;
+  if (!gaugeRead(0x04, raw) && !(startGauge() && gaugeRead(0x04, raw))) return false;
+  percent = min(raw / 256.0f, 100.0f);                // a full battery can read a little over 100
+  return true;
+}
+
 // Both senders give back Supabase's answer: 201 means saved, anything else is a problem.
 int sendBy4G(const String& body) {
   at("AT+CPIN?");
@@ -173,6 +205,7 @@ int sendByWiFi(const String& body) {
 void setup() {
   Serial.begin(115200);
   dht.begin();
+  startGauge();
   modem.setRxBufferSize(1024);                        // must come before begin()
   modem.begin(115200, SERIAL_8N1, MODEM_RX, MODEM_TX);
   startModem();
@@ -194,15 +227,20 @@ void loop() {
   } else {
     Serial.println("GPS is still looking for satellites, put the antenna under open sky");
   }
+
+  // 3. Battery (left out when the gauge does not answer)
+  float battery;
+  if (readBattery(battery)) body += ",\"battery_percent\":" + String(battery, 1);
+  else Serial.println("Battery level could not be read, check that a battery is in and its switch is ON");
   body += "}";
 
-  // 3. Send
+  // 4. Send
   int code = USE_4G ? sendBy4G(body) : sendByWiFi(body);
   Serial.println("Sent " + body + " -> " + String(code));
   if (code == 201) Serial.println("OK, saved in Supabase");
   else if (code >= 400) Serial.println("Supabase refused it: 400 = check SENSOR_ID, 401 = check the key, 404 = the table is missing");
 
-  // 4. If sending keeps failing over 4G for about 5 minutes, restart the modem
+  // 5. If sending keeps failing over 4G for about 5 minutes, restart the modem
   failed = (code == 201) ? 0 : failed + 1;
   if (USE_4G && failed >= 30) {
     Serial.println("Restarting the 4G modem");
