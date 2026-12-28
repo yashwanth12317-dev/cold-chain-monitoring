@@ -265,10 +265,10 @@ class Entries:
     def truck_with_sensor(self, sensor):
         return next((v for v in self.fleet.values() if v["sensor_id"] == sensor), None)
 
-    def hear(self, sensor, temp):
-        """Remember that a sensor reported, so it can be picked for a truck."""
+    def hear(self, sensor, temp, at=None):
+        """Remember that a sensor reported (now, or at the time `at`), so it can be picked for a truck."""
         self.heard.pop(sensor, None)
-        self.heard[sensor] = {"at": time.time(), "temp": temp}
+        self.heard[sensor] = {"at": at or time.time(), "temp": temp}
         spare = [s for s in self.heard if not self.truck_with_sensor(s)]
         for s in spare[:max(0, len(spare) - MAX_HEARD)]:
             del self.heard[s]
@@ -400,6 +400,22 @@ class Entries:
             self._put_truck(vid, data)
             return vid
 
+    def assign_sensor(self, sensor, vid):
+        """Put a sensor in truck `vid`, or in no truck when `vid` is empty."""
+        with self.lock:
+            sensor, old = clean_sensor(sensor), self.truck_with_sensor(clean_sensor(sensor))
+            if not sensor or not (old or sensor in self.heard):
+                raise EntryError("That sensor has not sent anything yet.", status=404)
+            new = self.fleet.get(vid) if vid else None
+            if vid and not new:
+                raise EntryError("That truck no longer exists.", "vehicle_id", 404)
+            if new is old:
+                return
+            if old:
+                self._put_truck(old["vehicle_id"], self._truck_record(old, sensor_id=None))
+            if new:
+                self._put_truck(vid, self._truck_record(new, sensor_id=sensor))
+
     def _put_trip(self, tid, data):
         self.saved.put("trip", tid, data)
         with self.state_lock:
@@ -514,6 +530,11 @@ def create_blueprint(my_space):
         entries = my_space().entries
         with entries.state_lock:
             return jsonify({"sensors": entries.sensors(), "prefix": f"{entries.code}-" if entries.code else ""})
+
+    @bp.route("/api/sensors/<sensor>", methods=["PUT"])
+    def assign_sensor(sensor):
+        my_space().entries.assign_sensor(sensor, str(json_body().get("vehicle_id") or ""))
+        return jsonify({"ok": True, "id": sensor})
 
     @bp.route("/api/warehouses", methods=["POST"])
     def add_warehouse():

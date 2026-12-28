@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Field, send } from './Sheet.jsx';
-import { ago, fmtT } from '../lib/fleet.js';
+import { ago, fmtT, isLive } from '../lib/fleet.js';
 
 const TYPE = '__type';
 
@@ -31,7 +31,7 @@ export default function SensorField({ form, vid }) {
         onChange={(e) => { const t = e.target.value === TYPE; setTyping(t); form.set('sensor_id', t ? (prefix ? `${prefix}01` : '') : e.target.value); }}>
         <option value="">No sensor</option>
         {first && <option value={first}>{first}</option>}
-        {shown.map((s) => <option key={s.id} value={s.id}>{s.id}{elsewhere(s) ? ` (in ${s.truck_name})` : ' (free)'}</option>)}
+        {shown.map((s) => <option key={s.id} value={s.id}>{s.id} ({isLive(s) ? 'live' : `offline, ${ago(s.seconds_ago)}`}{elsewhere(s) ? `, in ${s.truck_name}` : ', free'})</option>)}
         <option value={TYPE}>Type a sensor ID</option>
       </Field>
       {typing && <Field label="Sensor ID" placeholder={`${prefix || 'FG-SENSOR-'}01`} autoCapitalize="characters" autoComplete="off" autoFocus hint={hint} {...bound} />}
