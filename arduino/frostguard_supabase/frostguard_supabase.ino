@@ -52,6 +52,7 @@ DHT dht(DHT_PIN, DHT_TYPE);
 String reply;                    // the modem's last answer
 unsigned long lastSend = 0;
 int failed = 0;                  // sends that failed in a row
+int skipBattery = 0;             // readings to send without battery after Supabase refused it
 
 // Wait until the modem's answer has `want` in it, and the end of that line. False on ERROR or timeout.
 bool waitFor(const char* want, unsigned long ms) {
@@ -231,15 +232,22 @@ void loop() {
 
   // 3. Battery (left out when the gauge does not answer)
   float battery;
-  if (readBattery(battery)) body += ",\"battery_percent\":" + String(battery, 1);
+  String extra = "";
+  if (skipBattery > 0) skipBattery--;
+  else if (readBattery(battery)) extra = ",\"battery_percent\":" + String(battery, 1);
   else Serial.println("Battery level could not be read, check that a battery is in and its switch is ON");
-  body += "}";
 
   // 4. Send
-  int code = USE_4G ? sendBy4G(body) : sendByWiFi(body);
-  Serial.println("Sent " + String(t, 1) + " C -> " + String(code));
+  int code = USE_4G ? sendBy4G(body + extra + "}") : sendByWiFi(body + extra + "}");
+  Serial.println("Sent " + String(t, 1) + " C" + extra + " -> " + String(code));   // never prints the key
+  if (code == 400 && extra != "") {                   // the database has no place for battery yet: send the rest
+    Serial.println("Sending again without battery");
+    skipBattery = 60;                                 // try battery again in about 10 minutes
+    code = USE_4G ? sendBy4G(body + "}") : sendByWiFi(body + "}");
+    Serial.println("Sent " + String(t, 1) + " C -> " + String(code));
+  }
   if (code == 201) Serial.println("OK, saved in Supabase. Not on your truck? Then SENSOR_KEY is wrong");
-  else if (code >= 400) Serial.println("Supabase refused it: 400 = check SENSOR_ID, 401 = check the key, 404 = the table is missing");
+  else if (code >= 400) Serial.println("Supabase refused it: 400 = check SENSOR_ID, 401 = check SUPABASE_KEY, 404 = the table is missing");
 
   // 5. If sending keeps failing over 4G for about 5 minutes, restart the modem
   failed = (code == 201) ? 0 : failed + 1;
