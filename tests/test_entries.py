@@ -164,6 +164,39 @@ class EntriesTest(unittest.TestCase):
         for vid in ("TN-99-ZZ-1234", "TN-99-ZZ-2"):
             self.owner.delete(f"/api/trucks/{vid}")
 
+    def test_sensors_from_before_a_restart_can_be_put_in_a_truck_from_the_list(self):
+        a, b = "TN-39-CC-735", "TN-33-CC-618"
+        key = lambda sid: site.sensor_keys.make_key(site._sensor_secret(), sid)
+        rows = [{"sensor_id": "fg-old", "temperature": 32.4, "age_sec": 7200, "sensor_key": key("FG-OLD")},
+                {"sensor_id": "FG-OLD", "temperature": 30, "age_sec": 9000, "sensor_key": key("FG-OLD")},
+                {"sensor_id": "FG-OLD", "temperature": 99, "age_sec": 5, "sensor_key": "WRONG"},        # a made-up row does not hide it
+                {"sensor_id": "FG-FAKE", "temperature": 1, "age_sec": 5, "sensor_key": key("FG-OLD")},
+                {"sensor_id": "FG-NOKEY", "temperature": 1, "age_sec": 5},
+                {"sensor_id": "FG-LIVE", "temperature": -19, "age_sec": 3, "sensor_key": key("FG-LIVE")}]
+        with mock.patch.object(site.store, "known_sensors", return_value=rows):
+            site.remember_sensors()
+        row = lambda sid: next(s for s in self.owner.get("/api/sensors").json["sensors"] if s["id"] == sid)
+        self.assertEqual((row("FG-OLD")["temp"], row("FG-OLD")["vehicle_id"]), (32.4, None))
+        self.assertAlmostEqual(row("FG-OLD")["seconds_ago"], 7200, delta=2)
+        self.assertFalse({"FG-FAKE", "FG-NOKEY"} & {s["id"] for s in self.owner.get("/api/sensors").json["sensors"]})
+        put = lambda sid, vid, c=self.owner: c.put(f"/api/sensors/{sid}", json={"vehicle_id": vid})
+        self.assertEqual(put("FG-OLD", a).status_code, 200)
+        self.assertEqual((self.truck(a)["sensor_id"], row("FG-OLD")["vehicle_id"]), ("FG-OLD", a))
+        self.assertEqual(put("FG-OLD", b).status_code, 200)                          # moving it empties the first truck
+        self.assertEqual((self.truck(a)["sensor_id"], self.truck(b)["sensor_id"]), (None, "FG-OLD"))
+        self.assertEqual(self.restart()[0][b]["sensor_id"], "FG-OLD")
+        self.assertEqual(put("FG-LIVE", b).status_code, 200)                         # one sensor per truck
+        self.assertEqual((self.truck(b)["sensor_id"], row("FG-OLD")["vehicle_id"]), ("FG-LIVE", None))
+        self.assertEqual(put("FG-LIVE", "").status_code, 200)
+        self.assertIsNone(self.truck(b)["sensor_id"])
+        self.assertEqual([put("NEVER-SEEN", a).status_code, put("FG-OLD", "TN-00-XX-0").status_code, put("<b>", a).status_code], [404, 404, 404])
+        asha, _ = self.signup("asha")
+        self.assertEqual(put("FG-OLD", a, asha).status_code, 404)                    # another account cannot reach it
+        self.owner.delete("/api/people/asha@gmail.com")
+        for vid in (a, b):
+            put(vid, vid)
+            self.owner.put(f"/api/trucks/{vid}", json={**{k: self.truck(vid)[k] for k in ("name", "route_color")}, "at_hub": self.truck(vid)["at_hub"] or "", "sensor_id": vid})
+
     def test_readings_written_straight_to_supabase_reach_the_chosen_truck(self):
         rows = [{"id": 7, "sensor_id": "fg-direct", "temperature": -19.5, "gps_lat": 11.341, "gps_lng": 77.7172, "speed_kmh": 40, "battery_percent": 81.5, "age_sec": 4,
                  "sensor_key": site.sensor_keys.make_key(site._sensor_secret(), "FG-DIRECT")},

@@ -94,6 +94,10 @@ class Store:
         """Readings that devices wrote straight to Supabase, oldest first (see supabase_sensor_readings.sql)."""
         return self._rpc("sensor_readings_new", p_after=after, p_max_age_sec=max_age_sec)
 
+    def known_sensors(self):
+        """The last reading of every sensor that wrote to Supabase lately (see supabase_sensor_readings.sql)."""
+        return self._rpc("sensor_list")
+
     def save_reading(self, space, v):
         """Keep one real sensor reading of a member's truck (see supabase_spaces.sql)."""
         if self.mode == "supabase":

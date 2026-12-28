@@ -65,7 +65,7 @@ Send live sensor data directly to `POST http://127.0.0.1:5050/api/telemetry` wit
   "speed_kmh": 0.0
 }
 ```
-Give every sensor its own `sensor_id`: on the website choose **Edit truck**, **Sensor in this truck**, **Type a sensor ID**. The form then shows that sensor's `sensor_key` to copy into the device. A reading without the right key is refused (`sensor_keys.py`). If a key leaks, give the device a new ID. To move a sensor to another truck, choose it there. Older sensors that send a number plate as `vehicle_id` still work, with a key: the plate is their ID.
+Give every sensor its own `sensor_id`: on the website choose **Edit truck**, **Sensor in this truck**, **Type a sensor ID**. The form then shows that sensor's `sensor_key` to copy into the device. A reading without the right key is refused (`sensor_keys.py`). If a key leaks, give the device a new ID. The **Sensors** list on the Fleet page shows every sensor that has reported with its key, and there you can move a sensor to another truck. Older sensors that send a number plate as `vehicle_id` still work, with a key: the plate is their ID.
 
 The Waveshare ESP32-S3 SIM7670G device ([arduino/frostguard_supabase](arduino/frostguard_supabase/frostguard_supabase.ino)) writes **straight to Supabase** instead, into the `sensor_readings` table. Its Supabase key may only add readings there, and the website ignores a row without the right `sensor_key`. The website picks up new ones every few seconds and shows them on the truck the sensor was chosen for. It sends temperature, GPS, speed and its battery level. Run [supabase_sensor_readings.sql](supabase_sensor_readings.sql) once to set this up, and again after an update that changes it, **before** loading the new sketch into a device.
 

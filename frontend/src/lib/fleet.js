@@ -28,6 +28,7 @@ export const levelOf = (v) => (v?.alert_level === 'Critical' ? 'crit' : v?.alert
 export const LEVEL_TEXT = { ok: 'Nominal', warn: 'Warning', crit: 'Critical' };
 // Only the owner's demo fleet has made-up readings. For everyone else a value stays null until a real sensor sends it.
 export const ago = (s) => (s < 10 ? 'just now' : s < 90 ? `${s} seconds ago` : s < 5400 ? `${Math.round(s / 60)} minutes ago` : `${Math.round(s / 3600)} hours ago`);
+export const isLive = (s) => s.seconds_ago != null && s.seconds_ago < 30; // SENSOR_TIMEOUT_SEC in app.py
 export function sensorState(v) {
   if (v.data_source === 'simulated') return null;
   if (!v.sensor_id) return { chip: 'No sensor', title: 'Sensor not installed', text: 'This truck has no sensor yet, so there are no readings to show.', action: 'Choose a sensor' };

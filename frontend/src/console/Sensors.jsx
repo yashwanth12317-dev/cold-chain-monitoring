@@ -1,0 +1,45 @@
+import { useCallback, useEffect, useState } from 'react';
+import { send } from '../forms/Sheet.jsx';
+import { ago, fmtT, isLive } from '../lib/fleet.js';
+
+// Every sensor that has reported with its key, and the truck each one is in. A new one shows up by itself.
+export default function Sensors({ trucks, onSaved }) {
+  const [list, setList] = useState(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState(null);   // { id, message }
+  const load = useCallback(() => send('GET', '/api/sensors').then((j) => setList(j.sensors)).catch(() => {}), []);
+  useEffect(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, [load]);
+  const byName = [...trucks].sort((a, b) => a.name.localeCompare(b.name));
+  // A built-in truck's own plate counts as its sensor ID; it is only a real sensor once it has reported.
+  const shown = (list || []).filter((s) => s.seconds_ago != null || s.id !== s.vehicle_id);
+  const choose = async (s, vid) => {
+    setBusy(s.id); setError(null);
+    try { await send('PUT', `/api/sensors/${encodeURIComponent(s.id)}`, { vehicle_id: vid }); onSaved(); } catch (e) { setError({ id: s.id, message: e.message }); }
+    await load(); setBusy('');
+  };
+  if (!list) return null;
+  return (
+    <section className="sens" aria-labelledby="sens-h">
+      <h2 id="sens-h">Sensors</h2>
+      {!shown.length && <p>No sensor has sent a reading yet. Get a sensor’s key from Edit truck, put it in the device and switch it on. It then appears here by itself.</p>}
+      <ul>
+        {shown.map((s) => {
+          const live = isLive(s);
+          return (
+            <li key={s.id}>
+              <div className="sens-id"><b className="mono">{s.id}</b><span className={`st ${live ? 'ok' : 'none'}`}><i />{live ? 'Live' : s.seconds_ago == null ? 'Waiting' : 'Offline'}</span></div>
+              <div className="sens-read"><b>{fmtT(s.temp)}{s.temp != null && 'C'}</b><span>{s.seconds_ago == null ? 'No reading yet' : `Last reading ${ago(s.seconds_ago)}`}</span></div>
+              <label><span>Truck</span>
+                <select value={s.vehicle_id || ''} disabled={busy === s.id} onChange={(e) => choose(s, e.target.value)} aria-label={`Truck for sensor ${s.id}`}>
+                  <option value="">Not in a truck</option>
+                  {byName.map((v) => <option key={v.vehicle_id} value={v.vehicle_id}>{v.name} ({v.vehicle_id})</option>)}
+                </select>
+              </label>
+              {error?.id === s.id && <p role="alert">{error.message}</p>}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
