@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS public.space_readings (
     alert_level TEXT,
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE public.space_readings ADD COLUMN IF NOT EXISTS battery_percent NUMERIC;   -- empty when the sensor sent none
 CREATE INDEX IF NOT EXISTS idx_space_readings_truck_time ON public.space_readings (space, vehicle_id, recorded_at DESC);
 ALTER TABLE public.space_readings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.space_readings FROM PUBLIC, anon, authenticated;
@@ -28,10 +29,10 @@ RETURNS VOID
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
     PERFORM private.check_app_secret(p_secret);
-    INSERT INTO public.space_readings (space, vehicle_id, temp_front, temp_mid, temp_rear, speed_kmh, lat, lng, alert_level)
-    SELECT p_space, p_vehicle, d.temp_front, d.temp_mid, d.temp_rear, d.speed_kmh, d.lat, d.lng, d.alert_level
+    INSERT INTO public.space_readings (space, vehicle_id, temp_front, temp_mid, temp_rear, speed_kmh, battery_percent, lat, lng, alert_level)
+    SELECT p_space, p_vehicle, d.temp_front, d.temp_mid, d.temp_rear, d.speed_kmh, d.battery_percent, d.lat, d.lng, d.alert_level
     FROM pg_catalog.jsonb_to_record(p_data) AS d(temp_front NUMERIC, temp_mid NUMERIC, temp_rear NUMERIC,
-                                                 speed_kmh NUMERIC, lat NUMERIC, lng NUMERIC, alert_level TEXT);
+                                                 speed_kmh NUMERIC, battery_percent NUMERIC, lat NUMERIC, lng NUMERIC, alert_level TEXT);
 END $$;
 
 -- The latest 1000 readings of one truck in the last p_minutes, oldest first.
