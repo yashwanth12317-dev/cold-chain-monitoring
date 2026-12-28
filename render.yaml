@@ -14,6 +14,10 @@ services:
     envVars:
       - key: PYTHON_VERSION
         value: 3.11.9
+      # Render's own default has --preload, which leaves the live simulation and the sensor
+      # polling in the parent process, where the pages never see their values.
+      - key: GUNICORN_CMD_ARGS
+        value: --access-logfile - --bind=0.0.0.0:10000
       # Supabase storage. This is the PUBLISHABLE key (sb_publishable_...), which Supabase
       # designs to be public; Row Level Security in supabase_schema.sql limits what it can do.
       # Never put a secret/service_role key here.

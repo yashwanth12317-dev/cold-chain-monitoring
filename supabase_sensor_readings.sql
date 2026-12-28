@@ -40,3 +40,21 @@ BEGIN
 END $$;
 REVOKE ALL ON FUNCTION public.sensor_readings_new(TEXT, BIGINT, INT) FROM PUBLIC, authenticated;
 GRANT EXECUTE ON FUNCTION public.sensor_readings_new(TEXT, BIGINT, INT) TO anon;
+
+-- The last reading of every sensor heard in the last 90 days, newest first: the choices when picking a sensor.
+CREATE INDEX IF NOT EXISTS idx_sensor_readings_sensor ON public.sensor_readings (sensor_id, id DESC);
+CREATE OR REPLACE FUNCTION public.sensor_list(p_secret TEXT)
+RETURNS TABLE (sensor_id TEXT, temperature NUMERIC, age_sec NUMERIC)
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
+BEGIN
+    PERFORM private.check_app_secret(p_secret);
+    RETURN QUERY
+        SELECT s.sensor_id, s.temperature, EXTRACT(EPOCH FROM pg_catalog.now() - s.recorded_at)
+        FROM (SELECT DISTINCT ON (r.sensor_id) r.sensor_id, r.temperature, r.recorded_at
+              FROM public.sensor_readings r
+              WHERE r.recorded_at > pg_catalog.now() - INTERVAL '90 days'
+              ORDER BY r.sensor_id, r.id DESC) s
+        ORDER BY s.recorded_at DESC LIMIT 200;
+END $$;
+REVOKE ALL ON FUNCTION public.sensor_list(TEXT) FROM PUBLIC, authenticated;
+GRANT EXECUTE ON FUNCTION public.sensor_list(TEXT) TO anon;

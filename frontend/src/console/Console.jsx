@@ -6,6 +6,7 @@ import { TruckCard, AlertCard, Empty, Summary } from './Parts.jsx';
 import { useFleet, levelOf } from '../lib/fleet.js';
 import { GlideTabs, Magnetic, HoldButton, ProgressButton, OriginPop, SearchExpand, VelocityTilt, Handoff, handItem, Skel, downloadWithProgress } from './motion.jsx';
 import Trips from './Trips.jsx';
+import Sensors from './Sensors.jsx';
 import TruckForm from '../forms/TruckForm.jsx';
 import TripForm from '../forms/TripForm.jsx';
 import './console.css';
@@ -184,6 +185,7 @@ export default function Console() {
               </div>
             </div>
             <Summary total={sum?.total_transports} ok={sum?.safe_count} warn={sum?.warning_count} crit={sum?.critical_count} none={sum?.no_data_count} kicker={kicker} />
+            {list.length > 0 && <Sensors trucks={list} onSaved={refresh} />}
             <Handoff ready={!!fleet} className="grid" skeleton={Array.from({ length: 8 }, (_, i) => <CardSkel key={i} />)}>
               {shown.map((v) => (
                 <motion.div key={v.vehicle_id} variants={handItem} layout="position">

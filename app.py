@@ -1045,8 +1045,21 @@ def pull_readings(after):
         apply_reading(entries.clean_sensor(r["sensor_id"]), r, time.time() - float(r["age_sec"]))
     return after
 
+def remember_sensors():
+    """After a restart, list the sensors that reported before it, so they can still be chosen for a truck."""
+    for r in sorted(store.known_sensors(), key=lambda r: -float(r["age_sec"])):
+        sensor = entries.clean_sensor(r["sensor_id"])
+        with state_lock:
+            space = spaces.for_sensor(sensor) or OWNER
+            if sensor not in space.entries.heard:
+                space.entries.hear(sensor, round(float(r["temperature"]), 1), time.time() - float(r["age_sec"]))
+
 def readings_engine():
     after = 0
+    try:
+        remember_sensors()
+    except StoreError:
+        pass    # sensors that are sending still show up below
     while True:
         try:
             after = pull_readings(after)
