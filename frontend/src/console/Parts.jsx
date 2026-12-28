@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { levelOf, oneProbe, sensorState, tripTowns, LEVEL_TEXT, fmtT, truckImg } from '../lib/fleet.js';
+import { deg0, levelOf, limitsOf, oneProbe, sensorState, shortTime, tripTowns, LEVEL_TEXT, fmtT, truckImg, zoneLevel } from '../lib/fleet.js';
 import { HoldButton, GlideTabs, Magnetic, Skel } from './motion.jsx';
 
 export function TruckImage({ v, className = '' }) {
@@ -31,19 +31,20 @@ export function Summary({ kicker, what = 'Trucks', fine = 'Nominal', total, ok, 
   );
 }
 
-// Three-zone bar: rear → middle → front, scaled −26…−10 °C, with the −18 limit marked. Zones without a sensor are left out.
+// Three-zone bar: rear → middle → front, scaled around this truck's limits, which are marked. Zones without a sensor are left out.
 export function Zones({ v, labels = false }) {
   const zs = [['Rear', v.temp_rear], ['Mid', v.temp_mid], ['Front', v.temp_front]].filter(([, t]) => t != null);
   if (!zs.length || oneProbe(v)) return null;
-  const pct = (t) => Math.max(0, Math.min(100, ((+t + 26) / 16) * 100));
+  const lim = limitsOf(v), lo = lim.min == null ? lim.max - 8 : lim.min - 6, hi = lim.min == null ? lim.max + 8 : lim.max + 6;
+  const pct = (t) => Math.max(0, Math.min(100, ((+t - lo) / (hi - lo)) * 100));
   return (
     <div className={`zones ${labels ? 'lab' : ''}`}>
       {zs.map(([n, t]) => {
-        const lv = +t <= -18 ? 'ok' : +t <= -15 ? 'warn' : 'crit';
+        const lv = zoneLevel(t, lim);
         return (
           <div key={n} className="zone">
             {labels && <span className="kicker">{n}</span>}
-            <div className="zbar"><i className={lv} style={{ width: `${pct(t)}%` }} /><b style={{ left: `${pct(-18)}%` }} /></div>
+            <div className="zbar"><i className={lv} style={{ width: `${pct(t)}%` }} /><b style={{ left: `${pct(lim.max)}%` }} />{lim.min != null && <b style={{ left: `${pct(lim.min)}%` }} />}</div>
             <span className={`zt ${lv}`}>{fmtT(t)}</span>
           </div>
         );
@@ -76,7 +77,7 @@ export function TruckCard({ v, selected, onClick, big = false }) {
   );
 }
 
-export function AlertCard({ a, onAck, onOpen, more = 0 }) {
+export function AlertCard({ a, onAck, onOpen }) {
   const lv = a.alert_level === 'Critical' ? 'crit' : 'warn';
   const [note, setNote] = useState('');
   return (
@@ -84,7 +85,7 @@ export function AlertCard({ a, onAck, onOpen, more = 0 }) {
       <header><span className={`st ${lv}`}><i />{a.alert_level}</span><time>{a.timestamp}</time></header>
       <h3>{a.condition}</h3>
       <p>{a.event_class}</p>
-      {more > 0 && <div className="more">+{more} earlier alert{more > 1 ? 's' : ''} on this truck</div>}
+      {a.recovered && <p className="more">Back to normal since {a.recovered}</p>}
       <dl>
         <div><dt>Vehicle</dt><dd className="mono">{a.vehicle_id}</dd></div>
         {oneProbe(a) ? <div><dt>Temperature</dt><dd className="mono">{fmtT(a.temp_mid)}</dd></div>
@@ -100,8 +101,9 @@ export function AlertCard({ a, onAck, onOpen, more = 0 }) {
   );
 }
 
-// Temperature history: three zone lines with the −18 °C limit.
-export function HistoryChart({ vid }) {
+// Temperature history: three zone lines with this truck's limits.
+export function HistoryChart({ v }) {
+  const vid = v.vehicle_id, { min, max } = limitsOf(v);
   const [mins, setMins] = useState(60);
   const [pts, setPts] = useState(null);
   useEffect(() => {
@@ -115,11 +117,11 @@ export function HistoryChart({ vid }) {
   const geo = useMemo(() => {
     if (!pts || pts.length < 2) return null;
     const all = pts.flatMap((p) => [p.temp_front, p.temp_mid, p.temp_rear]).filter((x) => x != null);
-    const lo = Math.min(-24, ...all) - 0.5, hi = Math.max(-14, ...all) + 0.5;
+    const lo = Math.min(min == null ? max - 6 : min - 2, ...all) - 0.5, hi = Math.max(max + 4, ...all) + 0.5;
     const x = (i) => P + (i / (pts.length - 1)) * (W - 2 * P), y = (t) => P + ((hi - t) / (hi - lo)) * (H - 2 * P);
     const line = (k) => pts.map((p, i) => (p[k] == null ? '' : `${i && pts[i - 1][k] != null ? 'L' : 'M'}${x(i).toFixed(1)} ${y(p[k]).toFixed(1)}`)).join(' ');
-    return { one: pts.every(oneProbe), front: line('temp_front'), mid: line('temp_mid'), rear: line('temp_rear'), lim: y(-18), lo, hi, first: pts[0].t, last: pts[pts.length - 1].t };
-  }, [pts]);
+    return { one: pts.every(oneProbe), front: line('temp_front'), mid: line('temp_mid'), rear: line('temp_rear'), lim: y(max), low: min == null ? null : y(min), lo, hi, first: pts[0].t, last: pts[pts.length - 1].t };
+  }, [pts, min, max]);
   return (
     <div className="hist">
       <div className="hist-head">
@@ -129,11 +131,12 @@ export function HistoryChart({ vid }) {
       {geo ? (
         <svg viewBox={`0 0 ${W} ${H}`} className="hist-svg" role="img" aria-label="Zone temperature history">
           <line x1={P} x2={W - P} y1={geo.lim} y2={geo.lim} className="lim" />
-          <text x={W - P} y={geo.lim - 4} textAnchor="end" className="limt">−18° LIMIT</text>
+          <text x={W - P} y={geo.lim - 4} textAnchor="end" className="limt">{deg0(max)} LIMIT</text>
+          {geo.low != null && <><line x1={P} x2={W - P} y1={geo.low} y2={geo.low} className="lim" /><text x={W - P} y={geo.low + 11} textAnchor="end" className="limt">{deg0(min)} LIMIT</text></>}
           <path d={geo.rear} className="l rear" /><path d={geo.mid} className="l mid" /><path d={geo.front} className="l front" />
         </svg>
       ) : pts ? <div className="hist-empty">Not enough data yet</div> : <Skel className="hist-skel" />}
-      <div className="hist-leg">{geo?.one ? <span><i className="mid" />Temperature</span> : <><span><i className="rear" />Rear</span><span><i className="mid" />Middle</span><span><i className="front" />Front</span></>}{geo && <span className="mono t">{geo.first} → {geo.last}</span>}</div>
+      <div className="hist-leg">{geo?.one ? <span><i className="mid" />Temperature</span> : <><span><i className="rear" />Rear</span><span><i className="mid" />Middle</span><span><i className="front" />Front</span></>}{geo && <span className="mono t">{shortTime(geo.first)} → {shortTime(geo.last)}</span>}</div>
     </div>
   );
 }

@@ -22,7 +22,8 @@ const char* WIFI_SSID     = "YOUR_WIFI_NAME";
 const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 const char* SERVER_URL    = "https://frostguard.onrender.com/api/telemetry";
 const char* SENSOR_ID     = "FG-SENSOR-01";   // this sensor's own name; give every sensor a different one
-// On the website open the truck, press "Edit truck" and choose this sensor.
+const char* SENSOR_KEY    = "YOUR_SENSOR_KEY";
+// On the website open the truck, press "Edit truck", type this sensor's ID and copy its key to here.
 // ----------------------------------
 
 #define DHT_PIN   4
@@ -62,6 +63,7 @@ void loop() {
   // Same field names the website expects (see /api/telemetry in app.py)
   StaticJsonDocument<256> doc;
   doc["sensor_id"]   = SENSOR_ID;
+  doc["sensor_key"]  = SENSOR_KEY;
   doc["temperature"] = t;            // server derives front/mid/rear from this
   doc["humidity"]    = h;
   doc["door_status"] = doorOpen ? "Open" : "Closed";
@@ -78,6 +80,7 @@ void loop() {
   http.begin(client, SERVER_URL);
   http.addHeader("Content-Type", "application/json");
   int code = http.POST(body);
-  Serial.printf("Sent %s -> HTTP %d %s\n", body.c_str(), code, http.getString().c_str());
+  Serial.printf("Sent %.1f C -> HTTP %d %s\n", t, code, http.getString().c_str());
+  if (code == 401) Serial.println("Wrong key: copy SENSOR_KEY again from \"Edit truck\" on the website");
   http.end();
 }

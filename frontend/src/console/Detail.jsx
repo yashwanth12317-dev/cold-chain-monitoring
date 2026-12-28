@@ -3,7 +3,7 @@ import { motion } from 'framer-motion';
 import { ProgressButton, Magnetic, creep, EASE_OUT } from './motion.jsx';
 import BackButton from '../components/BackButton.jsx';
 import { Status, TruckImage, Zones, HistoryChart } from './Parts.jsx';
-import { etaText, fmtT, oneProbe, sensorState } from '../lib/fleet.js';
+import { etaText, fmtT, limitsOf, limitText, oneProbe, sensorState } from '../lib/fleet.js';
 
 const inr = (n) => (Number.isFinite(+n) ? '₹' + Math.round(+n).toLocaleString('en-IN') : '—');
 
@@ -39,6 +39,7 @@ export default function Detail({ v, popup = false, onClose, onLocate, onEdit, on
   const has = (x, text) => (x == null ? 'No sensor' : text(+x));
   const real = v.data_source !== 'simulated';
   const specs = [
+    ['Keep at', limitText(limitsOf(v))],
     ...(v.trip_id ? [['Product', v.product], ['Load', `${(v.cargo_load_kg || 0).toLocaleString('en-IN')} kg`], ['Cargo value', inr(v.cargo_val_inr)]] : []),
     ...(blank ? [] : [['Humidity', has(v.humidity, (x) => `${x.toFixed(0)}%`)], ...(v.thermal_gradient == null ? [] : [['Gradient', `${(+v.thermal_gradient).toFixed(1)}°C`]]),
       ['Battery', has(v.battery_percent, (x) => `${Math.round(x)}%`)], ['Speed', has(v.speed_kmh, (x) => `${Math.round(x)} km/h`)]]),
@@ -73,7 +74,7 @@ export default function Detail({ v, popup = false, onClose, onLocate, onEdit, on
     </div>
   );
   const advice = ai && <motion.div className="ai" initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.28, ease: EASE_OUT }}><span className="kicker">AI advisory</span>{ai.split('\n').map((l, i) => <p key={i}>{l}</p>)}</motion.div>;
-  const history = (v.sensor_id || !real) && <HistoryChart vid={v.vehicle_id} />;
+  const history = (v.sensor_id || !real) && <HistoryChart v={v} />;
   const facts = <dl className="specs">{specs.map(([k, val]) => <div key={k}><dt>{k}</dt><dd>{val}</dd></div>)}</dl>;
   const route = <div className="d-route"><span className="kicker">Trip</span><p>{v.trip_id ? v.route_name : `No trip. ${etaText(v)}.`}</p>{v.trip_id && <><span className="kicker">Driver</span><p>{v.driver} · <span className="mono">{v.driver_phone}</span></p></>}</div>;
 

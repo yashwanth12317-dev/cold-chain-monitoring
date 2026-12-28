@@ -894,7 +894,6 @@
         <div><div class="k">Rows saved</div><div class="v">${Number(d.saved_rows || 0).toLocaleString('en-IN')}</div></div>
         <div><div class="k">Failed</div><div class="v ${d.failed_rows ? 'c-warn' : ''}">${Number(d.failed_rows || 0).toLocaleString('en-IN')}</div></div>
         <div><div class="k">Write queue</div><div class="v">${Number(d.queued || 0)}</div></div>
-        <div><div class="k">SDK</div><div class="v">${d.sdk_installed ? 'INSTALLED' : 'MISSING'}</div></div>
       </div>
       <div class="muted" style="font-size:11.5px;margin-top:10px">Counts since the server last started. Tables: vehicles · telemetry_logs · alerts.</div>
       ${d.error ? `<div class="banner crit" style="margin:10px 0 0;font-size:11.5px">${ic('alert')}<span>${esc(d.error)}</span></div>` : ''}`;
@@ -907,6 +906,7 @@ Content-Type: application/json
 
 {
   "sensor_id": "${id}",
+  "sensor_key": "copy it from Edit truck in the FrostGuard console",
   "temp_front": -19.2,
   "temp_mid":   -18.6,
   "temp_rear":  -20.1,

@@ -132,7 +132,7 @@ def trucks_for(wid, fleet):
     for v in fleet:
         entry = {k: v.get(k) for k in ("vehicle_id", "name", "product", "eta", "temp_avg", "alert_level",
                                        "progress", "status_label", "route_color",
-                                       "temp_front", "temp_mid", "temp_rear", "driver", "driver_phone",
+                                       "temp_front", "temp_mid", "temp_rear", "temp_min", "temp_max", "driver", "driver_phone",
                                        "cargo_load_kg", "cargo_val_inr", "route_name", "from_hub", "to_hub",
                                        "trip_id", "at_hub", "at_city", "sensor_id", "data_source", "sensor_last_seen")}
         if v["to_hub"] == wid:

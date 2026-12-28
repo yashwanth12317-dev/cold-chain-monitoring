@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { GlideTabs, Skel } from '../console/motion.jsx';
+import { IST } from '../lib/fleet.js';
 import { deg, rangeText, usePolled } from './data.js';
 
 const HOURS = [[1, '1H'], [6, '6H'], [24, '24H']];
 const H = 230, L = 46, R = 14, TOP = 14, BOT = 28;
-const clock = (t) => new Date(t * 1000).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+const clock = (t) => new Date(t * 1000).toLocaleTimeString('en-GB', { timeZone: IST, hour: '2-digit', minute: '2-digit' });
 
 // One room's temperature over time, with its allowed range shaded.
 export default function RoomChart({ wid, room }) {

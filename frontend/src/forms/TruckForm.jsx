@@ -1,12 +1,13 @@
 import Sheet, { Field, send, useForm } from './Sheet.jsx';
 import SensorField from './SensorField.jsx';
+import LimitField, { limitValues } from './LimitField.jsx';
 import { TRUCK_COLOURS, truckImg } from '../lib/fleet.js';
 
 // Add a truck, or edit `truck`. Only what stays the same between trips; drivers, routes and cargo are in TripForm.
 export default function TruckForm({ truck, places, start = {}, onClose, onSaved }) {
   const f = useForm({
     vehicle_id: truck?.vehicle_id || '', name: truck?.name || '', route_color: truck?.route_color || TRUCK_COLOURS[0].hex,
-    at_hub: (truck ? truck.at_hub : start.at_hub) || '', sensor_id: truck?.sensor_id || '',
+    at_hub: (truck ? truck.at_hub : start.at_hub) || '', sensor_id: truck?.sensor_id || '', ...limitValues(truck),
   });
   const save = async () => {
     const r = await send(truck ? 'PUT' : 'POST', truck ? `/api/trucks/${truck.vehicle_id}` : '/api/trucks', f.v);
@@ -27,6 +28,7 @@ export default function TruckForm({ truck, places, start = {}, onClose, onSaved 
           {places.map((p) => <option key={p.id} value={p.id}>{p.city}</option>)}
         </Field>
       )}
+      <LimitField form={f} />
       <SensorField form={f} vid={truck?.vehicle_id} />
       {!truck && <p className="fg-note">Add the driver, route and cargo when you start a trip for this truck.</p>}
     </Sheet>

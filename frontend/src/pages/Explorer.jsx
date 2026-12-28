@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { num, describePoint, nearestSensor, sensorLayout, statusOf, STATUS_HEX, STATUS_TEXT, heatRGB, rgbCss } from '../three/tempField.js';
+import { num, describePoint, nearestSensor, sensorLayout, STATUS_HEX, STATUS_TEXT, heatRGB, heatShift, rgbCss } from '../three/tempField.js';
 import { variantFor } from '../three/variant.js';
-import { oneProbe, sensorState } from '../lib/fleet.js';
+import { deg0, limitsOf, oneProbe, sensorState, zoneLevel } from '../lib/fleet.js';
 import BackButton, { leavePage } from '../components/BackButton.jsx';
 
 const TruckScene = lazy(() => import('../three/Scene.jsx'));
@@ -53,6 +53,7 @@ export default function Explorer() {
   const temps = entry ? { rear: num(entry.temp_rear), mid: num(entry.temp_mid), front: num(entry.temp_front) } : null;
   const full = !!temps && Number.isFinite(temps.rear + temps.mid + temps.front); // all three points measured
   const lack = entry && sensorState(entry);
+  const { min, max } = limitsOf(entry), lim = useMemo(() => ({ min, max }), [min, max]);
 
   useEffect(() => { setPicked(null); }, [vid]);
   useEffect(() => {
@@ -64,8 +65,8 @@ export default function Explorer() {
     const info = describePoint(point, variant.Lb);
     const near = nearestSensor(point, sensors);
     const measured = near && near.d < 0.6;
-    setPicked({ point, temp, status: statusOf(temp), info, near: near?.s, measured });
-  }, [variant, sensors]);
+    setPicked({ point, temp, status: zoneLevel(temp, lim), info, near: near?.s, measured });
+  }, [variant, sensors, lim]);
 
   useEffect(() => {
     const keys = { KeyW: ['f', 1], ArrowUp: ['f', 1], KeyS: ['f', -1], ArrowDown: ['f', -1], KeyD: ['r', 1], ArrowRight: ['r', 1], KeyA: ['r', -1], ArrowLeft: ['r', -1], KeyE: ['u', 1], PageUp: ['u', 1], KeyQ: ['u', -1], PageDown: ['u', -1] };
@@ -77,7 +78,7 @@ export default function Explorer() {
 
   const hold = (axis, v) => ({ onDown: () => { moveRef.current[axis] = v; }, onUp: () => { moveRef.current[axis] = 0; } });
   const inside = mode === 'inside';
-  const st = entry ? statusOf(num(entry.temp_mid ?? entry.temp_avg)) : 'none';
+  const st = entry ? zoneLevel(entry.temp_mid ?? entry.temp_avg, lim) : 'none';
 
   return (
     <div className="xp">
@@ -90,7 +91,7 @@ export default function Explorer() {
       <aside className={`xp-fleet ${menu ? 'open' : ''}`} aria-label="Fleet trucks">
         <h2>Fleet <small>tap a truck to open it</small></h2>
         {fleet && Object.entries(fleet).map(([id, v]) => {
-          const t = num(v.temp_mid ?? v.temp_avg), s = statusOf(t);
+          const t = num(v.temp_mid ?? v.temp_avg), s = zoneLevel(t, limitsOf(v));
           return (
             <button key={id} className={`xp-card ${id === vid ? 'on' : ''}`} onClick={() => { setVid(id); setMode('orbit'); setDoors(false); setMenu(false); }}>
               <span className="dot" style={{ background: STATUS_HEX[s] }} />
@@ -159,13 +160,13 @@ export default function Explorer() {
                 <div className="rd-sens">
                   {oneProbe(entry) ? <div className="rd-s"><span className="mono">Temperature</span><b className="mono" style={{ color: STATUS_HEX[st] }}>{temps.mid.toFixed(1)}°C</b></div>
                     : sensors.filter((s) => Number.isFinite(temps[s.key])).map((s) => { const t = temps[s.key]; return (
-                    <div key={s.key} className="rd-s"><span className="mono">{s.code} · {s.label}</span><b className="mono" style={{ color: STATUS_HEX[statusOf(t)] }}>{Number.isFinite(t) ? `${t.toFixed(1)}°C` : '—'}</b></div>
+                    <div key={s.key} className="rd-s"><span className="mono">{s.code} · {s.label}</span><b className="mono" style={{ color: STATUS_HEX[zoneLevel(t, lim)] }}>{Number.isFinite(t) ? `${t.toFixed(1)}°C` : '—'}</b></div>
                   ); })}
                 </div>
                 {full && <p className="rd-note">{inside || cut ? 'Tap a point in the cargo area to read its temperature.' : 'Enter the cargo area or switch on Cutaway, then tap any point.'}</p>}
               </>
             )}
-            {full && <><div className="rd-legend" aria-label="Temperature scale"><i style={{ background: `linear-gradient(90deg, ${[-28, -22, -18, -16.5, -15, -12].map((t) => rgbCss(heatRGB(t))).join(',')})` }} /><span>−28°</span><span>−18° limit</span><span>−12°</span></div>
+            {full && <><div className="rd-legend" aria-label="Temperature scale"><i style={{ background: `linear-gradient(90deg, ${[-10, -4, 0, 1.5, 3, 6].map((d) => rgbCss(heatRGB(max + d + heatShift(max)))).join(',')})` }} /><span>{deg0(max - 10)}</span><span>{deg0(max)} limit</span><span>{deg0(max + 6)}</span></div>
             <p className="rd-foot">Sensors measure 3 points (T1 front, T2 middle, T3 rear). Other points are estimated between them.</p></>}
           </section>
         )}

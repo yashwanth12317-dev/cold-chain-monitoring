@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { send } from '../forms/Sheet.jsx';
 import { ago, fmtT, isLive } from '../lib/fleet.js';
 
-// Every sensor that has written to the database, and the truck each one is in. A new one shows up by itself.
+// Every sensor that has reported with its key, and the truck each one is in. A new one shows up by itself.
 export default function Sensors({ trucks, onSaved }) {
   const [list, setList] = useState(null);
   const [busy, setBusy] = useState('');
@@ -21,7 +21,7 @@ export default function Sensors({ trucks, onSaved }) {
   return (
     <section className="sens" aria-labelledby="sens-h">
       <h2 id="sens-h">Sensors</h2>
-      {!shown.length && <p>No sensor has sent a reading yet. Switch one on and it appears here by itself.</p>}
+      {!shown.length && <p>No sensor has sent a reading yet. Get a sensor’s key from Edit truck, put it in the device and switch it on. It then appears here by itself.</p>}
       <ul>
         {shown.map((s) => {
           const live = isLive(s);

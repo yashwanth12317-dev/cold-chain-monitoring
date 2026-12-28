@@ -24,6 +24,7 @@ HASH_METHOD = "pbkdf2:sha256:600000"  # same as the owner's hash
 GMAIL = re.compile(r"([a-z0-9][a-z0-9.]{0,63})(\+[a-z0-9._+-]{0,63})?@(gmail|googlemail)\.com")
 MAX_ACCOUNTS = 500         # sign-up is open to the internet, so it has to stop somewhere
 SIGNUPS_PER_HOUR = 5       # per visitor
+ALL_SIGNUPS_PER_HOUR = 40  # from everyone together
 
 _dummy_hash = generate_password_hash("no such account", method=HASH_METHOD)
 _recent = {}               # ip -> times of recent sign-ups
@@ -102,8 +103,9 @@ def create_blueprint(owner, client_ip, sign_in):
         ip, now = client_ip(), time.time()
         with _lock:
             times = [t for t in _recent.get(ip, []) if now - t < 3600]
-            if len(times) >= SIGNUPS_PER_HOUR:
-                raise EntryError("Too many new accounts from here. Try again in an hour.", status=429)
+            everyone = sum(now - t < 3600 for ts in _recent.values() for t in ts)
+            if len(times) >= SIGNUPS_PER_HOUR or everyone >= ALL_SIGNUPS_PER_HOUR:
+                raise EntryError("Too many new accounts right now. Try again in an hour.", status=429)
             accounts = store.records["account"]
             if username == login_key(owner) or username in accounts:
                 raise EntryError("This Gmail already has an account. Sign in instead.", "email", 409)

@@ -4,7 +4,8 @@ import { Environment, Lightformer, ContactShadows, OrbitControls } from '@react-
 import * as THREE from 'three';
 import ReeferTruck, { palletBoxes } from './ReeferTruck.jsx';
 import { makeHeatUniforms } from './heat.js';
-import { num, sensorLayout, statusOf, FLOOR_Y, CEIL_Y, tempAt } from './tempField.js';
+import { limitsOf, zoneLevel } from '../lib/fleet.js';
+import { heatShift, num, sensorLayout, FLOOR_Y, CEIL_Y, tempAt } from './tempField.js';
 import { variantFor } from './variant.js';
 
 const ORBIT_START = [-9.5, 4.6, 8.5];
@@ -86,7 +87,8 @@ export default function TruckScene({
   const sensors = useMemo(() => sensorLayout(variant.Lb), [variant.Lb]);
   const heatU = useMemo(() => makeHeatUniforms(), []);
   const temps = useMemo(() => ({ rear: num(entry?.temp_rear), mid: num(entry?.temp_mid), front: num(entry?.temp_front) }), [entry?.temp_rear, entry?.temp_mid, entry?.temp_front]);
-  const status = useMemo(() => ({ rear: statusOf(temps.rear), mid: statusOf(temps.mid), front: statusOf(temps.front) }), [temps]);
+  const { min, max } = limitsOf(entry), shift = heatShift(max);
+  const status = useMemo(() => Object.fromEntries(Object.entries(temps).map(([k, t]) => [k, zoneLevel(t, { min, max })])), [temps, min, max]);
   const doorsRef = useRef(0); const cutRef = useRef({ on: false });
   const lookRef = useRef({ yaw: -Math.PI / 2, pitch: 0, enabled: false });
   const ownMove = useRef({ f: 0, r: 0, u: 0 });
@@ -99,8 +101,8 @@ export default function TruckScene({
   useEffect(() => {
     heatU.uHeat.value = heat ? 1 : 0;
     heatU.uX.value.set(sensors[0].pos[0], sensors[1].pos[0], sensors[2].pos[0]);
-    if (Number.isFinite(temps.rear + temps.mid + temps.front)) heatU.uT.value.set(temps.rear, temps.mid, temps.front);
-  }, [heat, temps, sensors, heatU]);
+    if (Number.isFinite(temps.rear + temps.mid + temps.front)) heatU.uT.value.set(temps.rear + shift, temps.mid + shift, temps.front + shift);
+  }, [heat, temps, sensors, heatU, shift]);
 
   const pickedColor = picked ? { ok: '#12A36A', warn: '#C98100', crit: '#D92D3F', none: '#8497A8' }[picked.status] : '#12A36A';
 

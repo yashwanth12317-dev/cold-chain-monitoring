@@ -3,8 +3,8 @@
 Usage:
     python scripts/make_password_hash.py
 It asks for the new password (input hidden) and prints a hash. Put the hash in
-render.yaml as DASHBOARD_PASSWORD_HASH (and in .env for local runs), push, then run
-"Manual sync" on the frostguard Blueprint in Render.
+Render -> frostguard -> Environment as DASHBOARD_PASSWORD_HASH (and in .env for local runs).
+Never put it in a file of the repository.
 """
 import getpass
 
