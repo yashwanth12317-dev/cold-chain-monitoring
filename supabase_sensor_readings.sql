@@ -16,24 +16,25 @@ CREATE TABLE IF NOT EXISTS public.sensor_readings (
     recorded_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE public.sensor_readings ADD COLUMN IF NOT EXISTS sensor_key TEXT CHECK (length(sensor_key) <= 40);
+ALTER TABLE public.sensor_readings ADD COLUMN IF NOT EXISTS battery_percent NUMERIC CHECK (battery_percent BETWEEN 0 AND 100);
 CREATE INDEX IF NOT EXISTS idx_sensor_readings_time ON public.sensor_readings (recorded_at DESC);
 
 ALTER TABLE public.sensor_readings ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.sensor_readings FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON SEQUENCE public.sensor_readings_id_seq FROM PUBLIC, anon, authenticated;
-GRANT INSERT (sensor_id, sensor_key, temperature, gps_lat, gps_lng, speed_kmh) ON public.sensor_readings TO anon;
+GRANT INSERT (sensor_id, sensor_key, temperature, gps_lat, gps_lng, speed_kmh, battery_percent) ON public.sensor_readings TO anon;
 DROP POLICY IF EXISTS "device adds readings" ON public.sensor_readings;
 CREATE POLICY "device adds readings" ON public.sensor_readings FOR INSERT TO anon WITH CHECK (true);
 
 -- Readings after p_after that are at most p_max_age_sec old, oldest first.
 DROP FUNCTION IF EXISTS public.sensor_readings_new(TEXT, BIGINT, INT);   -- its columns can't be changed in place
 CREATE FUNCTION public.sensor_readings_new(p_secret TEXT, p_after BIGINT, p_max_age_sec INT)
-RETURNS TABLE (id BIGINT, sensor_id TEXT, temperature NUMERIC, gps_lat NUMERIC, gps_lng NUMERIC, speed_kmh NUMERIC, age_sec NUMERIC, sensor_key TEXT)
+RETURNS TABLE (id BIGINT, sensor_id TEXT, temperature NUMERIC, gps_lat NUMERIC, gps_lng NUMERIC, speed_kmh NUMERIC, battery_percent NUMERIC, age_sec NUMERIC, sensor_key TEXT)
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
 BEGIN
     PERFORM private.check_app_secret(p_secret);
     RETURN QUERY
-        SELECT r.id, r.sensor_id, r.temperature, r.gps_lat, r.gps_lng, r.speed_kmh,
+        SELECT r.id, r.sensor_id, r.temperature, r.gps_lat, r.gps_lng, r.speed_kmh, r.battery_percent,
                EXTRACT(EPOCH FROM pg_catalog.now() - r.recorded_at), r.sensor_key
         FROM public.sensor_readings r
         WHERE r.recorded_at > pg_catalog.now() - pg_catalog.make_interval(secs => p_max_age_sec) AND r.id > p_after

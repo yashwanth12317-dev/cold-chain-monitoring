@@ -165,7 +165,7 @@ class EntriesTest(unittest.TestCase):
             self.owner.delete(f"/api/trucks/{vid}")
 
     def test_readings_written_straight_to_supabase_reach_the_chosen_truck(self):
-        rows = [{"id": 7, "sensor_id": "fg-direct", "temperature": -19.5, "gps_lat": 11.341, "gps_lng": 77.7172, "speed_kmh": 40, "age_sec": 4,
+        rows = [{"id": 7, "sensor_id": "fg-direct", "temperature": -19.5, "gps_lat": 11.341, "gps_lng": 77.7172, "speed_kmh": 40, "battery_percent": 81.5, "age_sec": 4,
                  "sensor_key": site.sensor_keys.make_key(site._sensor_secret(), "FG-DIRECT")},
                 {"id": 8, "sensor_id": "fg-fake", "temperature": 5, "age_sec": 1, "sensor_key": None}]
         with mock.patch.object(site.store, "new_readings", return_value=rows) as new:
@@ -176,11 +176,27 @@ class EntriesTest(unittest.TestCase):
             self.owner.post("/api/trucks", json={**TRUCK, "sensor_id": "FG-DIRECT"})
             site.pull_readings(3)
             v = self.truck("TN-99-ZZ-1234")
-            self.assertEqual((v["temp_mid"], v["gps_lat"], v["speed_kmh"], v["data_source"]), (-19.5, 11.341, 40, "sensor"))
+            self.assertEqual((v["temp_mid"], v["gps_lat"], v["speed_kmh"], v["battery_percent"], v["data_source"]), (-19.5, 11.341, 40, 81.5, "sensor"))
             self.assertAlmostEqual(site.time.time() - v["sensor_last_seen"], 4, delta=1)
             new.return_value = []
             self.assertEqual(site.pull_readings(7), 7)
         self.owner.delete("/api/trucks/TN-99-ZZ-1234")
+
+    def test_only_a_battery_level_the_sensor_sent_is_saved_as_real(self):
+        with mock.patch.object(site.db, "sync_vehicle_and_telemetry") as save:
+            def sent(**k):
+                reading(vehicle_id="TN-39-CC-735", temp_mid=-19, **k)
+                return next(c.args[0]["battery_percent"] for c in reversed(save.call_args_list) if c.kwargs.get("force"))
+            v = site.OWNER.fleet["TN-39-CC-735"]
+            self.assertIsNone(sent())                              # the made-up level of the demo truck is not a reading
+            for bad in (-1, 101, "full", float("nan")):
+                self.assertIsNone(sent(battery_percent=bad), bad)
+            self.assertEqual(sent(battery_percent=55.5), 55.5)
+            with site.state_lock:
+                site.tick(site.OWNER, "00:00:00")
+            self.assertEqual(v["battery_percent"], 55.5)           # and it does not drain like the made-up one
+            self.assertEqual(sent(battery_percent=0), 0)
+            v.update(battery_percent=90.0, battery_seen=0, sensor_last_seen=0)
 
     def test_trucks_saved_before_trips_existed_keep_everything(self):
         old = {k: v for k, v in {**TRIP, "name": "Old Truck", "route_color": "#3b82f6", "cargo_load_kg": 1200}.items() if k != "vehicle_id"}
@@ -394,7 +410,11 @@ class EntriesTest(unittest.TestCase):
             post(gps_lat=11.4, gps_lng=77.7)                                 # no temperature in this one, so none is saved or drawn
             self.assertIsNone(save.call_args[0][1]["temp_mid"])
             self.assertEqual((len(points()), truck()["gps_lat"]), (1, 11.4))
+            self.assertIsNone(save.call_args[0][1]["battery_percent"])
+            post(temperature=-21.5, battery_percent=64.26)
+            self.assertEqual((save.call_args[0][1]["battery_percent"], truck()["battery_percent"]), (64.3, 64.3))
             post(temperature=-9)
+            self.assertEqual((save.call_args[0][1]["battery_percent"], truck()["battery_percent"]), (None, 64.3))   # not saved twice
             self.assertEqual([(a["alert_level"], a["temp_mid"], a["temp_rear"]) for a in state()["active_alerts"]], [("Critical", -9, None)])
         self.assertIn("-9.0 C", asha.post("/api/ai/diagnose", json={"vehicle_id": vid}).json["advisory"])
 

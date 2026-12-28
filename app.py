@@ -408,6 +408,10 @@ def record(space, v, ts_str):
     if len(history) > 60:
         history.pop(0)
 
+def battery_is_real(v):
+    """True while a sensor is sending this truck's battery level, so it is not simulated."""
+    return time.time() - v.get("battery_seen", 0) < SENSOR_TIMEOUT_SEC
+
 def tick(space, ts_str):
     """Move one space on by a step: positions, simulated temperatures, history and alerts (call with state_lock held)."""
     if space.real_only:
@@ -474,7 +478,8 @@ def tick(space, ts_str):
 
         v["temp_avg"] = round((v["temp_front"] + v["temp_mid"] + v["temp_rear"]) / 3.0, 2)
         v["thermal_gradient"] = round(v["temp_rear"] - v["temp_front"], 2)
-        v["battery_percent"] = max(10.0, round(v["battery_percent"] - 0.002, 2))
+        if not battery_is_real(v):
+            v["battery_percent"] = max(10.0, round(v["battery_percent"] - 0.002, 2))
 
         alerts.classify(v)
         alerts.watch(space, v)
@@ -489,6 +494,9 @@ def live_stream_engine():
             for space in (OWNER, *spaces.MEMBERS.values()):
                 tick(space, ts_str)
             snapshots = [dict(v) for v in OWNER.fleet.values()]
+            for v in snapshots:
+                if v["data_source"] == "sensor" and not battery_is_real(v):
+                    v["battery_percent"] = None     # never save a made-up battery level as a sensor's
             raised = OWNER.raised[:]
             for space in (OWNER, *spaces.MEMBERS.values()):
                 space.raised.clear()    # the alert log in Supabase is only for the owner's fleet
@@ -995,6 +1003,9 @@ def apply_reading(sensor, payload, seen_at):
 
     tf, tm, tr = num("temp_front"), num("temp_mid"), num("temp_rear")
     base_t = num("temperature")
+    battery = num("battery_percent")
+    if battery is not None and not 0 <= battery <= 100:
+        battery = None
     with state_lock:
         space = spaces.for_sensor(sensor) or OWNER
         if tf is None and tm is None and tr is None and base_t is not None:
@@ -1013,7 +1024,9 @@ def apply_reading(sensor, payload, seen_at):
         if tm is not None: v["temp_mid"] = round(tm, 1)
         if tr is not None: v["temp_rear"] = round(tr, 1)
         if num("humidity") is not None: v["humidity"] = round(num("humidity"), 1)
-        if num("battery_percent") is not None: v["battery_percent"] = round(num("battery_percent"), 1)
+        if battery is not None:
+            v["battery_percent"] = round(battery, 1)
+            v["battery_seen"] = seen_at
         if num("gps_lat") is not None and num("gps_lng") is not None:
             v["gps_lat"] = round(num("gps_lat"), 5)
             v["gps_lng"] = round(num("gps_lng"), 5)
@@ -1032,6 +1045,8 @@ def apply_reading(sensor, payload, seen_at):
         v["data_source"] = "sensor"
         alerts.watch(space, v)
         snapshot = dict(v)
+        if battery is None:
+            snapshot["battery_percent"] = None      # this reading has none: don't save an older or made-up one
         if space.real_only:
             # Save only what this reading holds, not values left over from an earlier one
             sent = {"temp_front": tf, "temp_mid": tm, "temp_rear": tr, "speed_kmh": num("speed_kmh"), "gps_lat": num("gps_lat"), "gps_lng": num("gps_lng")}

@@ -98,7 +98,7 @@ class Store:
         """Keep one real sensor reading of a member's truck (see supabase_spaces.sql)."""
         if self.mode == "supabase":
             self._saver.submit(self._rpc, "space_readings_add", p_space=space, p_vehicle=v["vehicle_id"], p_data={
-                **{k: v[k] for k in ("temp_front", "temp_mid", "temp_rear", "speed_kmh", "alert_level")},
+                **{k: v[k] for k in ("temp_front", "temp_mid", "temp_rear", "speed_kmh", "battery_percent", "alert_level")},
                 "lat": v["gps_lat"], "lng": v["gps_lng"]})
 
     def readings(self, space, vid, minutes):
