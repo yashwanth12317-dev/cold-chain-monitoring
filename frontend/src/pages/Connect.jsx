@@ -58,9 +58,15 @@ function UsbSetup() {
   }, [!status]);
 
   const search = async (fresh) => { setNets(null); try { setNets(await board.current.scan(fresh)); } catch (e) { setNets([]); throw e; } };
+  // Gives the board the key that lets this website change its Wi-Fi later, without the cable.
+  const [linked, setLinked] = useState('');
+  const link = async (id) => {
+    try { const j = await send('POST', `/api/sensors/${encodeURIComponent(id)}/link`); await board.current.save({ link: j.key }); setStatus(await board.current.status()); setLinked('ok'); } catch (e) { setLinked(e.message || 'Unknown problem.'); }
+  };
   const connect = () => run('connect', async () => {
     const b = await Board.connect(() => { setStatus(null); setNets(null); setMsg({ text: 'The cable was unplugged. Plug the board in and connect again.' }); });
     board.current = b; setStatus(b.first); setV((o) => ({ ...o, id: b.first.id }));
+    await link(b.first.id);
     if (!b.first.four_g) await search(true);
   });
   const net = nets?.find((n) => n.ssid === v.ssid);
@@ -82,6 +88,7 @@ function UsbSetup() {
     e.preventDefault();
     run('save', async () => {
       await board.current.save({ id: v.id, ...(v.key ? { key: v.key } : {}) });
+      await link(v.id.trim().toUpperCase());
       setStatus(await board.current.status()); setV((o) => ({ ...o, key: '' }));
       setMsg({ ok: true, text: 'Saved on the board.' });
     });
@@ -105,6 +112,8 @@ function UsbSetup() {
     <>
       <h3>Board check</h3>
       <Health s={status} />
+      {linked === 'ok' && status.linked && <div className="cd-ok cd-linked">Linked to this website. From now on, use Change Wi-Fi on the sensor {status.id}, without a cable.</div>}
+      {linked && !(linked === 'ok' && status.linked) && <div className="fg-alert cd-linked">Not linked to this website: {linked === 'ok' ? 'the board needs the new board program (version 4).' : linked}</div>}
       {!status.four_g && (
         <form onSubmit={join} noValidate>
           <div className="cd-head"><h3 id="cd-nets">Wi-Fi near the board</h3><button type="button" className="pill" disabled={!!busy} onClick={() => run('scan', () => search(true))}>Search again</button></div>
@@ -122,7 +131,7 @@ function UsbSetup() {
           <div className="cd-two">
             <Field label="Wi-Fi name" value={v.ssid} onChange={set('ssid')} maxLength={32} autoComplete="off" autoCapitalize="none" spellCheck={false} />
             <Field label="Wi-Fi password" type={show ? 'text' : 'password'} value={v.pass} onChange={set('pass')} maxLength={63} autoComplete="off" autoCapitalize="none" spellCheck={false}
-              placeholder={saved ? 'Saved on the board' : ''} hint="Goes through the cable to the board only. FrostGuard’s website never gets it." />
+              placeholder={saved ? 'Saved on the board' : ''} hint="Goes straight through the cable to the board." />
           </div>
           <label className="cd-show"><input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />Show password</label>
           {note}
@@ -170,7 +179,7 @@ export default function Connect() {
         <header className="bar ppl-bar"><BackButton onClick={() => leavePage('/#fleet')} /><a className="logo" href="/" aria-label="FrostGuard home"><span className="flake" aria-hidden="true">❄</span><span>Frost<b>Guard</b></span></a></header>
         <main className="page cd">
           <div className="page-head"><h1>Connect a device</h1></div>
-          <p className="cd-lead">Give the board a new Wi-Fi with the USB cable or with your phone. It remembers 5 networks. Only 2.4 GHz Wi-Fi works.</p>
+          <p className="cd-lead">Do this once with the USB cable. After that, use <b>Change Wi-Fi</b> on the sensor in the Fleet page. The board remembers 5 networks. Only 2.4 GHz Wi-Fi works.</p>
           <section aria-labelledby="cd-usb"><h2 id="cd-usb">With the USB cable</h2><UsbSetup /></section>
           <section aria-labelledby="cd-phone">
             <h2 id="cd-phone">With your phone</h2>

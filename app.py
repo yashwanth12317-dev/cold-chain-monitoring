@@ -60,7 +60,7 @@ SESSION_VERSION = 2
 # Paths reachable without logging in. /api/telemetry stays open so ESP32/Arduino
 # sensors can keep posting readings.
 PUBLIC_PATHS = {"/login", "/healthz", "/api/telemetry", "/manifest.json", "/sw.js", "/favicon.ico",
-                "/robots.txt", "/sitemap.xml", "/signup", "/api/signup"}
+                "/robots.txt", "/sitemap.xml", "/signup", "/api/signup", "/api/device/sync"}
 SITE_URL = "https://frostguard.onrender.com"  # keep in step with frontend/index.html
 PUBLIC_PREFIXES = ("/static/icons/", "/static/app/")  # built React assets hold no data
 
@@ -71,6 +71,7 @@ _login_lock = threading.Lock()
 
 from supabase_db import db
 import accounts
+import board_link
 import entries
 import spaces
 import warehouse
@@ -633,6 +634,15 @@ def warehouse_page(wid=None):
 
 app.register_blueprint(accounts.create_blueprint(DASHBOARD_USERNAME, _client_ip, _sign_in))
 app.register_blueprint(entries.create_blueprint(my_space))
+
+def _is_my_sensor(sensor):
+    """Every member's sensor IDs start with their own code; the owner has all others."""
+    code = my_space().code
+    if code:
+        return sensor.startswith(f"{code}-")
+    return sensor.split("-", 1)[0] not in {accounts.space_code(a) for a in list(store.records["account"].values())}
+
+app.register_blueprint(board_link.create_blueprint(lambda: store.secret or os.environ.get("FLASK_SECRET_KEY"), _is_my_sensor))
 
 @app.errorhandler(entries.EntryError)
 def entry_error(e):

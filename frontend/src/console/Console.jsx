@@ -9,6 +9,7 @@ import Trips from './Trips.jsx';
 import Sensors from './Sensors.jsx';
 import TruckForm from '../forms/TruckForm.jsx';
 import TripForm from '../forms/TripForm.jsx';
+import WifiSheet from '../forms/WifiSheet.jsx';
 import './console.css';
 
 const Warehouse = lazy(() => import('../warehouse/Warehouse.jsx'));
@@ -185,7 +186,7 @@ export default function Console() {
               </div>
             </div>
             <Summary total={sum?.total_transports} ok={sum?.safe_count} warn={sum?.warning_count} crit={sum?.critical_count} none={sum?.no_data_count} kicker={kicker} />
-            {list.length > 0 && <Sensors trucks={list} onSaved={refresh} />}
+            {list.length > 0 && <Sensors trucks={list} onSaved={refresh} onWifi={(sensor) => openForm({ kind: 'wifi', sensor })} />}
             <Handoff ready={!!fleet} className="grid" skeleton={Array.from({ length: 8 }, (_, i) => <CardSkel key={i} />)}>
               {shown.map((v) => (
                 <motion.div key={v.vehicle_id} variants={handItem} layout="position">
@@ -243,9 +244,10 @@ export default function Console() {
         )}
 
         <AnimatePresence>
-          {sel && fleet?.[sel] && <Detail key={view === 'live' ? `map-${sel}` : sel} popup={view === 'live'} v={fleet[sel]} onClose={closeTruck} onLocate={() => locate(sel)} onEdit={() => openForm({ kind: 'truck', truck: fleet[sel] })}
+          {sel && fleet?.[sel] && <Detail key={view === 'live' ? `map-${sel}` : sel} popup={view === 'live'} v={fleet[sel]} onClose={closeTruck} onLocate={() => locate(sel)} onEdit={() => openForm({ kind: 'truck', truck: fleet[sel] })} onWifi={() => openForm({ kind: 'wifi', sensor: fleet[sel].sensor_id })}
             onTrip={() => openForm(fleet[sel].trip_id ? { kind: 'trip', truck: fleet[sel] } : { kind: 'trip', start: { vehicle_id: sel, from_hub: fleet[sel].at_hub } })} />}
         </AnimatePresence>
+        {form?.kind === 'wifi' && <WifiSheet sensor={form.sensor} onClose={closeForm} />}
         {form?.kind === 'trip' && <TripForm truck={form.truck} start={form.start} places={places} onClose={closeForm} onSaved={saved} />}
         {form?.kind === 'truck' && (
           <TruckForm truck={form.truck} start={form.start} places={places} onClose={closeForm} onSaved={savedTruck} />

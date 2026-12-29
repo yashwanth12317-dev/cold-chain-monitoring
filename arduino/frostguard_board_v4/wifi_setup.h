@@ -1,7 +1,8 @@
-// Wi-Fi without touching the code: the board remembers up to 5 networks and can be given a new one in two ways.
+// Wi-Fi without touching the code: the board remembers up to 5 networks and can be given a new one in three ways.
 //   1. Its own setup Wi-Fi "FrostGuard-XXXX" with a small page. It opens when no saved network works,
 //      or when the BOOT button is held for 3 seconds while the board is running.
 //   2. The USB cable, from the "Connect a device" page of the website (Chrome or Edge on a computer).
+//   3. "Change Wi-Fi" on the website, while the board is online. See site_link.h.
 // Wi-Fi passwords are kept in the board's own memory. They are never printed and never sent anywhere.
 #pragma once
 #include <WiFi.h>
@@ -18,6 +19,7 @@ struct Net { String ssid, pass; };
 Net nets[MAX_NETS];                             // the newest first
 int netCount = 0;
 String sensorId, sensorKey, setupName, setupCode;
+String linkKey;                                 // locks the messages between the website and this board
 
 Preferences prefs;
 WebServer web(80);
@@ -93,6 +95,7 @@ void loadSettings() {
   }
   sensorId = prefs.getString("id", SENSOR_ID);
   sensorKey = prefs.getString("key", "");
+  linkKey = prefs.getString("link", "");
   setupCode = prefs.getString("code", "");
   if (setupCode.length() != 8) {                // made once, different for every board
     setupCode = "";
@@ -123,12 +126,14 @@ void dropNet(int at) {
   netCount--;
 }
 
-void rememberNet(const Net& n) {                // to the front; the oldest falls off the end
+// The front is used first. `place` 1 keeps the current network in front. The oldest falls off the end.
+void rememberNet(const Net& n, int place = 0) {
   int at = findNet(n.ssid);
   if (at >= 0) dropNet(at);
   if (netCount == MAX_NETS) netCount--;
-  for (int i = netCount; i > 0; i--) nets[i] = nets[i - 1];
-  nets[0] = n;
+  place = min(place, netCount);
+  for (int i = netCount; i > place; i--) nets[i] = nets[i - 1];
+  nets[place] = n;
   netCount++;
   saveNets();
 }
@@ -136,8 +141,8 @@ void rememberNet(const Net& n) {                // to the front; the oldest fall
 // ---------- requests, the same for the setup page and the USB cable ----------
 // Checks a "save" request and notes what to do. Returns "" or what is wrong with it.
 String askSave(const String& form) {
-  String ssid, pass, id, key;
-  bool hasSsid = field(form, "ssid", ssid), hasPass = field(form, "pass", pass), hasId = field(form, "id", id), hasKey = field(form, "key", key);
+  String ssid, pass, id, key, link;
+  bool hasSsid = field(form, "ssid", ssid), hasPass = field(form, "pass", pass), hasId = field(form, "id", id), hasKey = field(form, "key", key), hasLink = field(form, "link", link);
   if (hasId) {
     id.trim(); id.toUpperCase();
     bool good = id.length() >= 2 && id.length() <= 40 && isalnum(id[0]);
@@ -150,6 +155,11 @@ String askSave(const String& form) {
     for (unsigned int i = 0; i < key.length(); i++) if (!isalnum(key[i]) && !strchr("_.-", key[i])) good = false;
     if (!good) return "That is not a sensor key. Copy it from the FrostGuard website.";
   }
+  if (hasLink) {
+    bool good = link.length() == 64;
+    for (unsigned int i = 0; i < link.length(); i++) if (!isxdigit(link[i])) good = false;
+    if (!good) return "That is not a link key.";
+  }
   if (hasSsid) {
     if (wantJoin || joining) return "The board is still trying the last network. Wait a moment.";
     if (ssid.length() < 1 || ssid.length() > 32) return "A Wi-Fi name has 1 to 32 characters.";
@@ -159,8 +169,9 @@ String askSave(const String& form) {
     if (pass.length() > 0 && (pass.length() < 8 || pass.length() > 63)) return "A Wi-Fi password has 8 to 63 characters.";
   }
   // Everything is fine, so now change things.
-  if (hasId && id != sensorId) { sensorId = id; prefs.putString("id", id); }
+  if (hasId && id != sensorId) { sensorId = id; prefs.putString("id", id); linkKey = ""; prefs.putString("link", ""); }   // a link is for one ID
   if (hasKey && key != sensorKey) { sensorKey = key; prefs.putString("key", key); }
+  if (hasLink) { linkKey = link; prefs.putString("link", link); }
   if (hasSsid) { wanted.ssid = ssid; wanted.pass = pass; wantJoin = true; joinState = "trying"; }
   return "";
 }
@@ -171,8 +182,8 @@ String scanAnswer() {
 
 // The setup code is only told over the USB cable, never over Wi-Fi.
 String statusAnswer(bool usb) {
-  String j = "{\"type\":\"status\",\"version\":3,\"state\":" + quoted(joinState) + ",\"reason\":" + String(lastReason) + ",\"online\":" + (online() ? "true" : "false") +
-             ",\"ssid\":" + quoted(online() ? WiFi.SSID() : String("")) + ",\"id\":" + quoted(sensorId) + ",\"has_key\":" + (sensorKey != "" ? "true" : "false");
+  String j = "{\"type\":\"status\",\"version\":4,\"state\":" + quoted(joinState) + ",\"reason\":" + String(lastReason) + ",\"online\":" + (online() ? "true" : "false") +
+             ",\"ssid\":" + quoted(online() ? WiFi.SSID() : String("")) + ",\"id\":" + quoted(sensorId) + ",\"has_key\":" + (sensorKey != "" ? "true" : "false") + ",\"linked\":" + (linkKey != "" ? "true" : "false");
   if (usb) {
     j += ",\"four_g\":" + String(USE_4G ? "true" : "false") + ",\"rssi\":" + String(online() ? WiFi.RSSI() : 0) + ",\"code\":" + String(lastCode) +
          ",\"saved_ago\":" + (lastSaved ? String((millis() - lastSaved) / 1000) : String("null")) +
@@ -337,6 +348,8 @@ bool join(const Net& n, unsigned long ms) {
   return false;
 }
 
+const char* joinResult(bool ok) { return ok ? "ok" : badPass ? "badpass" : notFound ? "notfound" : linked ? "noip" : "failed"; }
+
 void scan() {
   int n = WiFi.scanNetworks();                  // about 3 seconds
   String j = "[", seen = "\n";
@@ -363,7 +376,7 @@ void handleRequests() {
     bool ok = join(n, 25000);
     joining = false;
     if (ok) rememberNet(n);                     // a network that does not work never replaces one that does
-    joinState = ok ? "ok" : badPass ? "badpass" : notFound ? "notfound" : linked ? "noip" : "failed";
+    joinState = joinResult(ok);
     lastJoinTry = 0;                            // on failure go back to the saved networks at once
     if (ok) { sendNow = true; pageUsedAt = 0; if (setupOpen) setupClosesAt = millis() + 45000UL; }   // time to show "Connected"
   }
@@ -371,7 +384,7 @@ void handleRequests() {
   if (setupOpen && (online() || USE_4G) && setupClosesAt != 0 && (long)(millis() - setupClosesAt) >= 0 && !pageInUse()) closeSetup();
 }
 
-// Joins the best saved network. Opens the setup Wi-Fi when none works.
+// Joins the saved network that was chosen last, if the board can see it. Opens the setup Wi-Fi when none works.
 bool connectWiFi() {
   if (online()) return true;
   if (wantJoin || pageInUse()) return false;    // someone is choosing a network, do not pull the page away
@@ -380,11 +393,8 @@ bool connectWiFi() {
   if (setupOpen && lastJoinTry != 0 && millis() - lastJoinTry < (WiFi.softAPgetStationNum() ? 180000UL : 90000UL)) return false;
   scan();
   int order[MAX_NETS], count = 0, seen = WiFi.scanComplete();
-  for (int i = 0; i < seen; i++) {              // the saved ones the board can see, the strongest first
-    int k = findNet(WiFi.SSID(i));
-    bool had = k < 0;
-    for (int m = 0; m < count; m++) if (order[m] == k) had = true;
-    if (!had) order[count++] = k;
+  for (int k = 0; k < netCount; k++) {          // the saved ones the board can see, the last chosen first
+    for (int i = 0; i < seen; i++) if (WiFi.SSID(i) == nets[k].ssid) { order[count++] = k; break; }
   }
   WiFi.scanDelete();
   if (count == 0) order[count++] = 0;           // none seen: the newest may be a hidden network

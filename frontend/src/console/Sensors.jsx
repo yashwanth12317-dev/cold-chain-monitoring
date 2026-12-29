@@ -3,11 +3,12 @@ import { send } from '../forms/Sheet.jsx';
 import { ago, fmtT, isLive } from '../lib/fleet.js';
 
 // Every sensor that has written to the database, and the truck each one is in. A new one shows up by itself.
-export default function Sensors({ trucks, onSaved }) {
+export default function Sensors({ trucks, onSaved, onWifi }) {
   const [list, setList] = useState(null);
+  const [wifi, setWifi] = useState({});        // sensor -> { online, ssid }, for boards linked to the website
   const [busy, setBusy] = useState('');
   const [error, setError] = useState(null);   // { id, message }
-  const load = useCallback(() => send('GET', '/api/sensors').then((j) => setList(j.sensors)).catch(() => {}), []);
+  const load = useCallback(() => send('GET', '/api/sensors').then((j) => setList(j.sensors)).then(() => send('GET', '/api/sensors/wifi')).then((j) => setWifi(j.wifi)).catch(() => {}), []);
   useEffect(() => { load(); const t = setInterval(load, 4000); return () => clearInterval(t); }, [load]);
   const byName = [...trucks].sort((a, b) => a.name.localeCompare(b.name));
   // A built-in truck's own plate counts as its sensor ID; it is only a real sensor once it has reported.
@@ -35,6 +36,7 @@ export default function Sensors({ trucks, onSaved }) {
                   {byName.map((v) => <option key={v.vehicle_id} value={v.vehicle_id}>{v.name} ({v.vehicle_id})</option>)}
                 </select>
               </label>
+              <div className="sens-wifi"><span>Wi-Fi</span><b>{wifi[s.id]?.online ? wifi[s.id].ssid : wifi[s.id] ? 'Offline' : 'Not linked yet'}</b><button type="button" className="pill go" onClick={() => onWifi(s.id)} aria-label={`Change Wi-Fi of ${s.id}`}>Change Wi-Fi</button></div>
               {error?.id === s.id && <p role="alert">{error.message}</p>}
             </li>
           );

@@ -13,6 +13,7 @@
 .cd-health li { display: grid; grid-template-columns: 84px 150px minmax(0, 1fr); align-items: center; gap: 4px 14px; padding: 12px 0; border-bottom: 1px solid var(--hair); font-size: 15px; }
 .cd-health em { display: block; font-style: normal; font-size: 13.5px; color: #5E5E63; }
 .cd-health .st { justify-self: start; }
+.cd .cd-linked { margin: 0 0 24px; }
 .cd-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .cd-nets { display: grid; gap: 6px; max-height: 340px; margin-bottom: 18px; padding: 2px; overflow: auto; }
 .cd-nets button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 14px; border: 2px solid transparent; border-radius: 14px; background: #F2F1EB; color: var(--ink); font: 600 15px Inter, sans-serif; text-align: left; cursor: pointer; }
@@ -28,3 +29,11 @@
 .cd-last { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; font-size: 15px; }
 .cd button:focus-visible, .cd summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
 @media (max-width: 640px) { .cd section { padding: 18px 16px; } .cd-two { grid-template-columns: 1fr; } .cd-health li { grid-template-columns: 76px minmax(0, 1fr); } .cd-health li > span:last-child { grid-column: 2; } .cd-nets button span { flex: 0 1 auto; text-align: right; } }
+
+/* Wi-Fi of one sensor */
+.wf-now { display: grid; gap: 8px; justify-items: start; padding: 16px; border-radius: 16px; background: var(--brand-soft); } .wf-now > b { font: 800 22px/1.2 var(--display); overflow-wrap: anywhere; }
+.wf-now p { margin: 0; font-size: 14.5px; line-height: 1.5; } .wf-now > span { font-size: 14px; color: #5E5E63; } .wf-now.on { gap: 2px; background: #DDF5E5; } .wf-now.on > span { color: #2F5A3E; }
+.wf-wait { padding: 12px 14px; border-radius: 14px; background: var(--brand-soft); font-size: 14px; font-weight: 600; }
+.wf-later { display: grid; gap: 10px; justify-items: start; padding-top: 16px; border-top: 1px solid var(--hair); } .wf-later p { margin: 0; font-size: 14px; line-height: 1.5; color: #5E5E63; }
+.fg-sheet h3 { margin: 0; font-size: 17px; font-weight: 700; } .fg-sheet .cd-ok { margin: 0; } .fg-sheet .cd-nets, .fg-sheet .cd-head { margin-bottom: 0; } .fg-sheet .cd-saved { margin-top: 8px; } .cd-saved span { font-size: 13px; color: #5E5E63; }
+.cd-nets button:disabled { opacity: .6; cursor: default; }

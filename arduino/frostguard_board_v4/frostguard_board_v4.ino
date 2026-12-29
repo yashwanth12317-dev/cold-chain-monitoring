@@ -4,6 +4,7 @@
   They are saved in the Supabase table "sensor_readings".
 
   WI-FI IS NOT WRITTEN IN THIS FILE. The board remembers its networks. To add or change one:
+    Website: "Change Wi-Fi" on the sensor, while the board is online (link it once over USB).
     USB:   open "Connect a device" on the FrostGuard website in Chrome, with the board plugged in.
     Phone: join the Wi-Fi "FrostGuard-XXXX" that the board opens when it has no internet, or when you hold
            its BOOT button for 3 seconds. A page opens; pick your Wi-Fi there. See wifi_setup.h.
@@ -43,6 +44,7 @@ const char* SUPABASE_KEY = "sb_publishable_iYFP7DJBF31Zn_pwgIOC9Q_fD0WsmZ_";
 const unsigned long SEND_EVERY_MS = 10000;
 
 #include "wifi_setup.h"   // needs USE_4G and SENSOR_ID from above
+#include "site_link.h"
 
 #define DHT_PIN    4        // IO4, the same pin the older board code uses
 #define DHT_TYPE   DHT22    // write DHT11 here if that is what you have
@@ -259,6 +261,11 @@ void checkWiFi(int code) {
   } else if (offline >= 300000UL && !wifiRestarted) {
     Serial.println("No internet for 5 minutes, starting Wi-Fi from scratch");
     wifiRestarted = true;
+    if (netCount > 1) {                               // joined but no internet? Let another saved network go first
+      Net first = nets[0];
+      for (int i = 1; i < netCount; i++) nets[i - 1] = nets[i];
+      nets[netCount - 1] = first;                     // not written to memory
+    }
     closeSetup();                                     // it opens again when the next try fails
     WiFi.disconnect(true);                            // the next send connects again
     WiFi.mode(WIFI_OFF);
@@ -274,6 +281,7 @@ void setup() {
   Serial.print("Start reason: ");
   Serial.println(resetReason());
   startWiFi();
+  startSiteLink();
   Serial.println("Sensor " + sensorId + ", " + String(netCount) + " saved Wi-Fi. Setup Wi-Fi: " + setupName + ", code " + setupCode);
   dht.begin();
   startGauge();
@@ -286,7 +294,7 @@ void loop() {
   service();
   handleRequests();
   if (!USE_4G && setupOpen && pageInUse()) { delay(2); return; }   // give the setup page all the attention
-  if (!sendNow && millis() - lastSend < SEND_EVERY_MS) { delay(2); return; }
+  if (!sendNow && millis() - lastSend < SEND_EVERY_MS) { if (!USE_4G && syncEvery < 10000) syncWithSite(); delay(2); return; }
   sendNow = false;
   lastSend = millis();
 
@@ -330,7 +338,7 @@ void loop() {
   if (code == 201) Serial.println("OK, saved in Supabase");
   else if (code >= 400) Serial.println("Supabase refused it: 400 = check the sensor ID and key, 401 = check the key, 404 = the table is missing");
 
-  if (!USE_4G) checkWiFi(code);
+  if (!USE_4G) { checkWiFi(code); if (code > 0) syncWithSite(); }
 
   // 5. If sending keeps failing over 4G for about 5 minutes, restart the modem
   failed = (code == 201) ? 0 : failed + 1;
