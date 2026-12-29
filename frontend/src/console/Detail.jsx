@@ -18,7 +18,7 @@ function Popup({ label, onClose, children }) {
 }
 
 // Everything about one truck: a side panel next to a list, or (`popup`) a large window over the live map.
-export default function Detail({ v, popup = false, onClose, onLocate, onEdit, onTrip }) {
+export default function Detail({ v, popup = false, onClose, onLocate, onEdit, onTrip, onWifi }) {
   const [ai, setAi] = useState(null);
   useEffect(() => { setAi(null); }, [v?.vehicle_id]);
   useEffect(() => {
@@ -66,6 +66,7 @@ export default function Detail({ v, popup = false, onClose, onLocate, onEdit, on
       {!v.trip_id && <button className="pill go" onClick={onTrip}>Start trip</button>}
       <a className={v.trip_id ? 'pill go' : 'pill'} href={`/explorer?v=${encodeURIComponent(v.vehicle_id)}`}>Enter truck in 3D</a>
       {!lack && <ProgressButton className="pill" done="Ready" run={diagnose}>AI diagnosis</ProgressButton>}
+      {real && v.sensor_id && <button className="pill" onClick={onWifi}>Change Wi-Fi</button>}
       <button className="pill" onClick={onEdit}>Edit truck</button>
       {v.trip_id && <button className="pill" onClick={onTrip}>Edit trip</button>}
       {v.gps_lat != null && <button className="pill" onClick={onLocate}>Show on map</button>}

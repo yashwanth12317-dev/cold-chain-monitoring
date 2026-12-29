@@ -7,6 +7,7 @@ import sys
 import tempfile
 import unittest
 from unittest import mock
+from urllib.parse import parse_qsl
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from werkzeug.security import generate_password_hash
@@ -18,6 +19,7 @@ os.environ.pop("RENDER", None)
 
 import accounts
 import app as site
+import board_link
 import entries
 import warehouse
 from store import Store, StoreError, store
@@ -33,6 +35,68 @@ HOUSE = {"city": "Hosur", "name": "Hosur Cold Store", "lat": 12.74, "lng": 77.82
 def login(username="boss", password="owner-pass"):
     c = site.app.test_client()
     return c, c.post("/login", json={"username": username, "password": password})
+
+
+class BoardWifiTest(unittest.TestCase):
+    """A board and the website talk with a key per board; nobody else gets in."""
+    def setUp(self):
+        self.owner, _ = login()
+        secret = mock.patch.object(store, "secret", "test-secret")
+        secret.start(); self.addCleanup(secret.stop)
+        self.key = bytes.fromhex(self.owner.post("/api/sensors/FG-WIFI-1/link").json["key"])
+        self.board, self.count = site.app.test_client(), getattr(BoardWifiTest, "count", 0)
+
+    def say(self, key=None, sensor="FG-WIFI-1", **more):
+        BoardWifiTest.count = self.count = self.count + 1
+        said = {"boot": 1, "count": self.count, "echo": "e1", "ssid": "Home", "rssi": -50, "saved": ["Home"], **more}
+        self.sent = board_link.seal(key or self.key, "board", sensor, json.dumps(said))
+        r = self.board.post(f"/api/device/sync?id={sensor}", data=self.sent)
+        return dict(parse_qsl(board_link.unseal(self.key, "site", sensor, r.data), keep_blank_values=True)) if r.status_code == 200 else r.status_code
+
+    def test_change_reaches_the_board_and_the_password_is_gone_after(self):
+        self.assertEqual(self.say()["echo"], "e1")
+        url = "/api/sensors/FG-WIFI-1/wifi"
+        self.assertEqual(self.owner.post(url, json={"do": "join", "ssid": "New"}).json["field"], "password")
+        self.assertEqual(self.owner.post(url, json={"do": "join", "ssid": "New", "password": "short"}).status_code, 400)
+        cid = self.owner.post(url, json={"do": "join", "ssid": "New & 1", "password": "p&ss w%rd+1"}).json["id"]
+        self.assertNotIn(b"p&ss", self.owner.get(url).data)
+        got = self.say()
+        self.assertEqual((got["id"], got["do"], got["ssid"], got["pass"]), (cid, "join", "New & 1", "p&ss w%rd+1"))
+        self.assertNotIn("pass", self.say(done=cid, state="badpass", reason=202))
+        shown = self.owner.get(url).json
+        self.assertEqual((shown["busy"], shown["result"]["state"], shown["ssid"]), (None, "badpass", "Home"))
+        self.assertNotIn("p&ss", repr(site.app.blueprints["board_link"].links.boards))
+
+    def test_wrong_key_and_old_messages_are_refused(self):
+        self.say()
+        self.assertEqual(self.board.post("/api/device/sync?id=FG-WIFI-1", data=self.sent).status_code, 409)
+        self.assertEqual(self.say(key=bytes(32)), 403)
+        self.assertEqual(self.say(sensor="FG-WIFI-2"), 403)
+        for junk in (b"", b"abc", b"\xff\xfe", b"QUJD" * 20):
+            self.assertEqual(self.board.post("/api/device/sync?id=FG-WIFI-1", data=junk).status_code, 403)
+
+    def test_only_the_owner_of_a_sensor_can_use_it(self):
+        self.say()
+        member = site.app.test_client()
+        member.post("/api/signup", json={"name": "Wifi Member", "email": "wifi@gmail.com", "password": "long-enough-1"})
+        code = member.get("/api/sensors").json["prefix"]
+        self.assertTrue(code)
+        for client, sensor, status in ((member, "FG-WIFI-1", 404), (member, code + "01", 200), (self.owner, code + "01", 404), (site.app.test_client(), "FG-WIFI-1", 401)):
+            self.assertEqual(client.post(f"/api/sensors/{sensor}/link").status_code, status)
+            if status != 200:
+                self.assertEqual(client.get(f"/api/sensors/{sensor}/wifi").status_code, status)
+                self.assertEqual(client.post(f"/api/sensors/{sensor}/wifi", json={"do": "scan"}).status_code, status)
+        self.assertEqual(member.get("/api/sensors/wifi").json["wifi"], {})
+        self.owner.delete("/api/people/wifi@gmail.com")
+
+    def test_offline_board_is_refused_and_a_change_runs_out(self):
+        self.say()
+        links = site.app.blueprints["board_link"].links
+        cid = links.ask("FG-WIFI-1", "join", "New", "password1")
+        links._run_out("FG-WIFI-1", cid)
+        self.assertEqual(self.owner.get("/api/sensors/FG-WIFI-1/wifi").json["result"]["state"], "lost")
+        links.boards["FG-WIFI-1"]["seen"] -= 100
+        self.assertEqual(self.owner.post("/api/sensors/FG-WIFI-1/wifi", json={"do": "scan"}).status_code, 409)
 
 
 class ColourTest(unittest.TestCase):

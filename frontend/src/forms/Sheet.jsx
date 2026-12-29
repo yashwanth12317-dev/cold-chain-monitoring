@@ -50,7 +50,7 @@ export function Field({ label, hint, error, as: Tag = 'input', children, classNa
 }
 
 // Side sheet on desktop, full-height sheet on phones. A native dialog keeps focus inside and closes on Escape.
-export default function Sheet({ title, form, onClose, onSubmit, save, remove, children }) {
+export default function Sheet({ title, form, onClose, onSubmit, save, saving = 'Saving…', remove, children }) {
   const dlg = useRef(null);
   useEffect(() => { const d = dlg.current; d.showModal(); return () => d.close(); }, []);
   return (
@@ -63,7 +63,7 @@ export default function Sheet({ title, form, onClose, onSubmit, save, remove, ch
           {children}
           {remove && <div className="fg-remove"><p>{remove.note}</p><HoldButton tone="danger" label={`Hold to ${remove.label}`} holding="Keep holding…" done={remove.done || 'Removed'} ms={1200} onConfirm={async () => { let ok = false; await form.run(async () => { await remove.run(); ok = true; }); return ok; }}>{`Hold to ${remove.label}`}</HoldButton></div>}
         </div>
-        <footer><button type="button" className="pill" onClick={onClose}>Cancel</button><button type="submit" className="pill go" disabled={form.busy}>{form.busy ? 'Saving…' : save}</button></footer>
+        <footer><button type="button" className="pill" onClick={onClose}>{save ? 'Cancel' : 'Close'}</button>{save && <button type="submit" className="pill go" disabled={form.busy}>{form.busy ? saving : save}</button>}</footer>
       </form>
     </dialog>
   );
