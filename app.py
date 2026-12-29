@@ -655,6 +655,13 @@ def people_page():
         return redirect(url_for("index"))
     return send_file(SPA_INDEX)
 
+@app.route('/connect')
+def connect_page():
+    """Give a board its Wi-Fi over the USB cable or a phone (React build). The Wi-Fi password never comes here."""
+    if not _spa_ready():
+        return redirect(url_for("index"))
+    return send_file(SPA_INDEX)
+
 @app.route('/login', methods=['GET', 'POST'])
 def login():
     next_url = _safe_next(request.values.get("next"))
