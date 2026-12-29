@@ -347,7 +347,8 @@ button { font: inherit; color: inherit; }
 
 /* sensors: every one that has reported, and the truck it is in */
 .sens { margin: 0 0 22px; padding: 20px 22px 8px; border-radius: 22px; background: #fff; box-shadow: var(--shadow); }
-.sens h2 { margin: 0 0 8px; font-size: 22px; font-weight: 800; }
+.sens-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; margin-bottom: 10px; }
+.sens h2 { margin: 0; font-size: 22px; font-weight: 800; }
 .sens p { margin: 0 0 14px; font-size: 15px; line-height: 1.5; color: #5E5E63; }
 .sens ul { margin: 0; padding: 0; list-style: none; }
 .sens li { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: 10px 20px; padding: 14px 0; border-top: 1px solid var(--hair); }

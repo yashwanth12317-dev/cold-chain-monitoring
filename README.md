@@ -66,6 +66,8 @@ Send live sensor data directly to `POST http://127.0.0.1:5050/api/telemetry` wit
 ```
 Give every sensor its own `sensor_id`, then choose its truck on the website: the **Sensors** list on the Fleet page shows every sensor that has reported, or use **Edit truck**, **Sensor in this truck**. To move a sensor to another truck, choose it there. Older sensors that send a number plate as `vehicle_id` still work: the plate is their ID.
 
+To change a board's Wi-Fi, open **Connect a device** (`/connect`, also in the Sensors list). It works over the USB cable in Chrome or Edge, or from a phone through the board's own setup Wi-Fi. This needs the board program [arduino/frostguard_board_v3](arduino/frostguard_board_v3/frostguard_board_v3.ino). The Wi-Fi password goes only to the board, never to this website.
+
 The Waveshare ESP32-S3 SIM7670G device ([arduino/frostguard_supabase](arduino/frostguard_supabase/frostguard_supabase.ino)) writes **straight to Supabase** instead, into the `sensor_readings` table. Its key may only add readings there. The website picks up new ones every few seconds and shows them on the truck the sensor was chosen for. It sends temperature, GPS, speed and its battery level. Run [supabase_sensor_readings.sql](supabase_sensor_readings.sql) once to set this up, and again after an update that changes it, **before** loading the new sketch into a device.
 
 ---

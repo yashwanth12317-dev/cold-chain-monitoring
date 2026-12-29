@@ -20,7 +20,7 @@ export default function Sensors({ trucks, onSaved }) {
   if (!list) return null;
   return (
     <section className="sens" aria-labelledby="sens-h">
-      <h2 id="sens-h">Sensors</h2>
+      <div className="sens-head"><h2 id="sens-h">Sensors</h2><a className="pill" href="/connect">Connect a device</a></div>
       {!shown.length && <p>No sensor has sent a reading yet. Switch one on and it appears here by itself.</p>}
       <ul>
         {shown.map((s) => {

@@ -1,0 +1,30 @@
+/* Connect a device: give a board its Wi-Fi */
+.cd { max-width: 860px; }
+.cd section { margin-top: 20px; padding: 22px; border-radius: 22px; background: #fff; box-shadow: var(--shadow); }
+.cd h2 { margin: 0 0 12px; font-size: 24px; font-weight: 800; }
+.cd h3 { margin: 0; font-size: 17px; font-weight: 700; }
+.cd-lead { margin: 0; max-width: 62ch; font-size: 15px; line-height: 1.55; color: #5E5E63; } .cd-lead b { color: var(--ink); }
+.cd-steps { display: grid; gap: 12px; margin: 0 0 18px; padding: 0; list-style: none; counter-reset: s; }
+.cd-steps li { position: relative; min-height: 32px; padding: 4px 0 0 46px; font-size: 16px; line-height: 1.5; counter-increment: s; }
+.cd-steps li::before { content: counter(s); position: absolute; left: 0; top: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 10px; background: var(--brand); font: 800 15px var(--display); }
+.cd-go { min-height: 52px; margin-top: 16px; padding: 0 26px; font-size: 16px; }
+.cd .fg-alert, .cd-ok { margin-top: 16px; } .cd-ok { padding: 12px 14px; border-radius: 14px; background: #DDF5E5; color: #0D5A2B; font-size: 14px; font-weight: 600; }
+.cd-health { margin: 6px 0 26px; padding: 0; list-style: none; }
+.cd-health li { display: grid; grid-template-columns: 84px 150px minmax(0, 1fr); align-items: center; gap: 4px 14px; padding: 12px 0; border-bottom: 1px solid var(--hair); font-size: 15px; }
+.cd-health em { display: block; font-style: normal; font-size: 13.5px; color: #5E5E63; }
+.cd-health .st { justify-self: start; }
+.cd-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.cd-nets { display: grid; gap: 6px; max-height: 340px; margin-bottom: 18px; padding: 2px; overflow: auto; }
+.cd-nets button { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 14px; border: 2px solid transparent; border-radius: 14px; background: #F2F1EB; color: var(--ink); font: 600 15px Inter, sans-serif; text-align: left; cursor: pointer; }
+.cd-nets button:hover { background: #E9E7DF; } .cd-nets button[aria-pressed="true"] { border-color: var(--ink); background: var(--brand-soft); }
+.cd-nets button b { min-width: 0; overflow-wrap: anywhere; } .cd-nets button span { flex: none; font-size: 13px; font-weight: 500; color: #5E5E63; }
+.cd-two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.cd-show { display: inline-flex; align-items: center; gap: 9px; min-height: 44px; font-size: 14.5px; cursor: pointer; } .cd-show input { width: 20px; height: 20px; accent-color: var(--ink); }
+.cd form > .cd-go { display: flex; }
+.cd-more { margin-top: 22px; border-top: 1px solid var(--hair); } .cd-more summary { min-height: 48px; padding-top: 14px; font-weight: 700; cursor: pointer; }
+.cd-more dl { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; margin: 8px 0; } .cd-more dt { color: #5E5E63; } .cd-more dd { margin: 0; font-weight: 700; }
+.cd-more form { margin-top: 18px; } .cd-more form .pill { margin-top: 14px; }
+.cd-saved { margin: 16px 0 0; padding: 0; list-style: none; } .cd-saved li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--hair); overflow-wrap: anywhere; }
+.cd-last { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0; font-size: 15px; }
+.cd button:focus-visible, .cd summary:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+@media (max-width: 640px) { .cd section { padding: 18px 16px; } .cd-two { grid-template-columns: 1fr; } .cd-health li { grid-template-columns: 76px minmax(0, 1fr); } .cd-health li > span:last-child { grid-column: 2; } .cd-nets button span { flex: 0 1 auto; text-align: right; } }
